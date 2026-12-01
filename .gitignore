@@ -1,0 +1,11 @@
+node_modules/
+client/node_modules/
+server/node_modules/
+.env
+server/.env
+.vercel/
+client/dist/
+server/data/mongodb/
+server/uploads/videos/
+server/uploads/posters/
+*.log

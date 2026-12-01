@@ -1,0 +1,122 @@
+const fs = require('fs');
+const path = require('path');
+const mongoose = require('mongoose');
+
+let adminDb = null;
+let userDb = null;
+let embeddedMongod = null;
+let connectPromise = null;
+
+function isLocalhostUri(uri) {
+  return /^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(String(uri || ''));
+}
+
+function replaceDbName(baseUri, dbName) {
+  const cleanBase = baseUri.replace(/\/+$/, '');
+  return `${cleanBase}/${dbName}`;
+}
+
+async function openConnection(uri, label) {
+  const conn = mongoose.createConnection(uri, {
+    serverSelectionTimeoutMS: 5000,
+  });
+  await conn.asPromise();
+  console.log(`[MongoDB] Connected ${label} database: ${conn.name}`);
+  return conn;
+}
+
+async function startEmbeddedMongo() {
+  const { MongoMemoryServer } = require('mongodb-memory-server');
+  const dbPath = path.join(__dirname, '..', 'data', 'mongodb');
+  if (!fs.existsSync(dbPath)) {
+    fs.mkdirSync(dbPath, { recursive: true });
+  }
+
+  console.log('[MongoDB] No external local mongod detected; starting persistent local MongoDB...');
+  embeddedMongod = await MongoMemoryServer.create({
+    instance: {
+      dbPath,
+      storageEngine: 'wiredTiger',
+    },
+  });
+  const uri = embeddedMongod.getUri();
+  console.log(`[MongoDB] Local persistent mongod ready (${dbPath})`);
+  return uri;
+}
+
+async function connectDatabases() {
+  if (adminDb && userDb && adminDb.readyState === 1 && userDb.readyState === 1) {
+    return { adminDb, userDb };
+  }
+
+  if (connectPromise) {
+    return connectPromise;
+  }
+
+  connectPromise = (async () => {
+    let adminUri = process.env.MONGODB_ADMIN_URI || '';
+    let userUri = process.env.MONGODB_USER_URI || '';
+
+    if (process.env.VERCEL && (!adminUri || !userUri)) {
+      throw new Error(
+        'MONGODB_ADMIN_URI and MONGODB_USER_URI environment variables are required on Vercel.'
+      );
+    }
+
+    adminUri = adminUri || 'mongodb://127.0.0.1:27017/aniverse_admin';
+    userUri = userUri || 'mongodb://127.0.0.1:27017/aniverse_user';
+
+    try {
+      adminDb = await openConnection(adminUri, 'Admin');
+      userDb = await openConnection(userUri, 'User');
+      return { adminDb, userDb };
+    } catch (err) {
+      const canUseEmbedded =
+        !process.env.VERCEL &&
+        process.env.USE_EMBEDDED_MONGOD !== 'false' &&
+        (isLocalhostUri(adminUri) || isLocalhostUri(userUri));
+
+      if (!canUseEmbedded) {
+        connectPromise = null;
+        throw err;
+      }
+
+      const baseUri = await startEmbeddedMongo();
+      adminUri = replaceDbName(baseUri, 'aniverse_admin');
+      userUri = replaceDbName(baseUri, 'aniverse_user');
+
+      adminDb = await openConnection(adminUri, 'Admin');
+      userDb = await openConnection(userUri, 'User');
+      return { adminDb, userDb };
+    }
+  })();
+
+  return connectPromise;
+}
+
+function getAdminDb() {
+  if (!adminDb) throw new Error('Admin database is not connected yet.');
+  return adminDb;
+}
+
+function getUserDb() {
+  if (!userDb) throw new Error('User database is not connected yet.');
+  return userDb;
+}
+
+async function closeDatabases() {
+  if (adminDb) await adminDb.close();
+  if (userDb) await userDb.close();
+  if (embeddedMongod) await embeddedMongod.stop();
+  adminDb = null;
+  userDb = null;
+  embeddedMongod = null;
+  connectPromise = null;
+}
+
+module.exports = {
+  connectDatabases,
+  getAdminDb,
+  getUserDb,
+  closeDatabases,
+};
