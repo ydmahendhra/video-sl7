@@ -11,6 +11,29 @@ const PROVIDER_PLAYERS = {
   rumble: RumblePlayer,
 };
 
+function detectFallbackProvider(url) {
+  const input = String(url || '').trim();
+  if (!input) return null;
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'youtu.be' ||
+      host === 'www.youtu.be' ||
+      host.includes('youtube.com') ||
+      host.includes('youtube-nocookie.com')
+    ) {
+      return 'youtube';
+    }
+    if (host === 'rumble.com' || host === 'www.rumble.com') {
+      return 'rumble';
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /**
  * Unified VideoPlayer component selecting the right provider player internally.
  */
@@ -28,14 +51,19 @@ export default function VideoPlayer({
   onProgress,
   onEnded,
 }) {
-  const activeProvider = provider || videoProvider || 'direct';
+  const rawUrl = videoUrl || sources?.[0]?.url || '';
+  const detectedFromUrl = detectFallbackProvider(rawUrl);
+  const activeProvider =
+    (provider || videoProvider) && (provider || videoProvider) !== 'direct'
+      ? provider || videoProvider
+      : detectedFromUrl || 'direct';
 
   if (activeProvider === 'youtube') {
     const YouTubeComponent = PROVIDER_PLAYERS.youtube;
     return (
       <YouTubeComponent
         videoId={videoId}
-        originalUrl={videoUrl}
+        originalUrl={rawUrl}
         embedUrl={embedUrl}
         embedError={embedError}
         title={title}
@@ -47,7 +75,7 @@ export default function VideoPlayer({
     const RumbleComponent = PROVIDER_PLAYERS.rumble;
     return (
       <RumbleComponent
-        originalUrl={videoUrl}
+        originalUrl={rawUrl}
         embedUrl={embedUrl}
         embedError={embedError}
         title={title}
