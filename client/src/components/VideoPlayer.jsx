@@ -1,12 +1,24 @@
 import DirectVideoPlayer from './DirectVideoPlayer';
+import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
 
 /**
- * Modular VideoPlayer dispatcher supporting multiple providers ('direct' | 'rumble').
+ * Provider registry: add future providers (e.g. vimeo) here without rewriting WatchPage.
+ */
+const PROVIDER_PLAYERS = {
+  direct: DirectVideoPlayer,
+  youtube: YouTubePlayer,
+  rumble: RumblePlayer,
+};
+
+/**
+ * Unified VideoPlayer component selecting the right provider player internally.
  */
 export default function VideoPlayer({
-  videoProvider = 'direct',
+  provider,
+  videoProvider,
   videoUrl = '',
+  videoId = '',
   embedUrl = null,
   embedError = null,
   sources = [],
@@ -16,9 +28,13 @@ export default function VideoPlayer({
   onProgress,
   onEnded,
 }) {
-  if (videoProvider === 'rumble') {
+  const activeProvider = provider || videoProvider || 'direct';
+
+  if (activeProvider === 'youtube') {
+    const YouTubeComponent = PROVIDER_PLAYERS.youtube;
     return (
-      <RumblePlayer
+      <YouTubeComponent
+        videoId={videoId}
         originalUrl={videoUrl}
         embedUrl={embedUrl}
         embedError={embedError}
@@ -27,8 +43,21 @@ export default function VideoPlayer({
     );
   }
 
+  if (activeProvider === 'rumble') {
+    const RumbleComponent = PROVIDER_PLAYERS.rumble;
+    return (
+      <RumbleComponent
+        originalUrl={videoUrl}
+        embedUrl={embedUrl}
+        embedError={embedError}
+        title={title}
+      />
+    );
+  }
+
+  const DirectComponent = PROVIDER_PLAYERS.direct;
   return (
-    <DirectVideoPlayer
+    <DirectComponent
       sources={sources}
       poster={poster}
       title={title}

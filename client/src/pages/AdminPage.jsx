@@ -20,6 +20,30 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 
+function extractYouTubeVideoId(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  if (!input) return null;
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
+      const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (host.includes('youtube.com') || host.includes('youtube-nocookie.com')) {
+      if (parsed.pathname === '/watch') {
+        const v = parsed.searchParams.get('v') || '';
+        return /^[a-zA-Z0-9_-]{11}$/.test(v) ? v : null;
+      }
+      const match = parsed.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})/);
+      return match?.[1] || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function isValidRumbleUrl(rawUrl) {
   const input = String(rawUrl || '').trim();
   if (!input) return false;
@@ -32,6 +56,33 @@ function isValidRumbleUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+function detectProviderFromUrl(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  if (!input) return null;
+  if (input.startsWith('/uploads/')) return 'direct';
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'youtu.be' ||
+      host === 'www.youtu.be' ||
+      host.includes('youtube.com') ||
+      host.includes('youtube-nocookie.com')
+    ) {
+      return 'youtube';
+    }
+    if (host === 'rumble.com' || host === 'www.rumble.com') {
+      return 'rumble';
+    }
+    if (/\.(mp4|webm|m4v|ogg|mov)(\?.*)?$/i.test(parsed.pathname)) {
+      return 'direct';
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 const EMPTY_SERIES_FORM = {
@@ -298,13 +349,18 @@ export default function AdminPage({ activeTab = 'anime' }) {
     try {
       const isMovie = seriesForm.category === 'Movie';
       if (isMovie) {
-        if (seriesForm.videoProvider === 'rumble') {
+        if (seriesForm.videoProvider === 'youtube') {
+          if (!extractYouTubeVideoId(seriesForm.videoUrl)) {
+            showNotice('error', 'Invalid video URL. Please check the URL and try again.');
+            return;
+          }
+        } else if (seriesForm.videoProvider === 'rumble') {
           if (!isValidRumbleUrl(seriesForm.videoUrl)) {
-            showNotice('error', 'Invalid Rumble video URL. Please enter a valid Rumble video URL.');
+            showNotice('error', 'Invalid video URL. Please check the URL and try again.');
             return;
           }
         } else if (!seriesForm.sources.some((s) => s.url.trim())) {
-          showNotice('error', 'Please enter an authorized video URL for the movie.');
+          showNotice('error', 'Invalid video URL. Please check the URL and try again.');
           return;
         }
       }
@@ -348,7 +404,7 @@ export default function AdminPage({ activeTab = 'anime' }) {
 
   function startEditEpisode(ep) {
     const firstUrl = ep.videoUrl || ep.sources?.[0]?.url || '';
-    const provider = ep.videoProvider || (isValidRumbleUrl(firstUrl) ? 'rumble' : 'direct');
+    const provider = ep.videoProvider || detectProviderFromUrl(firstUrl) || 'direct';
     setEditingEpisodeId(ep.id);
     setEpisodeForm({
       episodeNumber: ep.episodeNumber,
@@ -416,20 +472,27 @@ export default function AdminPage({ activeTab = 'anime' }) {
       return;
     }
 
+    const isYouTube = episodeForm.videoProvider === 'youtube';
     const isRumble = episodeForm.videoProvider === 'rumble';
     const validSources = episodeForm.sources.filter((s) => s.url.trim());
 
-    if (isRumble) {
+    if (isYouTube) {
+      if (!extractYouTubeVideoId(episodeForm.videoUrl)) {
+        showNotice('error', 'Invalid video URL. Please check the URL and try again.');
+        return;
+      }
+    } else if (isRumble) {
       if (!isValidRumbleUrl(episodeForm.videoUrl)) {
-        showNotice('error', 'Invalid Rumble video URL. Please enter a valid Rumble video URL.');
+        showNotice('error', 'Invalid video URL. Please check the URL and try again.');
         return;
       }
     } else if (validSources.length === 0) {
-      showNotice('error', 'Provide at least one authorized video URL.');
+      showNotice('error', 'Invalid video URL. Please check the URL and try again.');
       return;
     }
 
     try {
+      const externalUrl = episodeForm.videoUrl.trim();
       const payload = {
         animeId: selectedAnimeId,
         episodeNumber: Number(episodeForm.episodeNumber),
@@ -438,8 +501,12 @@ export default function AdminPage({ activeTab = 'anime' }) {
         duration: episodeForm.duration || '24:00',
         accessType: episodeForm.accessType,
         videoProvider: episodeForm.videoProvider,
-        videoUrl: isRumble ? episodeForm.videoUrl.trim() : validSources[0]?.url || '',
-        sources: isRumble ? [{ quality: 'Rumble', url: episodeForm.videoUrl.trim() }] : validSources,
+        videoUrl: isYouTube || isRumble ? externalUrl : validSources[0]?.url || '',
+        sources: isYouTube
+          ? [{ quality: 'YouTube', url: externalUrl }]
+          : isRumble
+            ? [{ quality: 'Rumble', url: externalUrl }]
+            : validSources,
       };
 
       if (editingEpisodeId) {
@@ -810,7 +877,7 @@ export default function AdminPage({ activeTab = 'anime' }) {
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
                       <label className="text-xs font-bold text-slate-200">Video Provider</label>
-                      <div className="flex items-center gap-4 text-xs font-semibold">
+                      <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
                         <label className="inline-flex items-center gap-1.5 cursor-pointer text-blue-300">
                           <input
                             type="radio"
@@ -823,6 +890,19 @@ export default function AdminPage({ activeTab = 'anime' }) {
                             className="accent-[#2563EB]"
                           />
                           Direct Video
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-rose-300">
+                          <input
+                            type="radio"
+                            name="movieVideoProvider"
+                            value="youtube"
+                            checked={seriesForm.videoProvider === 'youtube'}
+                            onChange={() =>
+                              setSeriesForm({ ...seriesForm, videoProvider: 'youtube' })
+                            }
+                            className="accent-rose-500"
+                          />
+                          YouTube
                         </label>
                         <label className="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300">
                           <input
@@ -840,18 +920,51 @@ export default function AdminPage({ activeTab = 'anime' }) {
                       </div>
                     </div>
 
-                    {seriesForm.videoProvider === 'rumble' ? (
+                    {seriesForm.videoProvider === 'youtube' ? (
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-rose-300">
+                          YouTube Video URL *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={seriesForm.videoUrl}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const detected = detectProviderFromUrl(val);
+                            setSeriesForm({
+                              ...seriesForm,
+                              videoProvider: detected || seriesForm.videoProvider,
+                              videoUrl: val,
+                            });
+                          }}
+                          placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+                          className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
+                        />
+                        {extractYouTubeVideoId(seriesForm.videoUrl) && (
+                          <p className="text-[11px] text-emerald-400">
+                            Detected YouTube ID: {extractYouTubeVideoId(seriesForm.videoUrl)}
+                          </p>
+                        )}
+                      </div>
+                    ) : seriesForm.videoProvider === 'rumble' ? (
                       <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-300">
+                        <label className="mb-1 block text-xs font-semibold text-emerald-300">
                           Rumble Video URL *
                         </label>
                         <input
                           type="text"
                           required
                           value={seriesForm.videoUrl}
-                          onChange={(e) =>
-                            setSeriesForm({ ...seriesForm, videoUrl: e.target.value })
-                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const detected = detectProviderFromUrl(val);
+                            setSeriesForm({
+                              ...seriesForm,
+                              videoProvider: detected || seriesForm.videoProvider,
+                              videoUrl: val,
+                            });
+                          }}
                           placeholder="https://rumble.com/xxxxxxxx-example-video.html"
                           className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
                         />
@@ -865,14 +978,17 @@ export default function AdminPage({ activeTab = 'anime' }) {
                           type="text"
                           required
                           value={seriesForm.sources[0]?.url || ''}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const detected = detectProviderFromUrl(val);
                             setSeriesForm({
                               ...seriesForm,
-                              videoUrl: e.target.value,
-                              sources: [{ quality: '1080p', url: e.target.value }],
-                            })
-                          }
-                          placeholder="https://my-video-storage.example/video/movie.mp4"
+                              videoProvider: detected || 'direct',
+                              videoUrl: val,
+                              sources: [{ quality: '1080p', url: val }],
+                            });
+                          }}
+                          placeholder="https://my-video-storage.example/video/movie.mp4 (or paste YouTube/Rumble URL)"
                           className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
                         />
                       </div>
@@ -1135,10 +1251,10 @@ export default function AdminPage({ activeTab = 'anime' }) {
               </div>
             </div>
 
-            {/* Video Provider Selector (Direct Video vs Rumble) */}
+            {/* Video Provider Selector (Direct Video vs YouTube vs Rumble) */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0B0F19]/80 px-4 py-3">
               <span className="text-xs font-bold text-slate-200">Video Provider</span>
-              <div className="flex items-center gap-5 text-xs font-bold">
+              <div className="flex flex-wrap items-center gap-4 text-xs font-bold">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer text-blue-300">
                   <input
                     type="radio"
@@ -1149,6 +1265,17 @@ export default function AdminPage({ activeTab = 'anime' }) {
                     className="accent-[#2563EB]"
                   />
                   Direct Video
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-rose-300">
+                  <input
+                    type="radio"
+                    name="episodeVideoProvider"
+                    value="youtube"
+                    checked={episodeForm.videoProvider === 'youtube'}
+                    onChange={() => setEpisodeForm({ ...episodeForm, videoProvider: 'youtube' })}
+                    className="accent-rose-500"
+                  />
+                  YouTube
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300">
                   <input
@@ -1165,7 +1292,38 @@ export default function AdminPage({ activeTab = 'anime' }) {
             </div>
 
             {/* Video Sources */}
-            {episodeForm.videoProvider === 'rumble' ? (
+            {episodeForm.videoProvider === 'youtube' ? (
+              <div className="space-y-2 rounded-xl border border-rose-500/30 bg-[#0B0F19]/80 p-3.5">
+                <label className="block text-xs font-semibold text-rose-300">
+                  YouTube Video URL *
+                </label>
+                <input
+                  required
+                  type="text"
+                  value={episodeForm.videoUrl}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const detected = detectProviderFromUrl(val);
+                    setEpisodeForm({
+                      ...episodeForm,
+                      videoProvider: detected || episodeForm.videoProvider,
+                      videoUrl: val,
+                    });
+                  }}
+                  placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+                  className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
+                />
+                {extractYouTubeVideoId(episodeForm.videoUrl) ? (
+                  <p className="text-[11px] font-medium text-emerald-400">
+                    Detected YouTube Video ID: {extractYouTubeVideoId(episodeForm.videoUrl)}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-400">
+                    Uses YouTube&apos;s official embedded player. Only embed videos permitted by the owner.
+                  </p>
+                )}
+              </div>
+            ) : episodeForm.videoProvider === 'rumble' ? (
               <div className="space-y-2 rounded-xl border border-emerald-500/30 bg-[#0B0F19]/80 p-3.5">
                 <label className="block text-xs font-semibold text-emerald-300">
                   Rumble Video URL *
@@ -1174,7 +1332,15 @@ export default function AdminPage({ activeTab = 'anime' }) {
                   required
                   type="text"
                   value={episodeForm.videoUrl}
-                  onChange={(e) => setEpisodeForm({ ...episodeForm, videoUrl: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const detected = detectProviderFromUrl(val);
+                    setEpisodeForm({
+                      ...episodeForm,
+                      videoProvider: detected || episodeForm.videoProvider,
+                      videoUrl: val,
+                    });
+                  }}
                   placeholder="https://rumble.com/xxxxxxxx-example-video.html"
                   className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
                 />
@@ -1230,15 +1396,29 @@ export default function AdminPage({ activeTab = 'anime' }) {
                           required
                           type="text"
                           value={src.url}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const detected = idx === 0 ? detectProviderFromUrl(val) : null;
+                            if (detected === 'youtube' || detected === 'rumble') {
+                              setEpisodeForm((prev) => ({
+                                ...prev,
+                                videoProvider: detected,
+                                videoUrl: val,
+                              }));
+                              showNotice(
+                                'success',
+                                `Auto-detected ${detected === 'youtube' ? 'YouTube' : 'Rumble'} provider from URL.`
+                              );
+                              return;
+                            }
                             setEpisodeForm((prev) => ({
                               ...prev,
                               sources: prev.sources.map((s, i) =>
-                                i === idx ? { ...s, url: e.target.value } : s
+                                i === idx ? { ...s, url: val } : s
                               ),
-                            }))
-                          }
-                          placeholder="https://my-video-storage.example/video/episode-1"
+                            }));
+                          }}
+                          placeholder="https://... (MP4, YouTube, or Rumble URL)"
                           className="w-full rounded-lg border border-white/10 bg-[#101626] px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#7B2CFF]"
                         />
                         {episodeForm.sources.length > 1 && (
@@ -1352,9 +1532,11 @@ export default function AdminPage({ activeTab = 'anime' }) {
                       </div>
                       <p className="mt-0.5 text-xs text-slate-400">
                         {ep.duration} •{' '}
-                        {ep.videoProvider === 'rumble'
-                          ? 'Rumble Embed'
-                          : (ep.sources || []).map((s) => s.quality).join(' / ') || 'Direct'}
+                        {ep.videoProvider === 'youtube'
+                          ? `YouTube (${ep.videoId || 'Embed'})`
+                          : ep.videoProvider === 'rumble'
+                            ? 'Rumble Embed'
+                            : (ep.sources || []).map((s) => s.quality).join(' / ') || 'Direct'}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">

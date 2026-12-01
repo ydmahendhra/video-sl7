@@ -2,7 +2,12 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
 const { hasActivePremium, optionalAuth } = require('../middleware/auth');
-const { isValidRumbleUrl, resolveRumbleEmbed } = require('../utils/rumble');
+const {
+  detectProviderFromUrl,
+  extractYouTubeVideoId,
+  resolveRumbleEmbed,
+  resolveYouTubeEmbed,
+} = require('../utils/videoProviders');
 const { serializeSeries } = require('./publicRoutes');
 
 const router = express.Router();
@@ -31,12 +36,52 @@ function checkAccess(accessType, account) {
 }
 
 /**
- * Builds provider-aware playback payload after access has been authorized.
+ * Builds provider-aware playback payload ('youtube' | 'rumble' | 'direct') after access verification.
  */
 async function buildPlaybackPayload(doc) {
   const rawUrl = doc.videoUrl || doc.sources?.[0]?.url || '';
   const detectedProvider =
-    doc.videoProvider === 'rumble' || isValidRumbleUrl(rawUrl) ? 'rumble' : 'direct';
+    doc.videoProvider && doc.videoProvider !== 'direct'
+      ? doc.videoProvider
+      : detectProviderFromUrl(rawUrl) || 'direct';
+
+  if (detectedProvider === 'youtube') {
+    const videoId = doc.videoId || extractYouTubeVideoId(rawUrl) || '';
+    let embedUrl = doc.embedUrl || (videoId ? `https://www.youtube.com/embed/${videoId}?rel=0` : '');
+    let embedError = '';
+
+    const resolved = await resolveYouTubeEmbed(rawUrl || (videoId ? `https://www.youtube.com/watch?v=${videoId}` : ''));
+    if (resolved.ok) {
+      embedUrl = resolved.embedUrl;
+      if (!doc.videoId || doc.videoProvider !== 'youtube' || doc.embedUrl !== embedUrl) {
+        doc.videoProvider = 'youtube';
+        doc.videoId = resolved.videoId;
+        doc.videoUrl = rawUrl || resolved.originalUrl;
+        doc.embedUrl = embedUrl;
+        await doc.save().catch(() => {});
+      }
+    } else {
+      embedError =
+        resolved.error ||
+        'This YouTube video cannot be embedded. The video owner may have disabled embedding.';
+      embedUrl = '';
+      console.warn('[Watch API] YouTube playback error', {
+        videoProvider: 'youtube',
+        originalUrl: rawUrl,
+        videoId,
+        playbackError: embedError,
+      });
+    }
+
+    return {
+      videoProvider: 'youtube',
+      videoId,
+      videoUrl: rawUrl,
+      embedUrl: embedUrl || null,
+      embedError: embedError || null,
+      sources: [],
+    };
+  }
 
   if (detectedProvider === 'rumble') {
     let embedUrl = doc.embedUrl || '';
@@ -51,11 +96,12 @@ async function buildPlaybackPayload(doc) {
         doc.embedUrl = embedUrl;
         await doc.save().catch(() => {});
       } else {
-        embedError = resolved.error || 'This Rumble video may not allow embedding or may be unavailable.';
+        embedError =
+          'This Rumble video cannot be embedded. The video may be unavailable or embedding may not be permitted.';
         console.warn('[Watch API] Rumble playback error', {
           videoProvider: 'rumble',
           originalUrl: rawUrl,
-          embedUrl: embedUrl || null,
+          embedUrl: null,
           playbackError: embedError,
         });
       }
@@ -63,6 +109,7 @@ async function buildPlaybackPayload(doc) {
 
     return {
       videoProvider: 'rumble',
+      videoId: '',
       videoUrl: rawUrl,
       embedUrl: embedUrl || null,
       embedError: embedError || null,
@@ -72,6 +119,7 @@ async function buildPlaybackPayload(doc) {
 
   return {
     videoProvider: 'direct',
+    videoId: '',
     videoUrl: rawUrl,
     embedUrl: null,
     embedError: null,
@@ -81,7 +129,6 @@ async function buildPlaybackPayload(doc) {
 
 /**
  * GET /api/watch/movie/:movieId
- * Verifies Free/Premium access for a Movie and returns provider-aware playback info.
  */
 router.get('/movie/:movieId', optionalAuth, async (req, res) => {
   try {
@@ -121,6 +168,7 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
         thumbnail: movie.banner || movie.poster || '',
         accessType: movie.accessType,
         videoProvider: playback.videoProvider,
+        videoId: playback.videoId,
       },
       ...playback,
     });
@@ -132,7 +180,6 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
 
 /**
  * GET /api/watch/:episodeId
- * Verifies Free/Premium access for an Episode and returns provider-aware playback info.
  */
 router.get('/:episodeId', optionalAuth, async (req, res) => {
   try {
@@ -189,6 +236,7 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
         thumbnail: episode.thumbnail || '',
         accessType: episode.accessType,
         videoProvider: playback.videoProvider,
+        videoId: playback.videoId,
       },
       ...playback,
     });

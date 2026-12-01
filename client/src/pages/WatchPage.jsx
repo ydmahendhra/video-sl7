@@ -27,12 +27,14 @@ export default function WatchPage({ isMovieMode = false }) {
   const [episodes, setEpisodes] = useState([]);
   const [playback, setPlayback] = useState({
     videoProvider: 'direct',
+    videoId: '',
     videoUrl: '',
     embedUrl: null,
     embedError: null,
     sources: [],
   });
   const [accessGate, setAccessGate] = useState(null); // null | { reason, message }
+  const [verifyingAccess, setVerifyingAccess] = useState(true);
   const [epSearch, setEpSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -67,12 +69,56 @@ export default function WatchPage({ isMovieMode = false }) {
     async function verifyPlaybackAccess() {
       if (!anime) return;
 
-      if (isMovieMode) {
-        const res = await api.watchMovie(anime.id);
+      setVerifyingAccess(true);
+      try {
+        if (isMovieMode) {
+          const res = await api.watchMovie(anime.id);
+          if (res.ok && res.data?.allowed) {
+            setAccessGate(null);
+            setPlayback({
+              videoProvider: res.data.videoProvider || 'direct',
+              videoId: res.data.videoId || '',
+              videoUrl: res.data.videoUrl || '',
+              embedUrl: res.data.embedUrl || null,
+              embedError: res.data.embedError || null,
+              sources: res.data.sources || [],
+            });
+          } else {
+            setPlayback({
+              videoProvider: 'direct',
+              videoId: '',
+              videoUrl: '',
+              embedUrl: null,
+              embedError: null,
+              sources: [],
+            });
+            setAccessGate({
+              reason: res.data?.reason || 'PREMIUM_REQUIRED',
+              message: res.data?.message || 'Unable to play this movie.',
+            });
+          }
+          return;
+        }
+
+        if (!currentEpisode) {
+          setPlayback({
+            videoProvider: 'direct',
+            videoId: '',
+            videoUrl: '',
+            embedUrl: null,
+            embedError: null,
+            sources: [],
+          });
+          setAccessGate(null);
+          return;
+        }
+
+        const res = await api.watchEpisode(currentEpisode.id);
         if (res.ok && res.data?.allowed) {
           setAccessGate(null);
           setPlayback({
             videoProvider: res.data.videoProvider || 'direct',
+            videoId: res.data.videoId || '',
             videoUrl: res.data.videoUrl || '',
             embedUrl: res.data.embedUrl || null,
             embedError: res.data.embedError || null,
@@ -81,6 +127,7 @@ export default function WatchPage({ isMovieMode = false }) {
         } else {
           setPlayback({
             videoProvider: 'direct',
+            videoId: '',
             videoUrl: '',
             embedUrl: null,
             embedError: null,
@@ -88,46 +135,11 @@ export default function WatchPage({ isMovieMode = false }) {
           });
           setAccessGate({
             reason: res.data?.reason || 'PREMIUM_REQUIRED',
-            message: res.data?.message || 'Unable to play this movie.',
+            message: res.data?.message || 'Access restricted.',
           });
         }
-        return;
-      }
-
-      if (!currentEpisode) {
-        setPlayback({
-          videoProvider: 'direct',
-          videoUrl: '',
-          embedUrl: null,
-          embedError: null,
-          sources: [],
-        });
-        setAccessGate(null);
-        return;
-      }
-
-      const res = await api.watchEpisode(currentEpisode.id);
-      if (res.ok && res.data?.allowed) {
-        setAccessGate(null);
-        setPlayback({
-          videoProvider: res.data.videoProvider || 'direct',
-          videoUrl: res.data.videoUrl || '',
-          embedUrl: res.data.embedUrl || null,
-          embedError: res.data.embedError || null,
-          sources: res.data.sources || [],
-        });
-      } else {
-        setPlayback({
-          videoProvider: 'direct',
-          videoUrl: '',
-          embedUrl: null,
-          embedError: null,
-          sources: [],
-        });
-        setAccessGate({
-          reason: res.data?.reason || 'PREMIUM_REQUIRED',
-          message: res.data?.message || 'Access restricted.',
-        });
+      } finally {
+        setVerifyingAccess(false);
       }
     }
 
@@ -278,7 +290,9 @@ export default function WatchPage({ isMovieMode = false }) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8 xl:col-span-9 space-y-4">
           {/* Protected Playback Gate OR Video Player */}
-          {accessGate ? (
+          {verifyingAccess ? (
+            <div className="aspect-video w-full rounded-2xl skeleton-shimmer" />
+          ) : accessGate ? (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-[#7B2CFF]/40 bg-gradient-to-br from-[#121828] via-[#0E1422] to-[#1a1033] p-6 text-center shadow-2xl">
               <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-300">
                 {accessGate.reason === 'LOGIN_REQUIRED' ? (
@@ -312,8 +326,9 @@ export default function WatchPage({ isMovieMode = false }) {
             </div>
           ) : (
             <VideoPlayer
-              videoProvider={playback.videoProvider}
+              provider={playback.videoProvider}
               videoUrl={playback.videoUrl}
+              videoId={playback.videoId}
               embedUrl={playback.embedUrl}
               embedError={playback.embedError}
               sources={playback.sources}

@@ -26,12 +26,11 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
           <AlertCircle className="h-7 w-7" />
         </div>
         <h2 className="font-display text-lg font-extrabold text-white">
-          Unable to play this video.
+          This Rumble video cannot be embedded.
         </h2>
         <p className="mt-2 max-w-md text-sm text-slate-300">
-          This Rumble video may not allow embedding or may be unavailable.
+          The video may be unavailable or embedding may not be permitted.
         </p>
-        <p className="mt-1 text-xs text-slate-400">Please try again later.</p>
       </div>
     );
   }

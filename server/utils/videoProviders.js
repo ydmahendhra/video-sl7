@@ -1,0 +1,270 @@
+const { isValidRumbleUrl, resolveRumbleEmbed } = require('./rumble');
+
+/**
+ * Extracts a 11-character YouTube video ID from standard YouTube URLs.
+ * Supports youtube.com/watch?v=, youtu.be/, youtube.com/embed/, /shorts/, /live/
+ */
+function extractYouTubeVideoId(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  if (!input) return null;
+
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.toLowerCase();
+
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
+      const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+
+    if (
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtube-nocookie.com' ||
+      host === 'www.youtube-nocookie.com'
+    ) {
+      if (parsed.pathname === '/watch') {
+        const v = parsed.searchParams.get('v') || '';
+        return /^[a-zA-Z0-9_-]{11}$/.test(v) ? v : null;
+      }
+
+      const match = parsed.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})(?:[/?]|$)/);
+      if (match?.[1]) {
+        return match[1];
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function isValidYouTubeUrl(rawUrl) {
+  return Boolean(extractYouTubeVideoId(rawUrl));
+}
+
+/**
+ * Automatically detects the video provider from a URL.
+ * Returns 'youtube' | 'rumble' | 'direct' | null.
+ */
+function detectProviderFromUrl(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  if (!input) return null;
+
+  if (input.startsWith('/uploads/')) {
+    return 'direct';
+  }
+
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.toLowerCase();
+
+    if (
+      host === 'youtu.be' ||
+      host === 'www.youtu.be' ||
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtube-nocookie.com' ||
+      host === 'www.youtube-nocookie.com'
+    ) {
+      return 'youtube';
+    }
+
+    if (host === 'rumble.com' || host === 'www.rumble.com') {
+      return 'rumble';
+    }
+
+    if (/\.(mp4|webm|m4v|ogg|mov)(\?.*)?$/i.test(parsed.pathname)) {
+      return 'direct';
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves a YouTube URL using YouTube's official oEmbed API to verify public embeddability.
+ */
+async function resolveYouTubeEmbed(rawUrl) {
+  const originalUrl = String(rawUrl || '').trim();
+  const videoId = extractYouTubeVideoId(originalUrl);
+
+  if (!videoId) {
+    return {
+      ok: false,
+      error: 'Invalid video URL. Please check the URL and try again.',
+    };
+  }
+
+  const embedUrl = `https://www.youtube.com/embed/${videoId}?rel=0`;
+  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(
+    `https://www.youtube.com/watch?v=${videoId}`
+  )}&format=json`;
+
+  try {
+    const response = await fetch(oembedUrl, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(7000),
+    });
+
+    if (!response.ok) {
+      console.warn('[YouTube] Embed verification failed', {
+        videoProvider: 'youtube',
+        originalUrl,
+        videoId,
+        httpStatus: response.status,
+      });
+      return {
+        ok: false,
+        videoId,
+        error: 'This YouTube video cannot be embedded. The video owner may have disabled embedding.',
+      };
+    }
+
+    const data = await response.json();
+    return {
+      ok: true,
+      videoId,
+      originalUrl,
+      embedUrl,
+      thumbnailUrl: String(data?.thumbnail_url || ''),
+      title: String(data?.title || ''),
+    };
+  } catch (err) {
+    // On transient network timeout, still allow standard embed URL; iframe handles playback
+    console.warn('[YouTube] oEmbed check timed out, falling back to standard embed', {
+      videoProvider: 'youtube',
+      originalUrl,
+      videoId,
+      playbackError: err.message,
+    });
+    return {
+      ok: true,
+      videoId,
+      originalUrl,
+      embedUrl,
+      thumbnailUrl: '',
+      title: '',
+    };
+  }
+}
+
+function normalizeDirectSources(body) {
+  if (Array.isArray(body.sources) && body.sources.length > 0) {
+    return body.sources
+      .filter((s) => s && s.url && String(s.url).trim())
+      .map((s) => ({
+        quality: String(s.quality || 'HD').trim(),
+        url: String(s.url).trim(),
+      }));
+  }
+  if (body.videoUrl && String(body.videoUrl).trim()) {
+    return [
+      {
+        quality: String(body.quality || '1080p').trim(),
+        url: String(body.videoUrl).trim(),
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Validates and normalizes video input across Direct Video, YouTube, and Rumble providers.
+ */
+async function processVideoInput(body = {}) {
+  const directSources = normalizeDirectSources(body);
+  const rawUrl = String(body.videoUrl || directSources[0]?.url || '').trim();
+
+  let provider = body.videoProvider;
+  if (!provider || provider === 'auto') {
+    provider = detectProviderFromUrl(rawUrl);
+    if (!provider) {
+      return {
+        ok: false,
+        error: 'Unknown video provider. Please select the video provider manually.',
+      };
+    }
+  }
+
+  if (provider === 'youtube') {
+    const videoId = extractYouTubeVideoId(rawUrl);
+    if (!videoId) {
+      return {
+        ok: false,
+        error: 'Invalid video URL. Please check the URL and try again.',
+      };
+    }
+    const resolved = await resolveYouTubeEmbed(rawUrl);
+    return {
+      ok: true,
+      videoProvider: 'youtube',
+      videoId,
+      videoUrl: rawUrl,
+      embedUrl: resolved.ok ? resolved.embedUrl : '',
+      embedError: resolved.ok ? '' : resolved.error,
+      thumbnailHint: resolved.ok ? resolved.thumbnailUrl : '',
+      sources: [{ quality: 'YouTube', url: rawUrl }],
+    };
+  }
+
+  if (provider === 'rumble') {
+    if (!isValidRumbleUrl(rawUrl)) {
+      return {
+        ok: false,
+        error: 'Invalid video URL. Please check the URL and try again.',
+      };
+    }
+    const resolved = await resolveRumbleEmbed(rawUrl);
+    return {
+      ok: true,
+      videoProvider: 'rumble',
+      videoId: '',
+      videoUrl: rawUrl,
+      embedUrl: resolved.ok ? resolved.embedUrl : '',
+      embedError: resolved.ok
+        ? ''
+        : 'This Rumble video cannot be embedded. The video may be unavailable or embedding may not be permitted.',
+      thumbnailHint: resolved.ok ? resolved.thumbnailUrl : '',
+      sources: [{ quality: 'Rumble', url: rawUrl }],
+    };
+  }
+
+  if (provider === 'direct') {
+    if (directSources.length === 0) {
+      return {
+        ok: false,
+        error: 'Invalid video URL. Please check the URL and try again.',
+      };
+    }
+    return {
+      ok: true,
+      videoProvider: 'direct',
+      videoId: '',
+      videoUrl: directSources[0].url,
+      embedUrl: '',
+      embedError: '',
+      thumbnailHint: '',
+      sources: directSources,
+    };
+  }
+
+  return {
+    ok: false,
+    error: 'Unknown video provider. Please select the video provider manually.',
+  };
+}
+
+module.exports = {
+  extractYouTubeVideoId,
+  isValidYouTubeUrl,
+  isValidRumbleUrl,
+  detectProviderFromUrl,
+  resolveYouTubeEmbed,
+  resolveRumbleEmbed,
+  processVideoInput,
+};

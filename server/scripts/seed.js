@@ -2,7 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const { getAdminModels } = require('../models/adminModels');
-const { isValidRumbleUrl } = require('../utils/rumble');
+const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProviders');
 
 /**
  * Ensures the Admin account exists in the Admin database and preserves ONLY
@@ -81,12 +81,17 @@ async function ensureSeedData() {
     }
   }
 
-  // Migrate any existing episode whose URL is a Rumble URL so videoProvider is 'rumble'
+  // Migrate any existing episode whose URL is a Rumble or YouTube URL
   const episodes = await Episode.find();
   for (const ep of episodes) {
     const firstUrl = ep.videoUrl || ep.sources?.[0]?.url || '';
     if (firstUrl && isValidRumbleUrl(firstUrl) && ep.videoProvider !== 'rumble') {
       ep.videoProvider = 'rumble';
+      ep.videoUrl = firstUrl;
+      await ep.save();
+    } else if (firstUrl && extractYouTubeVideoId(firstUrl) && ep.videoProvider !== 'youtube') {
+      ep.videoProvider = 'youtube';
+      ep.videoId = extractYouTubeVideoId(firstUrl);
       ep.videoUrl = firstUrl;
       await ep.save();
     }

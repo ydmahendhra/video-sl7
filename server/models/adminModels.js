@@ -67,7 +67,8 @@ const seriesSchema = new mongoose.Schema(
     popularDonghua: { type: Boolean, default: false },
     // Used when category === 'Movie'
     accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
-    videoProvider: { type: String, enum: ['direct', 'rumble'], default: 'direct' },
+    videoProvider: { type: String, enum: ['direct', 'rumble', 'youtube'], default: 'direct' },
+    videoId: { type: String, default: '', trim: true },
     videoUrl: { type: String, default: '', trim: true },
     embedUrl: { type: String, default: '', trim: true },
     sources: { type: [sourceSchema], default: [] },
@@ -98,9 +99,10 @@ const episodeSchema = new mongoose.Schema(
     },
     videoProvider: {
       type: String,
-      enum: ['direct', 'rumble'],
+      enum: ['direct', 'rumble', 'youtube'],
       default: 'direct',
     },
+    videoId: { type: String, default: '', trim: true },
     videoUrl: { type: String, default: '', trim: true },
     embedUrl: { type: String, default: '', trim: true },
     sources: {

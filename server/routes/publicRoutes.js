@@ -33,6 +33,7 @@ function serializeSeries(doc) {
     popularDonghua: Boolean(obj.popularDonghua),
     accessType: obj.accessType || 'free',
     videoProvider: obj.videoProvider || 'direct',
+    videoId: obj.videoId || '',
     updatedAt: obj.updatedAt,
   };
 }
@@ -51,6 +52,7 @@ function serializeEpisodeMeta(doc) {
     duration: obj.duration || '24:00',
     accessType: obj.accessType || 'free',
     videoProvider: obj.videoProvider || 'direct',
+    videoId: obj.videoId || '',
     qualityCount: Array.isArray(obj.sources) ? obj.sources.length : 0,
     updatedAt: obj.updatedAt,
   };

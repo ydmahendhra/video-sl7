@@ -8,7 +8,7 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { requireAuth, requireAdmin, sanitizeAccount } = require('../middleware/auth');
 const { slugify } = require('../utils/storage');
-const { isValidRumbleUrl, resolveRumbleEmbed } = require('../utils/rumble');
+const { processVideoInput } = require('../utils/videoProviders');
 const { serializeSeries } = require('./publicRoutes');
 
 const router = express.Router();
@@ -129,73 +129,11 @@ function parseListField(val, fallback) {
   return arr.length ? arr : fallback;
 }
 
-function normalizeSources(body) {
-  if (Array.isArray(body.sources) && body.sources.length > 0) {
-    return body.sources
-      .filter((s) => s && s.url && String(s.url).trim())
-      .map((s) => ({
-        quality: String(s.quality || 'HD').trim(),
-        url: String(s.url).trim(),
-      }));
-  }
-  if (body.videoUrl && String(body.videoUrl).trim()) {
-    return [
-      {
-        quality: String(body.quality || '1080p').trim(),
-        url: String(body.videoUrl).trim(),
-      },
-    ];
-  }
-  return [];
-}
-
 /**
- * Validates and normalizes videoProvider ('direct' | 'rumble'), videoUrl, embedUrl, and sources.
+ * Validates and normalizes videoProvider ('direct' | 'youtube' | 'rumble'), videoId, videoUrl, embedUrl, and sources.
  */
 async function processVideoFields(body) {
-  const sources = normalizeSources(body);
-  const rawUrl = String(body.videoUrl || sources[0]?.url || '').trim();
-  const requestedProvider =
-    body.videoProvider === 'rumble' || body.videoProvider === 'direct'
-      ? body.videoProvider
-      : isValidRumbleUrl(rawUrl)
-        ? 'rumble'
-        : 'direct';
-
-  if (requestedProvider === 'rumble') {
-    if (!isValidRumbleUrl(rawUrl)) {
-      return {
-        ok: false,
-        error: 'Invalid Rumble video URL. Please enter a valid Rumble video URL.',
-      };
-    }
-
-    const resolved = await resolveRumbleEmbed(rawUrl);
-    return {
-      ok: true,
-      videoProvider: 'rumble',
-      videoUrl: rawUrl,
-      embedUrl: resolved.ok ? resolved.embedUrl : '',
-      thumbnailHint: resolved.ok ? resolved.thumbnailUrl : '',
-      sources: [{ quality: 'Rumble', url: rawUrl }],
-    };
-  }
-
-  if (sources.length === 0) {
-    return {
-      ok: false,
-      error: 'At least one authorized video URL is required',
-    };
-  }
-
-  return {
-    ok: true,
-    videoProvider: 'direct',
-    videoUrl: sources[0].url,
-    embedUrl: '',
-    thumbnailHint: '',
-    sources,
-  };
+  return processVideoInput(body);
 }
 
 async function syncSeriesEpisodeCount(seriesId) {
@@ -361,6 +299,7 @@ async function createSeriesHandler(req, res, forcedCategory) {
 
     let sources = [];
     let videoProvider = 'direct';
+    let videoId = '';
     let videoUrl = '';
     let embedUrl = '';
 
@@ -370,6 +309,7 @@ async function createSeriesHandler(req, res, forcedCategory) {
         return res.status(400).json({ error: processed.error });
       }
       videoProvider = processed.videoProvider;
+      videoId = processed.videoId || '';
       videoUrl = processed.videoUrl;
       embedUrl = processed.embedUrl;
       sources = processed.sources;
@@ -400,6 +340,7 @@ async function createSeriesHandler(req, res, forcedCategory) {
       popularDonghua: Boolean(body.popularDonghua) || category === 'Donghua',
       accessType,
       videoProvider,
+      videoId,
       videoUrl,
       embedUrl,
       sources,
@@ -408,6 +349,7 @@ async function createSeriesHandler(req, res, forcedCategory) {
     res.status(201).json({
       ...serializeSeries(created),
       videoProvider: created.videoProvider,
+      videoId: created.videoId,
       videoUrl: created.videoUrl,
       sources: created.sources,
     });
@@ -465,6 +407,7 @@ async function updateSeriesHandler(req, res, forcedCategory) {
           return res.status(400).json({ error: processed.error });
         }
         existing.videoProvider = processed.videoProvider;
+        existing.videoId = processed.videoId || '';
         existing.videoUrl = processed.videoUrl;
         existing.embedUrl = processed.embedUrl;
         existing.sources = processed.sources;
@@ -475,6 +418,7 @@ async function updateSeriesHandler(req, res, forcedCategory) {
     res.json({
       ...serializeSeries(existing),
       videoProvider: existing.videoProvider,
+      videoId: existing.videoId,
       videoUrl: existing.videoUrl,
       sources: existing.sources,
     });
@@ -506,6 +450,7 @@ router.get('/series/:id', async (req, res) => {
   res.json({
     ...serializeSeries(existing),
     videoProvider: existing.videoProvider || 'direct',
+    videoId: existing.videoId || '',
     videoUrl: existing.videoUrl || existing.sources?.[0]?.url || '',
     sources: existing.sources || [],
   });
@@ -544,6 +489,7 @@ router.get('/episodes/:animeId', async (req, res) => {
         duration: ep.duration || '24:00',
         accessType: ep.accessType || 'free',
         videoProvider: ep.videoProvider || 'direct',
+        videoId: ep.videoId || '',
         videoUrl: ep.videoUrl || ep.sources?.[0]?.url || '',
         embedUrl: ep.embedUrl || '',
         sources: ep.sources || [],
@@ -582,6 +528,7 @@ router.post('/episodes', async (req, res) => {
       duration: String(body.duration || '24:00').trim(),
       accessType,
       videoProvider: processed.videoProvider,
+      videoId: processed.videoId || '',
       videoUrl: processed.videoUrl,
       embedUrl: processed.embedUrl,
       sources: processed.sources,
@@ -598,6 +545,7 @@ router.post('/episodes', async (req, res) => {
       duration: created.duration,
       accessType: created.accessType,
       videoProvider: created.videoProvider,
+      videoId: created.videoId,
       videoUrl: created.videoUrl,
       embedUrl: created.embedUrl,
       sources: created.sources,
@@ -638,6 +586,7 @@ router.put('/episodes/:id', async (req, res) => {
         return res.status(400).json({ error: processed.error });
       }
       ep.videoProvider = processed.videoProvider;
+      ep.videoId = processed.videoId || '';
       ep.videoUrl = processed.videoUrl;
       ep.embedUrl = processed.embedUrl;
       ep.sources = processed.sources;
@@ -658,6 +607,7 @@ router.put('/episodes/:id', async (req, res) => {
       duration: ep.duration,
       accessType: ep.accessType,
       videoProvider: ep.videoProvider,
+      videoId: ep.videoId,
       videoUrl: ep.videoUrl,
       embedUrl: ep.embedUrl,
       sources: ep.sources,
