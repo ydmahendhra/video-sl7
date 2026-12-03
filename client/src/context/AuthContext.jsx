@@ -1,11 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { DEFAULT_LOGO_URL } from '../config/branding';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [account, setAccount] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [brandLogo, setBrandLogo] = useState(DEFAULT_LOGO_URL);
+
+  const refreshBranding = useCallback(async () => {
+    try {
+      const res = await api.getBranding();
+      if (res?.logoUrl) {
+        setBrandLogo(res.logoUrl);
+      } else {
+        setBrandLogo(DEFAULT_LOGO_URL);
+      }
+    } catch {
+      setBrandLogo(DEFAULT_LOGO_URL);
+    }
+  }, []);
 
   const refreshAuth = useCallback(async () => {
     try {
@@ -22,7 +37,8 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     refreshAuth();
-  }, [refreshAuth]);
+    refreshBranding();
+  }, [refreshAuth, refreshBranding]);
 
   async function login(credentials) {
     const res = await api.login(credentials);
@@ -47,6 +63,8 @@ export function AuthProvider({ children }) {
         account,
         setAccount,
         authLoading,
+        brandLogo,
+        refreshBranding,
         refreshAuth,
         login,
         register,

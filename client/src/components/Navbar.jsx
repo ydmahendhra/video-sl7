@@ -15,7 +15,7 @@ const NAV_LINKS = [
 export default function Navbar() {
   const [searchInput, setSearchInput] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { account, logout } = useAuth();
+  const { account, brandLogo, logout } = useAuth();
   const navigate = useNavigate();
 
   function handleSearchSubmit(e) {
@@ -45,8 +45,11 @@ export default function Navbar() {
           className="flex shrink-0 items-center transition-opacity hover:opacity-90"
         >
           <img
-            src="/logo.png"
+            src={brandLogo || '/logo.png'}
             alt="DONGHUA TAMIL"
+            onError={(e) => {
+              e.currentTarget.src = '/logo.png';
+            }}
             className="h-8 w-auto object-contain sm:h-9"
           />
         </Link>

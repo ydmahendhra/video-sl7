@@ -36,7 +36,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
   }
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl">
+    <div className="relative aspect-video w-full overflow-hidden bg-black">
       {!iframeLoaded && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#050507]">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#F5B942] border-t-transparent" />

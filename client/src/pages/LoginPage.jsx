@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 export default function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { account, login, register } = useAuth();
+  const { account, brandLogo, login, register } = useAuth();
 
   const isRegisterInitial = location.pathname === '/register';
   const [mode, setMode] = useState(isRegisterInitial ? 'register' : 'login');
@@ -58,8 +58,11 @@ export default function LoginPage() {
         {/* Custom Logo */}
         <div className="mb-6 text-center">
           <img
-            src="/logo.png"
+            src={brandLogo || '/logo.png'}
             alt="DONGHUA TAMIL"
+            onError={(e) => {
+              e.currentTarget.src = '/logo.png';
+            }}
             className="mx-auto h-10 w-auto object-contain"
           />
           <h1 className="mt-4 font-display text-2xl font-extrabold text-white">

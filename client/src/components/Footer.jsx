@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 export default function Footer() {
+  const { brandLogo } = useAuth();
+
   return (
     <footer className="mt-20 border-t border-white/[0.07] bg-[#050507] text-slate-300">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -10,8 +13,11 @@ export default function Footer() {
           <div>
             <Link to="/" className="inline-flex items-center">
               <img
-                src="/logo.png"
+                src={brandLogo || '/logo.png'}
                 alt="DONGHUA TAMIL"
+                onError={(e) => {
+                  e.currentTarget.src = '/logo.png';
+                }}
                 className="h-9 w-auto object-contain"
               />
             </Link>

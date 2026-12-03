@@ -25,6 +25,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -267,6 +268,7 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
 }
 
 export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
+  const { refreshBranding } = useAuth();
   const [tab, setTab] = useState(initialTab);
   const [stats, setStats] = useState(null);
   const [donghuaList, setDonghuaList] = useState([]);
@@ -361,6 +363,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       const uploaded = await api.uploadCloudImage(file, { kind, label: label || file.name });
       showNotice('success', 'Image uploaded to cloud storage.');
       refreshCoreData();
+      if (kind === 'logo') refreshBranding();
       return uploaded.url;
     } catch (err) {
       showNotice('error', err.message || 'Cloud image upload failed');
@@ -623,9 +626,11 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     setSubmitting(true);
     try {
       await api.saveExternalMedia(externalMediaForm);
+      const savedKind = externalMediaForm.kind;
       setExternalMediaForm({ label: '', kind: 'poster', url: '' });
       showNotice('success', 'External image URL saved to Media Library.');
       await refreshCoreData();
+      if (savedKind === 'logo') await refreshBranding();
     } catch (err) {
       showNotice('error', err.message || 'Failed to save external image URL');
     } finally {
@@ -652,6 +657,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     try {
       await api.deleteMediaAsset(asset.id);
       await refreshCoreData();
+      if (asset.kind === 'logo') await refreshBranding();
     } catch (err) {
       showNotice('error', err.message || 'Failed to delete media asset');
     }
@@ -1599,9 +1605,22 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   onChange={(e) =>
                     setExternalMediaForm({ ...externalMediaForm, label: e.target.value })
                   }
-                  placeholder="Label (e.g. Soul Land Cover)"
+                  placeholder="Label (e.g. Soul Land Cover or Brand Logo)"
                   className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:outline-none"
                 />
+                <select
+                  value={externalMediaForm.kind}
+                  onChange={(e) =>
+                    setExternalMediaForm({ ...externalMediaForm, kind: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:outline-none"
+                >
+                  <option value="poster">Poster</option>
+                  <option value="cover">Cover</option>
+                  <option value="banner">Banner</option>
+                  <option value="thumbnail">Thumbnail</option>
+                  <option value="logo">Site &amp; Player Logo</option>
+                </select>
                 <input
                   type="url"
                   required

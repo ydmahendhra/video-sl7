@@ -116,6 +116,26 @@ async function findMovieByIdentifier(identifier) {
 }
 
 /**
+ * GET /api/branding
+ * Returns active site logo URL (latest uploaded 'logo' asset or /logo.png).
+ */
+router.get('/branding', async (req, res) => {
+  try {
+    const { MediaAsset } = getAdminModels();
+    const latestLogo = await MediaAsset.findOne({ kind: 'logo' }).sort({ createdAt: -1 });
+    res.json({
+      brandName: 'DONGHUA TAMIL',
+      logoUrl: latestLogo?.url || '/logo.png',
+    });
+  } catch {
+    res.json({
+      brandName: 'DONGHUA TAMIL',
+      logoUrl: '/logo.png',
+    });
+  }
+});
+
+/**
  * GET /api/donghua
  */
 router.get('/donghua', async (req, res) => {

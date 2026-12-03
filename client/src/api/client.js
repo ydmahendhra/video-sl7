@@ -45,7 +45,10 @@ export const api = {
     return request('/auth/me');
   },
 
-  /* -------- Public Donghua & Movies Catalog -------- */
+  /* -------- Public Branding & Catalog -------- */
+  getBranding() {
+    return request('/branding');
+  },
   getDonghuaList(params = {}) {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
