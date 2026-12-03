@@ -386,7 +386,7 @@ router.post('/movies', async (req, res) => {
       return res.status(400).json({ error: 'Movie title is required.' });
     }
 
-    const videoResult = processVideoInput({
+    const videoResult = await processVideoInput({
       videoProvider: body.videoProvider,
       videoUrl: body.videoUrl,
     });
@@ -471,7 +471,7 @@ router.put('/movies/:id', async (req, res) => {
     if (body.featured !== undefined) updates.featured = Boolean(body.featured);
 
     if (String(body.videoUrl || '').trim()) {
-      const videoResult = processVideoInput({
+      const videoResult = await processVideoInput({
         videoProvider: body.videoProvider || existing.videoProvider,
         videoUrl: body.videoUrl,
       });
@@ -549,7 +549,7 @@ router.post('/episodes', async (req, res) => {
       return res.status(400).json({ error: 'Valid episode number is required.' });
     }
 
-    const videoResult = processVideoInput({
+    const videoResult = await processVideoInput({
       videoProvider: req.body?.videoProvider,
       videoUrl: req.body?.videoUrl,
       sources: req.body?.sources,
@@ -622,7 +622,7 @@ router.put('/episodes/:id', async (req, res) => {
       String(body.videoUrl || '').trim() ||
       (Array.isArray(body.sources) && body.sources.length > 0)
     ) {
-      const videoResult = processVideoInput({
+      const videoResult = await processVideoInput({
         videoProvider: body.videoProvider || existing.videoProvider,
         videoUrl: body.videoUrl !== undefined ? body.videoUrl : existing.videoUrl,
         sources: body.sources !== undefined ? body.sources : existing.sources,
