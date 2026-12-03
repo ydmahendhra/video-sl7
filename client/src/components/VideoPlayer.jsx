@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import DirectVideoPlayer from './DirectVideoPlayer';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
@@ -38,8 +37,7 @@ function detectFallbackProvider(url) {
 
 /**
  * Unified VideoPlayer component selecting the right provider player internally
- * and rendering the clean top-right Donghua Tamil branding overlay + fullscreen
- * control inside the player container without covering provider logos/controls.
+ * and rendering the single bottom-right Donghua Tamil logo overlay.
  */
 export default function VideoPlayer({
   provider,
@@ -58,9 +56,6 @@ export default function VideoPlayer({
   onEnded,
   showBrandOverlay = true,
 }) {
-  const wrapperRef = useRef(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
   const resolvedError = embedError || playbackError || null;
   const resolvedOnProgress = onProgress || onProgressUpdate;
   const rawUrl = videoUrl || sources?.[0]?.url || '';
@@ -76,24 +71,6 @@ export default function VideoPlayer({
       : activeProvider === 'rumble'
         ? Boolean(embedUrl)
         : Array.isArray(sources) && sources.length > 0;
-
-  useEffect(() => {
-    function handleFsChange() {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    }
-    document.addEventListener('fullscreenchange', handleFsChange);
-    return () => document.removeEventListener('fullscreenchange', handleFsChange);
-  }, []);
-
-  function toggleContainerFullscreen() {
-    const el = wrapperRef.current;
-    if (!el) return;
-    if (!document.fullscreenElement) {
-      el.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
-  }
 
   let playerElement = null;
 
@@ -135,21 +112,9 @@ export default function VideoPlayer({
   const showOverlay = showBrandOverlay && !resolvedError && hasPlayableTarget;
 
   return (
-    <div
-      ref={wrapperRef}
-      className={
-        isFullscreen
-          ? 'relative flex flex-col justify-center bg-black'
-          : 'relative overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl'
-      }
-    >
+    <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl">
       {playerElement}
-      {showOverlay && (
-        <PlayerBrandOverlay
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={activeProvider !== 'direct' ? toggleContainerFullscreen : undefined}
-        />
-      )}
+      {showOverlay && <PlayerBrandOverlay />}
     </div>
   );
 }
