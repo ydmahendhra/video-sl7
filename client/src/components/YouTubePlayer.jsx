@@ -28,8 +28,18 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
   const [iframeFailed, setIframeFailed] = useState(false);
 
   const resolvedId = videoId || extractYouTubeId(originalUrl);
-  const resolvedEmbedUrl =
+  const rawEmbedUrl =
     embedUrl || (resolvedId ? `https://www.youtube.com/embed/${resolvedId}?rel=0` : '');
+  const resolvedEmbedUrl = (() => {
+    if (!rawEmbedUrl) return '';
+    try {
+      const parsed = new URL(rawEmbedUrl);
+      parsed.searchParams.set('fs', '0');
+      return parsed.toString();
+    } catch {
+      return rawEmbedUrl;
+    }
+  })();
 
   useEffect(() => {
     setIframeLoaded(false);

@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import { Maximize, Minimize } from 'lucide-react';
 import DirectVideoPlayer from './DirectVideoPlayer';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
@@ -36,8 +38,9 @@ function detectFallbackProvider(url) {
 }
 
 /**
- * Unified VideoPlayer component selecting the right provider player internally
- * and rendering the single bottom-right Donghua Tamil logo overlay.
+ * Unified VideoPlayer component selecting the right provider player internally,
+ * rendering the single bottom-right Donghua Tamil logo overlay, and providing
+ * one simple fullscreen button at the top of the video player.
  */
 export default function VideoPlayer({
   provider,
@@ -56,6 +59,10 @@ export default function VideoPlayer({
   onEnded,
   showBrandOverlay = true,
 }) {
+  const wrapperRef = useRef(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
+
   const resolvedError = embedError || playbackError || null;
   const resolvedOnProgress = onProgress || onProgressUpdate;
   const rawUrl = videoUrl || sources?.[0]?.url || '';
@@ -71,6 +78,42 @@ export default function VideoPlayer({
       : activeProvider === 'rumble'
         ? Boolean(embedUrl)
         : Array.isArray(sources) && sources.length > 0;
+
+  useEffect(() => {
+    function handleFsChange() {
+      setIsFullscreen(
+        Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+      );
+    }
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+    };
+  }, []);
+
+  function toggleFullscreen() {
+    const el = wrapperRef.current;
+    if (!el) return;
+
+    const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsElement && !isFallbackFullscreen) {
+      if (el.requestFullscreen) {
+        el.requestFullscreen().catch(() => setIsFallbackFullscreen(true));
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      } else {
+        setIsFallbackFullscreen(true);
+      }
+    } else if (isFallbackFullscreen) {
+      setIsFallbackFullscreen(false);
+    } else if (document.exitFullscreen) {
+      document.exitFullscreen().catch(() => setIsFallbackFullscreen(false));
+    } else if (document.webkitExitFullscreen) {
+      document.webkitExitFullscreen();
+    }
+  }
 
   let playerElement = null;
 
@@ -105,16 +148,44 @@ export default function VideoPlayer({
         initialTime={initialTime}
         onProgress={resolvedOnProgress}
         onEnded={onEnded}
+        hideFullscreenButton
       />
     );
   }
 
-  const showOverlay = showBrandOverlay && !resolvedError && hasPlayableTarget;
+  const activeFullscreen = isFullscreen || isFallbackFullscreen;
+  const isPlayable = !resolvedError && hasPlayableTarget;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl">
+    <div
+      ref={wrapperRef}
+      className={
+        isFallbackFullscreen
+          ? 'fixed inset-0 z-[100] flex flex-col justify-center bg-black'
+          : isFullscreen
+            ? 'relative flex h-full w-full flex-col justify-center bg-black'
+            : 'relative overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl'
+      }
+    >
       {playerElement}
-      {showOverlay && <PlayerBrandOverlay />}
+
+      {isPlayable && (
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          className="absolute right-2.5 top-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-[#050507]/85 text-[#F5B942] shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-[#F5B942] hover:bg-[#0E1016] sm:right-3.5 sm:top-3.5 sm:h-9 sm:w-9"
+        >
+          {activeFullscreen ? (
+            <Minimize className="h-4 w-4" />
+          ) : (
+            <Maximize className="h-4 w-4" />
+          )}
+        </button>
+      )}
+
+      {showBrandOverlay && isPlayable && <PlayerBrandOverlay />}
     </div>
   );
 }

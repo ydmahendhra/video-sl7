@@ -30,6 +30,7 @@ export default function DirectVideoPlayer({
   initialTime = 0,
   onProgress,
   onEnded,
+  hideFullscreenButton = false,
 }) {
   const containerRef = useRef(null);
   const videoRef = useRef(null);
@@ -341,14 +342,16 @@ export default function DirectVideoPlayer({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#2563EB]"
-            >
-              {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-            </button>
+            {!hideFullscreenButton && (
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#2563EB]"
+              >
+                {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+              </button>
+            )}
           </div>
         </div>
       </div>
