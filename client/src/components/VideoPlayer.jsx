@@ -44,13 +44,17 @@ export default function VideoPlayer({
   videoId = '',
   embedUrl = null,
   embedError = null,
+  playbackError = null,
   sources = [],
   poster,
   title,
   initialTime = 0,
   onProgress,
+  onProgressUpdate,
   onEnded,
 }) {
+  const resolvedError = embedError || playbackError || null;
+  const resolvedOnProgress = onProgress || onProgressUpdate;
   const rawUrl = videoUrl || sources?.[0]?.url || '';
   const detectedFromUrl = detectFallbackProvider(rawUrl);
   const activeProvider =
@@ -65,7 +69,7 @@ export default function VideoPlayer({
         videoId={videoId}
         originalUrl={rawUrl}
         embedUrl={embedUrl}
-        embedError={embedError}
+        embedError={resolvedError}
         title={title}
       />
     );
@@ -77,7 +81,7 @@ export default function VideoPlayer({
       <RumbleComponent
         originalUrl={rawUrl}
         embedUrl={embedUrl}
-        embedError={embedError}
+        embedError={resolvedError}
         title={title}
       />
     );
@@ -90,7 +94,7 @@ export default function VideoPlayer({
       poster={poster}
       title={title}
       initialTime={initialTime}
-      onProgress={onProgress}
+      onProgress={resolvedOnProgress}
       onEnded={onEnded}
     />
   );

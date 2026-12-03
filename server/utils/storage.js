@@ -7,7 +7,7 @@ function slugify(text) {
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || `anime-${Date.now()}`
+      .replace(/^-+|-+$/g, '') || `donghua-${Date.now()}`
   );
 }
 

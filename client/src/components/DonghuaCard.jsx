@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Crown, Film, Play, Star } from 'lucide-react';
 
-export default function DonghuaCard({ item, anime, badgeText }) {
-  const data = item || anime;
+export default function DonghuaCard({ item, badgeText }) {
+  const data = item;
   if (!data) return null;
 
   const isMovie = data.contentType === 'movie' || data.category === 'Donghua Movie';
