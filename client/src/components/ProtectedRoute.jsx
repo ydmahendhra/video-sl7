@@ -49,7 +49,7 @@ export function AdminRoute({ children }) {
         </p>
         <Link
           to="/"
-          className="mt-6 rounded-full bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] px-6 py-2.5 text-xs font-bold text-white shadow-glow"
+          className="mt-6 rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-6 py-2.5 text-xs font-bold text-[#050507] shadow-goldGlow"
         >
           Return to Home
         </Link>

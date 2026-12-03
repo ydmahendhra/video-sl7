@@ -3,76 +3,32 @@ const { getUserDb } = require('../config/db');
 
 const userSchema = new mongoose.Schema(
   {
-    mobileNumber: {
-      type: String,
-      required: true,
-      unique: true,
-      trim: true,
-    },
-    passwordHash: {
-      type: String,
-      required: true,
-    },
-    displayName: {
-      type: String,
-      default: 'Anime Fan',
-      trim: true,
-    },
-    bio: {
-      type: String,
-      default: 'Exploring Anime & Donghua on AniVerse.',
-      trim: true,
-    },
+    mobileNumber: { type: String, required: true, unique: true, trim: true },
+    passwordHash: { type: String, required: true },
+    displayName: { type: String, default: 'Donghua Fan', trim: true },
+    bio: { type: String, default: 'Watching Donghua & Donghua Movies in Tamil.', trim: true },
     preferredLanguage: {
       type: String,
-      enum: ['Tamil', 'English', 'Japanese', 'Chinese'],
+      enum: ['Tamil', 'English', 'Chinese'],
       default: 'Tamil',
     },
-    avatarColor: {
-      type: String,
-      default: 'from-[#7B2CFF] to-[#2563EB]',
-    },
-    role: {
-      type: String,
-      default: 'user',
-      enum: ['user'],
-      immutable: true,
-    },
-    premiumStatus: {
-      type: Boolean,
-      default: false,
-    },
-    subscriptionStart: {
-      type: Date,
-      default: null,
-    },
-    subscriptionEnd: {
-      type: Date,
-      default: null,
-    },
-    watchlist: {
-      type: [String],
-      default: [],
-    },
+    avatarColor: { type: String, default: 'from-[#F5B942] to-[#38BDF8]' },
+    role: { type: String, default: 'user', enum: ['user'], immutable: true },
+    premiumStatus: { type: Boolean, default: false },
+    subscriptionStart: { type: Date, default: null },
+    subscriptionEnd: { type: Date, default: null },
+    watchlist: { type: [String], default: [] },
   },
-  {
-    timestamps: { createdAt: true, updatedAt: true },
-    collection: 'users',
-  }
+  { timestamps: true, collection: 'users' }
 );
 
 const watchHistorySchema = new mongoose.Schema(
   {
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-      index: true,
-    },
-    animeId: { type: String, required: true, trim: true },
-    animeTitle: { type: String, required: true, trim: true },
-    animePoster: { type: String, default: '' },
-    animeCategory: { type: String, default: 'Anime' },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    contentId: { type: String, required: true, trim: true },
+    contentTitle: { type: String, required: true, trim: true },
+    contentPoster: { type: String, default: '' },
+    contentType: { type: String, enum: ['donghua', 'movie'], default: 'donghua' },
     episodeNumber: { type: Number, default: 1 },
     episodeTitle: { type: String, default: 'Episode 1' },
     currentTime: { type: Number, default: 0 },
@@ -80,34 +36,20 @@ const watchHistorySchema = new mongoose.Schema(
     progressPercent: { type: Number, default: 0 },
     watchedAt: { type: Date, default: Date.now },
   },
-  {
-    collection: 'watchHistory',
-  }
+  { collection: 'watchHistory' }
 );
 
-watchHistorySchema.index({ userId: 1, animeId: 1 }, { unique: true });
+watchHistorySchema.index({ userId: 1, contentId: 1 }, { unique: true });
 
 const subscriptionSchema = new mongoose.Schema(
   {
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-      index: true,
-    },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     planName: { type: String, default: 'Monthly Premium', trim: true },
-    status: {
-      type: String,
-      enum: ['active', 'expired', 'cancelled'],
-      default: 'active',
-    },
+    status: { type: String, enum: ['active', 'expired', 'cancelled'], default: 'active' },
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
   },
-  {
-    timestamps: { createdAt: true, updatedAt: true },
-    collection: 'subscriptions',
-  }
+  { timestamps: true, collection: 'subscriptions' }
 );
 
 function getUserModels() {

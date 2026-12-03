@@ -2,15 +2,18 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
 const { hasActivePremium, optionalAuth } = require('../middleware/auth');
+const { serializeDonghua, serializeMovie } = require('./publicRoutes');
 const {
-  detectProviderFromUrl,
-  extractYouTubeVideoId,
-  resolveRumbleEmbed,
   resolveYouTubeEmbed,
+  resolveRumbleEmbed,
+  detectProviderFromUrl,
 } = require('../utils/videoProviders');
-const { serializeSeries } = require('./publicRoutes');
 
 const router = express.Router();
+
+function isValidObjectId(value) {
+  return mongoose.Types.ObjectId.isValid(String(value || ''));
+}
 
 function checkAccess(accessType, account) {
   if (accessType !== 'premium') {
@@ -20,174 +23,140 @@ function checkAccess(accessType, account) {
     return {
       allowed: false,
       status: 401,
-      reason: 'LOGIN_REQUIRED',
-      message: 'Please log in to watch this Premium content.',
+      error: 'Premium access required. Please login with a Premium account.',
     };
   }
   if (!hasActivePremium(account)) {
     return {
       allowed: false,
       status: 403,
-      reason: 'PREMIUM_REQUIRED',
-      message: 'This episode requires an active Premium subscription.',
+      error: 'This video is locked for Premium members. Please activate Premium to watch.',
     };
   }
   return { allowed: true };
 }
 
 /**
- * Builds provider-aware playback payload ('youtube' | 'rumble' | 'direct') after access verification.
+ * Resolves safe playback configuration for a Donghua episode or movie.
+ * Supports official YouTube and Rumble embeds (plus legacy direct videos if present).
  */
 async function buildPlaybackPayload(doc) {
-  const rawUrl = doc.videoUrl || doc.sources?.[0]?.url || '';
-  const detectedProvider =
-    doc.videoProvider && doc.videoProvider !== 'direct'
-      ? doc.videoProvider
-      : detectProviderFromUrl(rawUrl) || 'direct';
+  const provider =
+    doc.videoProvider ||
+    detectProviderFromUrl(doc.videoUrl || doc.sources?.[0]?.url) ||
+    'youtube';
 
-  if (detectedProvider === 'youtube') {
-    const videoId = doc.videoId || extractYouTubeVideoId(rawUrl) || '';
-    let embedUrl = doc.embedUrl || (videoId ? `https://www.youtube.com/embed/${videoId}?rel=0` : '');
-    let embedError = '';
-
-    const resolved = await resolveYouTubeEmbed(rawUrl || (videoId ? `https://www.youtube.com/watch?v=${videoId}` : ''));
-    if (resolved.ok) {
-      embedUrl = resolved.embedUrl;
-      if (!doc.videoId || doc.videoProvider !== 'youtube' || doc.embedUrl !== embedUrl) {
-        doc.videoProvider = 'youtube';
-        doc.videoId = resolved.videoId;
-        doc.videoUrl = rawUrl || resolved.originalUrl;
-        doc.embedUrl = embedUrl;
-        await doc.save().catch(() => {});
-      }
-    } else {
-      embedError =
-        resolved.error ||
-        'This YouTube video cannot be embedded. The video owner may have disabled embedding.';
-      embedUrl = '';
-      console.warn('[Watch API] YouTube playback error', {
+  if (provider === 'youtube') {
+    const resolved = resolveYouTubeEmbed(doc.videoUrl || doc.videoId);
+    if (!resolved.ok) {
+      return {
         videoProvider: 'youtube',
-        originalUrl: rawUrl,
-        videoId,
-        playbackError: embedError,
-      });
+        videoId: doc.videoId || '',
+        videoUrl: doc.videoUrl || '',
+        embedUrl: '',
+        sources: [],
+        playbackError: resolved.error || 'This YouTube video cannot be embedded.',
+      };
     }
-
     return {
       videoProvider: 'youtube',
-      videoId,
-      videoUrl: rawUrl,
-      embedUrl: embedUrl || null,
-      embedError: embedError || null,
+      videoId: resolved.videoId,
+      videoUrl: resolved.videoUrl,
+      embedUrl: resolved.embedUrl,
       sources: [],
+      playbackError: null,
     };
   }
 
-  if (detectedProvider === 'rumble') {
-    let embedUrl = doc.embedUrl || '';
-    let embedError = '';
-
-    if (!embedUrl) {
-      const resolved = await resolveRumbleEmbed(rawUrl);
-      if (resolved.ok) {
-        embedUrl = resolved.embedUrl;
-        doc.videoProvider = 'rumble';
-        doc.videoUrl = rawUrl;
-        doc.embedUrl = embedUrl;
-        await doc.save().catch(() => {});
-      } else {
-        embedError =
-          'This Rumble video cannot be embedded. The video may be unavailable or embedding may not be permitted.';
-        console.warn('[Watch API] Rumble playback error', {
-          videoProvider: 'rumble',
-          originalUrl: rawUrl,
-          embedUrl: null,
-          playbackError: embedError,
-        });
-      }
+  if (provider === 'rumble') {
+    const resolved = await resolveRumbleEmbed(doc.videoUrl, doc.embedUrl);
+    if (!resolved.ok) {
+      return {
+        videoProvider: 'rumble',
+        videoId: resolved.videoId || doc.videoId || '',
+        videoUrl: doc.videoUrl || '',
+        embedUrl: '',
+        sources: [],
+        playbackError:
+          resolved.error ||
+          'This Rumble video is unavailable or does not permit embedding.',
+      };
     }
-
     return {
       videoProvider: 'rumble',
-      videoId: '',
-      videoUrl: rawUrl,
-      embedUrl: embedUrl || null,
-      embedError: embedError || null,
+      videoId: resolved.videoId || doc.videoId || '',
+      videoUrl: doc.videoUrl || '',
+      embedUrl: resolved.embedUrl,
       sources: [],
+      playbackError: null,
     };
   }
 
   return {
     videoProvider: 'direct',
     videoId: '',
-    videoUrl: rawUrl,
-    embedUrl: null,
-    embedError: null,
-    sources: doc.sources || (rawUrl ? [{ quality: '1080p', url: rawUrl }] : []),
+    videoUrl: doc.videoUrl || doc.sources?.[0]?.url || '',
+    embedUrl: '',
+    sources: doc.sources || [],
+    playbackError:
+      doc.sources && doc.sources.length > 0
+        ? null
+        : 'No playable video source available for this item.',
   };
 }
 
 /**
  * GET /api/watch/movie/:movieId
+ * Protected playback endpoint for Donghua Movies.
  */
 router.get('/movie/:movieId', optionalAuth, async (req, res) => {
   try {
-    const { Series } = getAdminModels();
-    const id = req.params.movieId;
-    let movie = await Series.findOne({ slug: id, category: 'Movie' });
-    if (!movie && mongoose.Types.ObjectId.isValid(id)) {
-      movie = await Series.findOne({ _id: id, category: 'Movie' });
-    }
+    const { DonghuaMovie } = getAdminModels();
+    const movieId = req.params.movieId;
+
+    const movie = isValidObjectId(movieId)
+      ? await DonghuaMovie.findById(movieId)
+      : await DonghuaMovie.findOne({ slug: movieId });
 
     if (!movie) {
-      return res.status(404).json({ error: 'Movie not found' });
+      return res.status(404).json({ error: 'Donghua Movie not found' });
     }
 
-    const decision = checkAccess(movie.accessType, req.account);
-    if (!decision.allowed) {
-      return res.status(decision.status).json({
-        allowed: false,
-        reason: decision.reason,
-        message: decision.message.replace('episode', 'movie'),
-        accessType: movie.accessType,
-        series: serializeSeries(movie),
+    const accessCheck = checkAccess(movie.accessType || 'free', req.account);
+    if (!accessCheck.allowed) {
+      return res.status(accessCheck.status).json({
+        error: accessCheck.error,
+        accessType: movie.accessType || 'free',
+        requiresAuth: !req.account,
+        requiresPremium: Boolean(req.account),
+        movie: serializeMovie(movie),
       });
     }
 
     const playback = await buildPlaybackPayload(movie);
-
     res.json({
       allowed: true,
-      accessType: movie.accessType,
-      series: serializeSeries(movie),
-      episode: {
-        id: String(movie._id),
-        episodeNumber: 1,
-        title: movie.title,
-        duration: movie.duration || '1h 45m',
-        thumbnail: movie.banner || movie.poster || '',
-        accessType: movie.accessType,
-        videoProvider: playback.videoProvider,
-        videoId: playback.videoId,
-      },
+      accessType: movie.accessType || 'free',
+      movie: serializeMovie(movie),
       ...playback,
     });
   } catch (err) {
     console.error('Watch movie error:', err);
-    res.status(500).json({ error: 'Failed to load movie stream' });
+    res.status(500).json({ error: 'Failed to verify movie playback access' });
   }
 });
 
 /**
  * GET /api/watch/:episodeId
+ * Protected playback endpoint for Donghua episodes.
  */
 router.get('/:episodeId', optionalAuth, async (req, res) => {
   try {
-    const { Series, Episode } = getAdminModels();
-    const episodeId = req.params.episodeId;
+    const { Donghua, Episode } = getAdminModels();
+    const { episodeId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(episodeId)) {
-      return res.status(404).json({ error: 'Episode not found' });
+    if (!isValidObjectId(episodeId)) {
+      return res.status(400).json({ error: 'Invalid episode ID' });
     }
 
     const episode = await Episode.findById(episodeId);
@@ -195,54 +164,51 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
       return res.status(404).json({ error: 'Episode not found' });
     }
 
-    const series = await Series.findById(episode.seriesId);
-    if (!series) {
-      return res.status(404).json({ error: 'Parent series not found' });
+    const donghua = await Donghua.findById(episode.donghuaId);
+    if (!donghua) {
+      return res.status(404).json({ error: 'Donghua not found' });
     }
 
-    const decision = checkAccess(episode.accessType, req.account);
-    if (!decision.allowed) {
-      return res.status(decision.status).json({
-        allowed: false,
-        reason: decision.reason,
-        message: decision.message,
+    const accessCheck = checkAccess(episode.accessType, req.account);
+    if (!accessCheck.allowed) {
+      return res.status(accessCheck.status).json({
+        error: accessCheck.error,
         accessType: episode.accessType,
-        series: serializeSeries(series),
+        requiresAuth: !req.account,
+        requiresPremium: Boolean(req.account),
+        donghua: serializeDonghua(donghua),
         episode: {
           id: String(episode._id),
-          animeId: episode.animeSlug,
           episodeNumber: episode.episodeNumber,
           title: episode.title,
           duration: episode.duration,
-          thumbnail: episode.thumbnail || '',
           accessType: episode.accessType,
-          videoProvider: episode.videoProvider || 'direct',
+          videoProvider: episode.videoProvider || 'youtube',
         },
       });
     }
 
     const playback = await buildPlaybackPayload(episode);
-
     res.json({
       allowed: true,
       accessType: episode.accessType,
-      series: serializeSeries(series),
+      donghua: serializeDonghua(donghua),
       episode: {
         id: String(episode._id),
-        animeId: episode.animeSlug,
+        _id: String(episode._id),
+        donghuaId: String(episode.donghuaId),
+        donghuaSlug: episode.donghuaSlug,
         episodeNumber: episode.episodeNumber,
         title: episode.title,
-        duration: episode.duration,
         thumbnail: episode.thumbnail || '',
+        duration: episode.duration,
         accessType: episode.accessType,
-        videoProvider: playback.videoProvider,
-        videoId: playback.videoId,
+        ...playback,
       },
-      ...playback,
     });
   } catch (err) {
     console.error('Watch episode error:', err);
-    res.status(500).json({ error: 'Failed to verify episode playback access' });
+    res.status(500).json({ error: 'Failed to verify playback access' });
   }
 });
 

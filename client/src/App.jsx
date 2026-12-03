@@ -6,7 +6,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
 import CatalogPage from './pages/CatalogPage';
-import AnimeDetailsPage from './pages/AnimeDetailsPage';
+import DonghuaDetailsPage from './pages/DonghuaDetailsPage';
 import WatchPage from './pages/WatchPage';
 import AdminPage from './pages/AdminPage';
 import UserPage from './pages/UserPage';
@@ -24,7 +24,7 @@ function ScrollToTop() {
 export default function App() {
   return (
     <AuthProvider>
-      <div className="flex min-h-screen flex-col bg-[#0B0F19] text-slate-100">
+      <div className="flex min-h-screen flex-col bg-[#050507] text-slate-100">
         <ScrollToTop />
         <Navbar />
 
@@ -33,23 +33,14 @@ export default function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<LoginPage />} />
-            <Route
-              path="/anime"
-              element={
-                <CatalogPage
-                  title="Anime Series"
-                  subtitle="Explore Japanese Anime series"
-                  presetCategory="Anime"
-                />
-              }
-            />
+
             <Route
               path="/donghua"
               element={
                 <CatalogPage
-                  title="Popular Donghua"
-                  subtitle="Chinese cultivation & martial arts Donghua in Sub and Tamil Dub"
-                  presetCategory="Donghua"
+                  title="Donghua Series"
+                  subtitle="Explore Chinese cultivation, fantasy & action Donghua in Sub and Tamil Dub"
+                  mode="donghua"
                 />
               }
             />
@@ -57,9 +48,9 @@ export default function App() {
               path="/movies"
               element={
                 <CatalogPage
-                  title="Anime & Donghua Movies"
-                  subtitle="Full-length Free and Premium animated feature films"
-                  presetCategory="Movie"
+                  title="Donghua Movies"
+                  subtitle="Full-length Free and Premium Donghua feature films"
+                  mode="movies"
                 />
               }
             />
@@ -67,8 +58,9 @@ export default function App() {
               path="/ongoing"
               element={
                 <CatalogPage
-                  title="Ongoing Releases"
-                  subtitle="Currently airing Anime & Donghua series"
+                  title="Ongoing Donghua"
+                  subtitle="Currently airing Donghua series updated weekly"
+                  mode="donghua"
                   presetStatus="Ongoing"
                 />
               }
@@ -77,8 +69,9 @@ export default function App() {
               path="/completed"
               element={
                 <CatalogPage
-                  title="Completed Series"
-                  subtitle="Complete Anime & Donghua seasons"
+                  title="Completed Donghua"
+                  subtitle="Complete finished Donghua seasons ready to binge"
+                  mode="donghua"
                   presetStatus="Completed"
                 />
               }
@@ -87,14 +80,18 @@ export default function App() {
               path="/search"
               element={
                 <CatalogPage
-                  title="Search & Explore"
-                  subtitle="Filter across all Anime, Donghua, Movies, genres, and languages"
+                  title="Search Donghua & Movies"
+                  subtitle="Filter across all Donghua series, Donghua Movies, genres, and statuses"
+                  mode="all"
                 />
               }
             />
-            <Route path="/anime/:id" element={<AnimeDetailsPage />} />
+
+            <Route path="/donghua/:id" element={<DonghuaDetailsPage />} />
+            <Route path="/movie/:id" element={<DonghuaDetailsPage isMovieMode />} />
+
             <Route path="/watch/movie/:movieId" element={<WatchPage isMovieMode />} />
-            <Route path="/watch/:animeId/:episodeNumber?" element={<WatchPage />} />
+            <Route path="/watch/:donghuaId/:episodeNumber?" element={<WatchPage />} />
 
             {/* Authenticated User Routes */}
             <Route
@@ -119,15 +116,7 @@ export default function App() {
               path="/admin"
               element={
                 <AdminRoute>
-                  <AdminPage activeTab="anime" />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/admin/anime"
-              element={
-                <AdminRoute>
-                  <AdminPage activeTab="anime" />
+                  <AdminPage activeTab="dashboard" />
                 </AdminRoute>
               }
             />
@@ -140,6 +129,14 @@ export default function App() {
               }
             />
             <Route
+              path="/admin/episodes"
+              element={
+                <AdminRoute>
+                  <AdminPage activeTab="episodes" />
+                </AdminRoute>
+              }
+            />
+            <Route
               path="/admin/movies"
               element={
                 <AdminRoute>
@@ -148,10 +145,10 @@ export default function App() {
               }
             />
             <Route
-              path="/admin/episodes"
+              path="/admin/media"
               element={
                 <AdminRoute>
-                  <AdminPage activeTab="episodes" />
+                  <AdminPage activeTab="media" />
                 </AdminRoute>
               }
             />
@@ -164,15 +161,20 @@ export default function App() {
               }
             />
 
+            {/* Legal & Info */}
             <Route path="/about" element={<InfoPage type="about" />} />
             <Route path="/contact" element={<InfoPage type="contact" />} />
             <Route path="/privacy" element={<InfoPage type="privacy" />} />
+            <Route path="/dmca" element={<InfoPage type="dmca" />} />
+            <Route path="/terms" element={<InfoPage type="terms" />} />
+
             <Route
               path="*"
               element={
                 <CatalogPage
-                  title="Explore All Titles"
-                  subtitle="Browse our complete Anime & Donghua library"
+                  title="Explore Donghua & Movies"
+                  subtitle="Browse our complete DONGHUA TAMIL library"
+                  mode="all"
                 />
               }
             />

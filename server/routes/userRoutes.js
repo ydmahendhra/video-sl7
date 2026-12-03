@@ -2,7 +2,7 @@ const express = require('express');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { hasActivePremium, requireAuth, sanitizeAccount } = require('../middleware/auth');
-const { serializeSeries } = require('./publicRoutes');
+const { serializeDonghua, serializeMovie } = require('./publicRoutes');
 
 const router = express.Router();
 
@@ -31,11 +31,11 @@ router.put('/profile', async (req, res) => {
     }
 
     const { User } = getUserModels();
-    const allowedLanguages = ['Tamil', 'English', 'Japanese', 'Chinese'];
+    const allowedLanguages = ['Tamil', 'English', 'Chinese'];
     const updates = {};
 
     if (req.body?.displayName !== undefined) {
-      updates.displayName = String(req.body.displayName).trim().slice(0, 32) || 'Anime Fan';
+      updates.displayName = String(req.body.displayName).trim().slice(0, 32) || 'Donghua Fan';
     }
     if (req.body?.bio !== undefined) {
       updates.bio = String(req.body.bio).trim().slice(0, 140);
@@ -81,7 +81,7 @@ router.get('/subscription', async (req, res) => {
     res.json({
       premiumStatus: active,
       active,
-      planName: active ? 'AniVerse Premium' : 'Free Plan',
+      planName: active ? 'Donghua Tamil Premium' : 'Free Plan',
       subscriptionStart: user?.subscriptionStart || null,
       subscriptionEnd: user?.subscriptionEnd || null,
       subscriptions,
@@ -93,7 +93,6 @@ router.get('/subscription', async (req, res) => {
 
 /**
  * POST /api/user/subscription/activate
- * Foundation endpoint for Premium subscription activation (payment gateway ready).
  */
 router.post('/subscription/activate', async (req, res) => {
   try {
@@ -158,29 +157,29 @@ router.post('/history', async (req, res) => {
   try {
     const { WatchHistory } = getUserModels();
     const {
-      animeId,
-      animeTitle,
-      animePoster,
-      animeCategory,
+      contentId,
+      contentTitle,
+      contentPoster,
+      contentType,
       episodeNumber,
       episodeTitle,
       currentTime = 0,
       duration = 0,
     } = req.body || {};
 
-    if (!animeId || !animeTitle) {
-      return res.status(400).json({ error: 'animeId and animeTitle are required' });
+    if (!contentId || !contentTitle) {
+      return res.status(400).json({ error: 'contentId and contentTitle are required' });
     }
 
     const progressPercent =
       duration > 0 ? Math.min(100, Math.round((currentTime / duration) * 100)) : 0;
 
     const entry = await WatchHistory.findOneAndUpdate(
-      { userId: req.account.id, animeId },
+      { userId: req.account.id, contentId },
       {
-        animeTitle,
-        animePoster: animePoster || '',
-        animeCategory: animeCategory || 'Anime',
+        contentTitle,
+        contentPoster: contentPoster || '',
+        contentType: contentType === 'movie' ? 'movie' : 'donghua',
         episodeNumber: Number(episodeNumber) || 1,
         episodeTitle: episodeTitle || `Episode ${episodeNumber || 1}`,
         currentTime: Math.floor(currentTime || 0),
@@ -198,12 +197,12 @@ router.post('/history', async (req, res) => {
 });
 
 /**
- * DELETE /api/user/history/:animeId
+ * DELETE /api/user/history/:contentId
  */
-router.delete('/history/:animeId', async (req, res) => {
+router.delete('/history/:contentId', async (req, res) => {
   try {
     const { WatchHistory } = getUserModels();
-    await WatchHistory.deleteOne({ userId: req.account.id, animeId: req.params.animeId });
+    await WatchHistory.deleteOne({ userId: req.account.id, contentId: req.params.contentId });
     const list = await WatchHistory.find({ userId: req.account.id })
       .sort({ watchedAt: -1 })
       .limit(12);
@@ -235,33 +234,41 @@ router.get('/watchlist', async (req, res) => {
       return res.json([]);
     }
     const { User } = getUserModels();
-    const { Series } = getAdminModels();
+    const { Donghua, DonghuaMovie } = getAdminModels();
     const user = await User.findById(req.account.id);
     const slugs = user?.watchlist || [];
     if (!slugs.length) return res.json([]);
 
-    const items = await Series.find({ slug: { $in: slugs } });
-    res.json(items.map(serializeSeries));
+    const [donghuas, movies] = await Promise.all([
+      Donghua.find({ slug: { $in: slugs } }),
+      DonghuaMovie.find({ slug: { $in: slugs } }),
+    ]);
+
+    const combined = [
+      ...donghuas.map(serializeDonghua),
+      ...movies.map(serializeMovie),
+    ];
+    res.json(combined);
   } catch {
     res.status(500).json({ error: 'Failed to load watchlist' });
   }
 });
 
 /**
- * POST /api/user/watchlist/:animeId
+ * POST /api/user/watchlist/:contentId
  */
-router.post('/watchlist/:animeId', async (req, res) => {
+router.post('/watchlist/:contentId', async (req, res) => {
   try {
     if (req.account.role === 'admin') {
       return res.json({ saved: false, watchlist: [] });
     }
     const { User } = getUserModels();
-    const animeId = req.params.animeId;
+    const contentId = req.params.contentId;
     const user = await User.findById(req.account.id);
     const current = Array.isArray(user.watchlist) ? user.watchlist : [];
-    const exists = current.includes(animeId);
+    const exists = current.includes(contentId);
 
-    user.watchlist = exists ? current.filter((id) => id !== animeId) : [animeId, ...current];
+    user.watchlist = exists ? current.filter((id) => id !== contentId) : [contentId, ...current];
     await user.save();
 
     res.json({ saved: !exists, watchlist: user.watchlist });

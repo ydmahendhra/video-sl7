@@ -4,146 +4,146 @@ const { getAdminModels } = require('../models/adminModels');
 
 const router = express.Router();
 
-/**
- * Shapes a Series document for public consumption (omitting raw video sources).
- */
-function serializeSeries(doc) {
-  const obj = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+function isValidObjectId(value) {
+  return mongoose.Types.ObjectId.isValid(String(value || ''));
+}
+
+function serializeDonghua(doc) {
+  if (!doc) return null;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  const poster = obj.poster || obj.cover || '/posters/placeholder.svg';
+  const cover = obj.cover || poster;
+  const banner = obj.banner || cover || poster;
   return {
     id: obj.slug,
     _id: String(obj._id),
     slug: obj.slug,
     title: obj.title,
     altTitle: obj.altTitle || '',
-    category: obj.category,
-    synopsis: obj.synopsis,
-    genres: obj.genres || [],
-    releaseYear: obj.releaseYear,
-    rating: obj.rating,
-    totalEpisodes: obj.totalEpisodes,
-    episodeCount: obj.episodeCount,
-    status: obj.status,
-    subDub: obj.subDub,
-    languages: obj.languages || [],
-    poster: obj.poster || '',
-    banner: obj.banner || '',
+    category: 'Donghua',
+    contentType: 'donghua',
+    synopsis: obj.description || '',
+    description: obj.description || '',
+    genres: Array.isArray(obj.genres) ? obj.genres : [],
+    releaseYear: obj.releaseYear || new Date().getFullYear(),
+    rating: obj.rating || 8.0,
+    totalEpisodes: obj.totalEpisodes || 0,
+    episodeCount: obj.episodeCount || 0,
+    status: obj.status || 'Ongoing',
+    subDub: obj.subDub || 'SUB • DUB',
+    languages: Array.isArray(obj.languages) ? obj.languages : ['Chinese', 'Tamil'],
+    poster,
+    cover,
+    banner,
     duration: obj.duration || '24m',
     featured: Boolean(obj.featured),
-    trending: Boolean(obj.trending),
-    popularDonghua: Boolean(obj.popularDonghua),
-    accessType: obj.accessType || 'free',
-    videoProvider: obj.videoProvider || 'direct',
-    videoId: obj.videoId || '',
-    updatedAt: obj.updatedAt,
+    popular: Boolean(obj.popular),
+    createdAt: obj.createdAt,
   };
 }
 
-/**
- * Shapes an Episode document for public listing (NEVER exposes raw video URLs).
- */
-function serializeEpisodeMeta(doc) {
-  const obj = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+function serializeMovie(doc) {
+  if (!doc) return null;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  const poster = obj.poster || obj.cover || '/posters/placeholder.svg';
+  const cover = obj.cover || poster;
+  const banner = obj.banner || cover || poster;
+  return {
+    id: obj.slug,
+    _id: String(obj._id),
+    slug: obj.slug,
+    title: obj.title,
+    altTitle: obj.altTitle || '',
+    category: 'Donghua Movie',
+    contentType: 'movie',
+    synopsis: obj.description || '',
+    description: obj.description || '',
+    genres: Array.isArray(obj.genres) ? obj.genres : [],
+    releaseYear: obj.releaseYear || new Date().getFullYear(),
+    rating: obj.rating || 8.0,
+    totalEpisodes: 1,
+    episodeCount: 1,
+    status: 'Completed',
+    subDub: obj.subDub || 'SUB • DUB',
+    languages: Array.isArray(obj.languages) ? obj.languages : ['Chinese', 'Tamil'],
+    poster,
+    cover,
+    banner,
+    duration: obj.duration || '1h 45m',
+    accessType: obj.accessType === 'premium' ? 'premium' : 'free',
+    videoProvider: obj.videoProvider || 'youtube',
+    videoId: obj.videoId || '',
+    hasVideo: Boolean(obj.videoUrl || obj.embedUrl || obj.videoId),
+    featured: Boolean(obj.featured),
+    createdAt: obj.createdAt,
+  };
+}
+
+function serializeEpisodeMeta(ep) {
+  if (!ep) return null;
+  const obj = typeof ep.toObject === 'function' ? ep.toObject() : { ...ep };
   return {
     id: String(obj._id),
-    animeId: obj.animeSlug,
+    _id: String(obj._id),
+    donghuaId: String(obj.donghuaId),
+    donghuaSlug: obj.donghuaSlug,
     episodeNumber: obj.episodeNumber,
     title: obj.title,
     thumbnail: obj.thumbnail || '',
     duration: obj.duration || '24:00',
-    accessType: obj.accessType || 'free',
-    videoProvider: obj.videoProvider || 'direct',
-    videoId: obj.videoId || '',
-    qualityCount: Array.isArray(obj.sources) ? obj.sources.length : 0,
-    updatedAt: obj.updatedAt,
+    accessType: obj.accessType === 'premium' ? 'premium' : 'free',
+    videoProvider: obj.videoProvider || 'youtube',
+    createdAt: obj.createdAt,
   };
 }
 
-function buildFilterQuery(queryParams = {}) {
-  const filter = {};
-  const { category, status, genre, language, featured, trending, popularDonghua } = queryParams;
-
-  if (category && category.toLowerCase() !== 'all') {
-    filter.category = new RegExp(`^${category}$`, 'i');
+async function findDonghuaByIdentifier(identifier) {
+  const { Donghua } = getAdminModels();
+  if (isValidObjectId(identifier)) {
+    const byId = await Donghua.findById(identifier);
+    if (byId) return byId;
   }
-  if (status && status.toLowerCase() !== 'all') {
-    filter.status = new RegExp(`^${status}$`, 'i');
-  }
-  if (genre && genre.toLowerCase() !== 'all') {
-    filter.genres = { $regex: new RegExp(`^${genre}$`, 'i') };
-  }
-  if (language && language.toLowerCase() !== 'all') {
-    filter.languages = { $regex: new RegExp(`^${language}$`, 'i') };
-  }
-  if (featured === 'true') filter.featured = true;
-  if (trending === 'true') filter.trending = true;
-  if (popularDonghua === 'true') {
-    filter.$or = [{ popularDonghua: true }, { category: 'Donghua' }];
-  }
-
-  return filter;
+  return Donghua.findOne({ slug: identifier });
 }
 
-function getSortOption(sort) {
-  if (sort === 'rating') return { rating: -1, updatedAt: -1 };
-  if (sort === 'year') return { releaseYear: -1, updatedAt: -1 };
-  return { updatedAt: -1 };
+async function findMovieByIdentifier(identifier) {
+  const { DonghuaMovie } = getAdminModels();
+  if (isValidObjectId(identifier)) {
+    const byId = await DonghuaMovie.findById(identifier);
+    if (byId) return byId;
+  }
+  return DonghuaMovie.findOne({ slug: identifier });
 }
-
-async function findSeriesByIdentifier(id) {
-  const { Series } = getAdminModels();
-  let series = await Series.findOne({ slug: id });
-  if (!series && mongoose.Types.ObjectId.isValid(id)) {
-    series = await Series.findById(id);
-  }
-  return series;
-}
-
-/**
- * GET /api/anime
- */
-router.get('/anime', async (req, res) => {
-  try {
-    const { Series } = getAdminModels();
-    const filter = buildFilterQuery(req.query);
-    const items = await Series.find(filter).sort(getSortOption(req.query.sort));
-    res.json(items.map(serializeSeries));
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load catalog' });
-  }
-});
-
-/**
- * GET /api/anime/:id
- */
-router.get('/anime/:id', async (req, res) => {
-  try {
-    const { Episode } = getAdminModels();
-    const series = await findSeriesByIdentifier(req.params.id);
-    if (!series) {
-      return res.status(404).json({ error: 'Title not found' });
-    }
-
-    const episodes = await Episode.find({ seriesId: series._id }).sort({ episodeNumber: 1 });
-    res.json({
-      ...serializeSeries(series),
-      availableEpisodes: episodes.length,
-      episodes: episodes.map(serializeEpisodeMeta),
-    });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load details' });
-  }
-});
 
 /**
  * GET /api/donghua
  */
 router.get('/donghua', async (req, res) => {
   try {
-    const { Series } = getAdminModels();
-    const items = await Series.find({ category: 'Donghua' }).sort({ updatedAt: -1 });
-    res.json(items.map(serializeSeries));
-  } catch {
-    res.status(500).json({ error: 'Failed to load Donghua list' });
+    const { Donghua } = getAdminModels();
+    const { status, featured, popular, search } = req.query;
+    const query = {};
+
+    if (status && ['Ongoing', 'Completed'].includes(status)) {
+      query.status = status;
+    }
+    if (featured === 'true') query.featured = true;
+    if (popular === 'true') query.popular = true;
+    if (search) {
+      const regex = new RegExp(String(search).trim(), 'i');
+      query.$or = [
+        { title: regex },
+        { altTitle: regex },
+        { description: regex },
+        { genres: regex },
+      ];
+    }
+
+    const list = await Donghua.find(query).sort({ featured: -1, createdAt: -1 });
+    res.json(list.map(serializeDonghua));
+  } catch (err) {
+    console.error('Get donghua list error:', err);
+    res.status(500).json({ error: 'Failed to load donghua catalog' });
   }
 });
 
@@ -152,19 +152,19 @@ router.get('/donghua', async (req, res) => {
  */
 router.get('/donghua/:id', async (req, res) => {
   try {
-    const { Episode } = getAdminModels();
-    const series = await findSeriesByIdentifier(req.params.id);
-    if (!series || series.category !== 'Donghua') {
+    const donghua = await findDonghuaByIdentifier(req.params.id);
+    if (!donghua) {
       return res.status(404).json({ error: 'Donghua not found' });
     }
-    const episodes = await Episode.find({ seriesId: series._id }).sort({ episodeNumber: 1 });
+    const { Episode } = getAdminModels();
+    const episodes = await Episode.find({ donghuaId: donghua._id }).sort({ episodeNumber: 1 });
     res.json({
-      ...serializeSeries(series),
-      availableEpisodes: episodes.length,
+      ...serializeDonghua(donghua),
+      episodeCount: episodes.length,
       episodes: episodes.map(serializeEpisodeMeta),
     });
   } catch {
-    res.status(500).json({ error: 'Failed to load Donghua details' });
+    res.status(500).json({ error: 'Failed to load donghua details' });
   }
 });
 
@@ -173,11 +173,26 @@ router.get('/donghua/:id', async (req, res) => {
  */
 router.get('/movies', async (req, res) => {
   try {
-    const { Series } = getAdminModels();
-    const items = await Series.find({ category: 'Movie' }).sort({ updatedAt: -1 });
-    res.json(items.map(serializeSeries));
-  } catch {
-    res.status(500).json({ error: 'Failed to load movies' });
+    const { DonghuaMovie } = getAdminModels();
+    const { featured, search } = req.query;
+    const query = {};
+
+    if (featured === 'true') query.featured = true;
+    if (search) {
+      const regex = new RegExp(String(search).trim(), 'i');
+      query.$or = [
+        { title: regex },
+        { altTitle: regex },
+        { description: regex },
+        { genres: regex },
+      ];
+    }
+
+    const list = await DonghuaMovie.find(query).sort({ featured: -1, createdAt: -1 });
+    res.json(list.map(serializeMovie));
+  } catch (err) {
+    console.error('Get donghua movies list error:', err);
+    res.status(500).json({ error: 'Failed to load donghua movies catalog' });
   }
 });
 
@@ -186,13 +201,13 @@ router.get('/movies', async (req, res) => {
  */
 router.get('/movies/:id', async (req, res) => {
   try {
-    const series = await findSeriesByIdentifier(req.params.id);
-    if (!series || series.category !== 'Movie') {
-      return res.status(404).json({ error: 'Movie not found' });
+    const movie = await findMovieByIdentifier(req.params.id);
+    if (!movie) {
+      return res.status(404).json({ error: 'Donghua Movie not found' });
     }
-    res.json(serializeSeries(series));
+    res.json(serializeMovie(movie));
   } catch {
-    res.status(500).json({ error: 'Failed to load movie details' });
+    res.status(500).json({ error: 'Failed to load donghua movie details' });
   }
 });
 
@@ -201,24 +216,21 @@ router.get('/movies/:id', async (req, res) => {
  */
 router.get('/episodes/recent', async (req, res) => {
   try {
-    const { Series, Episode } = getAdminModels();
-    const recentEps = await Episode.find().sort({ updatedAt: -1 }).limit(12);
-    const seriesIds = [...new Set(recentEps.map((e) => String(e.seriesId)))];
-    const seriesList = await Series.find({ _id: { $in: seriesIds } });
-    const seriesMap = new Map(seriesList.map((s) => [String(s._id), s]));
+    const { Donghua, Episode } = getAdminModels();
+    const recentEpisodes = await Episode.find().sort({ createdAt: -1 }).limit(12);
+    const donghuaIds = [...new Set(recentEpisodes.map((e) => String(e.donghuaId)))];
+    const donghuas = await Donghua.find({ _id: { $in: donghuaIds } });
+    const donghuaMap = new Map(donghuas.map((d) => [String(d._id), serializeDonghua(d)]));
 
-    const payload = recentEps
+    const payload = recentEpisodes
       .map((ep) => {
-        const parent = seriesMap.get(String(ep.seriesId));
-        if (!parent) return null;
+        const donghua = donghuaMap.get(String(ep.donghuaId));
+        if (!donghua) return null;
         return {
           ...serializeEpisodeMeta(ep),
-          animeTitle: parent.title,
-          animePoster: parent.poster,
-          animeCategory: parent.category,
-          animeSubDub: parent.subDub,
-          animeStatus: parent.status,
-          releaseYear: parent.releaseYear,
+          donghuaTitle: donghua.title,
+          donghuaPoster: donghua.poster,
+          donghuaSlug: donghua.slug,
         };
       })
       .filter(Boolean);
@@ -230,16 +242,16 @@ router.get('/episodes/recent', async (req, res) => {
 });
 
 /**
- * GET /api/episodes/:animeId
+ * GET /api/episodes/:donghuaId
  */
-router.get('/episodes/:animeId', async (req, res) => {
+router.get('/episodes/:donghuaId', async (req, res) => {
   try {
-    const { Episode } = getAdminModels();
-    const series = await findSeriesByIdentifier(req.params.animeId);
-    if (!series) {
-      return res.json([]);
+    const donghua = await findDonghuaByIdentifier(req.params.donghuaId);
+    if (!donghua) {
+      return res.status(404).json({ error: 'Donghua not found' });
     }
-    const episodes = await Episode.find({ seriesId: series._id }).sort({ episodeNumber: 1 });
+    const { Episode } = getAdminModels();
+    const episodes = await Episode.find({ donghuaId: donghua._id }).sort({ episodeNumber: 1 });
     res.json(episodes.map(serializeEpisodeMeta));
   } catch {
     res.status(500).json({ error: 'Failed to load episodes' });
@@ -251,26 +263,34 @@ router.get('/episodes/:animeId', async (req, res) => {
  */
 router.get('/search', async (req, res) => {
   try {
-    const { Series } = getAdminModels();
     const q = String(req.query.q || '').trim();
     if (!q) {
-      const all = await Series.find().sort({ updatedAt: -1 });
-      return res.json(all.map(serializeSeries));
+      return res.json({ donghua: [], movies: [], results: [] });
     }
-
-    const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    const results = await Series.find({
+    const { Donghua, DonghuaMovie } = getAdminModels();
+    const regex = new RegExp(q, 'i');
+    const query = {
       $or: [
         { title: regex },
         { altTitle: regex },
-        { category: regex },
+        { description: regex },
         { genres: regex },
-        { languages: regex },
-        { synopsis: regex },
       ],
-    }).sort({ updatedAt: -1 });
+    };
 
-    res.json(results.map(serializeSeries));
+    const [donghuas, movies] = await Promise.all([
+      Donghua.find(query).sort({ featured: -1, createdAt: -1 }),
+      DonghuaMovie.find(query).sort({ featured: -1, createdAt: -1 }),
+    ]);
+
+    const serializedDonghua = donghuas.map(serializeDonghua);
+    const serializedMovies = movies.map(serializeMovie);
+
+    res.json({
+      donghua: serializedDonghua,
+      movies: serializedMovies,
+      results: [...serializedDonghua, ...serializedMovies],
+    });
   } catch {
     res.status(500).json({ error: 'Search failed' });
   }
@@ -278,7 +298,9 @@ router.get('/search', async (req, res) => {
 
 module.exports = {
   router,
-  serializeSeries,
+  serializeDonghua,
+  serializeMovie,
   serializeEpisodeMeta,
-  findSeriesByIdentifier,
+  findDonghuaByIdentifier,
+  findMovieByIdentifier,
 };

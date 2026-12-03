@@ -3,468 +3,382 @@ import { Link } from 'react-router-dom';
 import {
   Bookmark,
   CheckCircle2,
+  Clock,
   Crown,
-  Edit3,
-  Globe,
-  History,
   Play,
   Save,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   User,
-  X,
 } from 'lucide-react';
-import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import AnimeCard from '../components/AnimeCard';
-import EmptyState from '../components/EmptyState';
+import { api } from '../api/client';
+import DonghuaCard from '../components/DonghuaCard';
 
 const AVATAR_THEMES = [
-  { label: 'Violet & Blue', value: 'from-[#7B2CFF] to-[#2563EB]' },
-  { label: 'Crimson & Purple', value: 'from-rose-500 to-[#7B2CFF]' },
-  { label: 'Cyan & Blue', value: 'from-cyan-500 to-[#2563EB]' },
-  { label: 'Emerald & Teal', value: 'from-emerald-500 to-teal-600' },
+  'from-[#F5B942] to-[#38BDF8]',
+  'from-[#F5B942] to-[#A855F7]',
+  'from-[#38BDF8] to-indigo-500',
+  'from-emerald-400 to-[#38BDF8]',
 ];
 
 export default function UserPage() {
-  const { account, refreshAuth } = useAuth();
-  const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({
-    displayName: account?.displayName || 'Anime Fan',
-    bio: account?.bio || '',
-    preferredLanguage: account?.preferredLanguage || 'Tamil',
-    avatarColor: account?.avatarColor || 'from-[#7B2CFF] to-[#2563EB]',
-  });
+  const { account, setAccount, refreshAuth } = useAuth();
+
+  const [displayName, setDisplayName] = useState(account?.displayName || '');
+  const [bio, setBio] = useState(account?.bio || '');
+  const [preferredLanguage, setPreferredLanguage] = useState(
+    account?.preferredLanguage || 'Tamil'
+  );
+  const [avatarColor, setAvatarColor] = useState(
+    account?.avatarColor || AVATAR_THEMES[0]
+  );
 
   const [subscription, setSubscription] = useState(null);
-  const [watchlist, setWatchlist] = useState([]);
   const [history, setHistory] = useState([]);
-  const [activeTab, setActiveTab] = useState('watchlist');
-  const [savedBanner, setSavedBanner] = useState('');
-  const [busySub, setBusySub] = useState(false);
-
-  async function loadUserData() {
-    try {
-      const [subData, listData, histData] = await Promise.all([
-        api.getSubscription(),
-        api.getWatchlist(),
-        api.getWatchHistory(),
-      ]);
-      setSubscription(subData);
-      setWatchlist(listData);
-      setHistory(histData);
-    } catch {
-      // Ignore transient errors
-    }
-  }
+  const [watchlist, setWatchlist] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [activating, setActivating] = useState(false);
+  const [message, setMessage] = useState('');
 
   useEffect(() => {
-    if (account) {
-      setForm({
-        displayName: account.displayName || 'Anime Fan',
-        bio: account.bio || '',
-        preferredLanguage: account.preferredLanguage || 'Tamil',
-        avatarColor: account.avatarColor || 'from-[#7B2CFF] to-[#2563EB]',
-      });
-      loadUserData();
-    }
+    if (!account) return;
+    setDisplayName(account.displayName || '');
+    setBio(account.bio || '');
+    setPreferredLanguage(account.preferredLanguage || 'Tamil');
+    setAvatarColor(account.avatarColor || AVATAR_THEMES[0]);
   }, [account]);
+
+  useEffect(() => {
+    let ignore = false;
+    async function loadUserData() {
+      try {
+        const [subRes, histRes, watchRes] = await Promise.all([
+          api.getSubscription(),
+          api.getWatchHistory(),
+          api.getWatchlist(),
+        ]);
+        if (!ignore) {
+          setSubscription(subRes);
+          setHistory(Array.isArray(histRes) ? histRes : []);
+          setWatchlist(Array.isArray(watchRes) ? watchRes : []);
+        }
+      } catch {
+        // Non-critical user tab fetch failure handled smoothly
+      }
+    }
+    loadUserData();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   async function handleSaveProfile(e) {
     e.preventDefault();
+    setSaving(true);
+    setMessage('');
     try {
-      await api.updateUserProfile(form);
-      await refreshAuth();
-      setEditing(false);
-      setSavedBanner('Profile saved to your account.');
-      setTimeout(() => setSavedBanner(''), 3000);
-    } catch {
-      setSavedBanner('Could not save profile.');
-    }
-  }
-
-  async function handleActivateSubscription() {
-    try {
-      setBusySub(true);
-      await api.activateSubscription({ days: 30, planName: 'Monthly Premium' });
-      await refreshAuth();
-      await loadUserData();
-      setSavedBanner('Premium subscription activated for 30 days!');
-      setTimeout(() => setSavedBanner(''), 4000);
+      const res = await api.updateUserProfile({
+        displayName,
+        bio,
+        preferredLanguage,
+        avatarColor,
+      });
+      if (res.user) setAccount(res.user);
+      setMessage('Profile updated successfully.');
+    } catch (err) {
+      setMessage(err.message || 'Unable to save profile.');
     } finally {
-      setBusySub(false);
+      setSaving(false);
     }
   }
 
-  async function handleRemoveWatchlist(anime) {
-    await api.toggleWatchlist(anime.id);
-    setWatchlist((prev) => prev.filter((item) => item.id !== anime.id));
-    await refreshAuth();
+  async function handleActivatePremium(days = 30) {
+    setActivating(true);
+    setMessage('');
+    try {
+      const res = await api.activateSubscription({
+        days,
+        planName: days >= 365 ? 'Annual Donghua Tamil VIP' : 'Monthly Donghua Tamil VIP',
+      });
+      if (res.user) setAccount(res.user);
+      const subRes = await api.getSubscription();
+      setSubscription(subRes);
+      await refreshAuth();
+      setMessage('Premium membership activated!');
+    } catch (err) {
+      setMessage(err.message || 'Failed to activate Premium');
+    } finally {
+      setActivating(false);
+    }
   }
 
-  async function handleRemoveHistory(animeId) {
-    const next = await api.removeWatchHistory(animeId);
-    setHistory(next);
+  async function handleRemoveHistory(contentId) {
+    try {
+      const updated = await api.removeWatchHistory(contentId);
+      setHistory(Array.isArray(updated) ? updated : []);
+    } catch {
+      // Ignore
+    }
   }
 
   async function handleClearHistory() {
-    await api.clearWatchHistory();
-    setHistory([]);
+    try {
+      await api.clearWatchHistory();
+      setHistory([]);
+    } catch {
+      // Ignore
+    }
   }
 
-  if (!account) return null;
-
-  const initials = (account.displayName || 'U')
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
-  const isPremiumActive = Boolean(subscription?.active || account.premiumStatus);
+  const isPremium = Boolean(account?.premiumStatus);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      {/* Profile Hero Card */}
-      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#101626] p-6 sm:p-8">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#7B2CFF]/20 blur-3xl" />
-
-        <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+    <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
+      {/* Header Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0E1016] p-6 sm:p-8">
+        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+          <div className="flex items-center gap-4">
             <div
-              className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${account.avatarColor || 'from-[#7B2CFF] to-[#2563EB]'} text-2xl font-extrabold text-white shadow-glow`}
+              className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr ${avatarColor} text-[#050507] shadow-lg`}
             >
-              {initials || <User className="h-9 w-9" />}
+              <User className="h-8 w-8" />
             </div>
-
             <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-display text-2xl font-extrabold text-white sm:text-3xl">
-                  {account.displayName}
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl font-extrabold text-white">
+                  {account?.displayName}
                 </h1>
-                <span className="rounded-full border border-white/15 bg-white/5 px-3 py-0.5 text-xs font-semibold text-slate-300">
-                  {account.mobileNumber}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/15 px-3 py-0.5 text-xs font-semibold text-blue-300">
-                  <Globe className="h-3.5 w-3.5" />
-                  {account.preferredLanguage || 'Tamil'}
-                </span>
-                {isPremiumActive && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-0.5 text-xs font-bold text-amber-300">
+                {account?.role === 'admin' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F5B942]/20 px-2.5 py-0.5 text-xs font-bold text-[#F5B942]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Admin
+                  </span>
+                ) : isPremium ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F5B942] px-2.5 py-0.5 text-xs font-extrabold text-[#050507]">
                     <Crown className="h-3.5 w-3.5" />
-                    PREMIUM
+                    Premium VIP
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
+                    Free Plan
                   </span>
                 )}
               </div>
-              <p className="mt-1.5 max-w-2xl text-sm text-slate-300">
-                {account.bio || 'Exploring Anime & Donghua on AniVerse.'}
-              </p>
-
-              <div className="mt-4 flex flex-wrap gap-3 text-xs">
-                <div className="rounded-xl border border-white/10 bg-[#0B0F19]/80 px-3.5 py-2">
-                  <span className="text-slate-400">Watchlist: </span>
-                  <span className="font-bold text-white">{watchlist.length}</span>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-[#0B0F19]/80 px-3.5 py-2">
-                  <span className="text-slate-400">Recently Watched: </span>
-                  <span className="font-bold text-white">{history.length}</span>
-                </div>
-              </div>
+              <p className="mt-1 text-xs text-slate-400">Mobile: {account?.mobileNumber}</p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setEditing((prev) => !prev)}
-            className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition hover:border-[#7B2CFF] hover:bg-[#7B2CFF]/25 md:self-center"
-          >
-            {editing ? <X className="h-4 w-4" /> : <Edit3 className="h-4 w-4" />}
-            {editing ? 'Close Editor' : 'Edit Profile'}
-          </button>
+          {account?.role === 'user' && (
+            <div className="rounded-2xl border border-white/10 bg-[#050507] p-4 sm:min-w-[280px]">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-400">Membership Status</span>
+                <span
+                  className={`text-xs font-bold ${
+                    isPremium ? 'text-[#F5B942]' : 'text-[#38BDF8]'
+                  }`}
+                >
+                  {subscription?.planName || (isPremium ? 'Donghua Tamil Premium' : 'Free Plan')}
+                </span>
+              </div>
+              {subscription?.subscriptionEnd && isPremium && (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Valid until {new Date(subscription.subscriptionEnd).toLocaleDateString()}
+                </p>
+              )}
+              {!isPremium && (
+                <button
+                  type="button"
+                  disabled={activating}
+                  onClick={() => handleActivatePremium(30)}
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] py-2 text-xs font-extrabold text-[#050507] shadow-goldGlow transition hover:brightness-110"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {activating ? 'Activating...' : 'Upgrade to Premium (30 Days)'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
+      </section>
 
-        {savedBanner && (
-          <div className="relative z-10 mt-5 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            {savedBanner}
-          </div>
-        )}
+      {message && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+          {message}
+        </div>
+      )}
 
-        {editing && (
-          <form
-            onSubmit={handleSaveProfile}
-            className="relative z-10 mt-6 grid grid-cols-1 gap-4 rounded-2xl border border-white/10 bg-[#0B0F19]/85 p-5 sm:grid-cols-2"
-          >
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* Profile Form */}
+        <section className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6 lg:col-span-5">
+          <h2 className="font-display text-lg font-bold text-white">Profile Settings</h2>
+          <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
                 Display Name
               </label>
               <input
                 type="text"
-                required
-                maxLength={32}
-                value={form.displayName}
-                onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-                className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2.5 text-sm text-white focus:border-[#F5B942] focus:outline-none"
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-300">
-                Preferred Language
-              </label>
-              <select
-                value={form.preferredLanguage}
-                onChange={(e) => setForm({ ...form, preferredLanguage: e.target.value })}
-                className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
-              >
-                <option value="Tamil">Tamil</option>
-                <option value="English">English</option>
-                <option value="Japanese">Japanese</option>
-                <option value="Chinese">Chinese</option>
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-slate-300">Bio</label>
-              <input
-                type="text"
-                maxLength={140}
-                value={form.bio}
-                onChange={(e) => setForm({ ...form, bio: e.target.value })}
-                className="w-full rounded-xl border border-white/10 bg-[#101626] px-3 py-2 text-sm text-white outline-none focus:border-[#7B2CFF]"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="mb-2 block text-xs font-semibold text-slate-300">
-                Avatar Color Theme
-              </label>
-              <div className="flex flex-wrap gap-2.5">
-                {AVATAR_THEMES.map((theme) => (
-                  <button
-                    key={theme.value}
-                    type="button"
-                    onClick={() => setForm({ ...form, avatarColor: theme.value })}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                      form.avatarColor === theme.value
-                        ? 'border-white bg-white/15 text-white'
-                        : 'border-white/10 bg-[#101626] text-slate-300 hover:border-white/30'
-                    }`}
+            {account?.role === 'user' && (
+              <>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                    Preferred Language
+                  </label>
+                  <select
+                    value={preferredLanguage}
+                    onChange={(e) => setPreferredLanguage(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2.5 text-sm text-white focus:border-[#38BDF8] focus:outline-none"
                   >
-                    <span className={`h-4 w-4 rounded-full bg-gradient-to-br ${theme.value}`} />
-                    {theme.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                    <option value="Tamil">Tamil</option>
+                    <option value="Chinese">Chinese</option>
+                    <option value="English">English</option>
+                  </select>
+                </div>
 
-            <div className="sm:col-span-2 flex justify-end">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] px-5 py-2.5 text-xs font-bold text-white shadow-glow transition hover:brightness-110"
-              >
-                <Save className="h-4 w-4" />
-                Save Profile
-              </button>
-            </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">Bio</label>
+                  <textarea
+                    rows={3}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2.5 text-sm text-white focus:border-[#38BDF8] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-slate-300">
+                    Avatar Theme
+                  </label>
+                  <div className="flex gap-2.5">
+                    {AVATAR_THEMES.map((theme) => (
+                      <button
+                        key={theme}
+                        type="button"
+                        onClick={() => setAvatarColor(theme)}
+                        className={`h-8 w-8 rounded-full bg-gradient-to-tr ${theme} ring-2 transition ${
+                          avatarColor === theme ? 'ring-white scale-110' : 'ring-transparent opacity-70'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-5 py-2.5 text-xs font-extrabold text-[#050507] shadow-goldGlow transition hover:brightness-110"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
           </form>
-        )}
-      </section>
+        </section>
 
-      {/* Subscription Status Card */}
-      <section
-        id="subscription"
-        className="rounded-3xl border border-[#7B2CFF]/30 bg-gradient-to-r from-[#121828] via-[#151A30] to-[#101626] p-6"
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <Crown className={`h-5 w-5 ${isPremiumActive ? 'text-amber-400' : 'text-slate-400'}`} />
-              <h2 className="font-display text-lg font-extrabold text-white">
-                Subscription Status: {isPremiumActive ? 'Active Premium' : 'Free Plan'}
-              </h2>
-            </div>
-            {isPremiumActive ? (
-              <p className="mt-1 text-xs text-slate-300">
-                Enjoy unlimited access to all Free &amp; Premium Anime, Donghua episodes, and Movies.
-                {subscription?.subscriptionEnd && (
-                  <>
-                    {' '}
-                    Valid until{' '}
-                    <span className="font-semibold text-white">
-                      {new Date(subscription.subscriptionEnd).toLocaleDateString()}
-                    </span>
-                    .
-                  </>
-                )}
-              </p>
-            ) : (
-              <p className="mt-1 text-xs text-slate-400">
-                Upgrade to Premium to unlock Premium episodes and Premium movies.
-              </p>
+        {/* Continue Watching History */}
+        <section className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6 lg:col-span-7">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
+              <Clock className="h-5 w-5 text-[#38BDF8]" />
+              Continue Watching ({history.length})
+            </h2>
+            {history.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearHistory}
+                className="text-xs font-semibold text-rose-400 hover:underline"
+              >
+                Clear All
+              </button>
             )}
           </div>
 
-          {!isPremiumActive && account.role === 'user' && (
-            <button
-              type="button"
-              disabled={busySub}
-              onClick={handleActivateSubscription}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-500 to-[#7B2CFF] px-6 py-2.5 text-xs font-bold text-white shadow-glow transition hover:brightness-110 disabled:opacity-50"
-            >
-              <Crown className="h-4 w-4" />
-              {busySub ? 'Activating...' : 'Subscribe Now'}
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* Tabs: My Watchlist & Watch History */}
-      <section>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('watchlist')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
-                activeTab === 'watchlist'
-                  ? 'bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] text-white shadow-glow'
-                  : 'bg-[#101626] text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              <Bookmark className="h-4 w-4" />
-              My Watchlist ({watchlist.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('history')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
-                activeTab === 'history'
-                  ? 'bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] text-white shadow-glow'
-                  : 'bg-[#101626] text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              <History className="h-4 w-4" />
-              Watch History ({history.length})
-            </button>
-          </div>
-
-          {activeTab === 'history' && history.length > 0 && (
-            <button
-              type="button"
-              onClick={handleClearHistory}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#101626] px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-rose-500/40 hover:text-rose-300"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear All History
-            </button>
-          )}
-        </div>
-
-        {activeTab === 'watchlist' &&
-          (watchlist.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {watchlist.map((item) => (
-                <div key={item.id}>
-                  <AnimeCard anime={item} />
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveWatchlist(item)}
-                    className="mt-2 flex w-full items-center justify-center gap-1 rounded-xl border border-white/10 bg-[#111828] py-1.5 text-[11px] font-semibold text-slate-300 transition hover:border-rose-500/40 hover:text-rose-300"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
+          {history.length === 0 ? (
+            <p className="mt-6 text-sm text-slate-400">
+              No watch history yet. Start watching a Donghua series or Donghua Movie!
+            </p>
           ) : (
-            <EmptyState
-              title="Your Watchlist is Empty"
-              description="Open any Anime, Donghua, or Movie page and click 'Add to My List' to save titles here."
-              actionLabel="Explore Catalog"
-              actionTo="/search"
-            />
-          ))}
-
-        {activeTab === 'history' &&
-          (history.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {history.map((entry) => (
-                <div
-                  key={entry.animeId}
-                  className="flex items-center gap-3.5 rounded-2xl border border-white/10 bg-[#111828] p-3.5 transition hover:border-[#7B2CFF]/50"
-                >
-                  <Link
-                    to={
-                      entry.animeCategory === 'Movie'
-                        ? `/watch/movie/${entry.animeId}`
-                        : `/watch/${entry.animeId}/${entry.episodeNumber}`
-                    }
-                    className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-800"
+            <div className="mt-4 space-y-3">
+              {history.map((entry) => {
+                const targetUrl =
+                  entry.contentType === 'movie'
+                    ? `/watch/movie/${entry.contentId}`
+                    : `/watch/${entry.contentId}/${entry.episodeNumber}`;
+                return (
+                  <div
+                    key={entry.contentId}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#050507] p-3"
                   >
-                    <img
-                      src={entry.animePoster || '/posters/placeholder.svg'}
-                      alt={entry.animeTitle}
-                      onError={(e) => {
-                        e.currentTarget.src = '/posters/placeholder.svg';
-                      }}
-                      className="h-full w-full object-cover"
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition hover:opacity-100">
-                      <Play className="h-5 w-5 fill-white text-white" />
-                    </div>
-                  </Link>
-
-                  <div className="min-w-0 flex-1">
-                    <Link
-                      to={`/anime/${entry.animeId}`}
-                      className="block truncate text-sm font-bold text-white hover:text-[#B48BFF]"
-                    >
-                      {entry.animeTitle}
-                    </Link>
-                    <p className="mt-0.5 truncate text-xs text-slate-400">
-                      EP {entry.episodeNumber} • {entry.episodeTitle}
-                    </p>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#7B2CFF] to-[#2563EB]"
-                        style={{ width: `${Math.max(entry.progressPercent || 12, 8)}%` }}
+                    <Link to={targetUrl} className="flex min-w-0 flex-1 items-center gap-3">
+                      <img
+                        src={entry.contentPoster || '/posters/placeholder.svg'}
+                        alt={entry.contentTitle}
+                        onError={(e) => {
+                          e.currentTarget.src = '/posters/placeholder.svg';
+                        }}
+                        className="h-14 w-10 rounded-lg object-cover"
                       />
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-display text-sm font-bold text-white hover:text-[#F5B942]">
+                          {entry.contentTitle}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {entry.contentType === 'movie'
+                            ? 'Donghua Movie'
+                            : `EP ${entry.episodeNumber} • ${entry.episodeTitle}`}
+                        </p>
+                      </div>
+                    </Link>
+                    <div className="flex items-center gap-2">
                       <Link
-                        to={
-                          entry.animeCategory === 'Movie'
-                            ? `/watch/movie/${entry.animeId}`
-                            : `/watch/${entry.animeId}/${entry.episodeNumber}`
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#B48BFF] hover:text-white"
+                        to={targetUrl}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F5B942]/15 text-[#F5B942] hover:bg-[#F5B942] hover:text-[#050507]"
                       >
-                        <Play className="h-3 w-3 fill-current" />
-                        Resume
+                        <Play className="h-3.5 w-3.5 fill-current" />
                       </Link>
                       <button
                         type="button"
-                        onClick={() => handleRemoveHistory(entry.animeId)}
-                        className="text-xs text-slate-400 hover:text-rose-400"
+                        onClick={() => handleRemoveHistory(entry.contentId)}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:text-rose-400"
                       >
-                        Remove
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
-          ) : (
-            <EmptyState
-              title="No Watch History Yet"
-              description="Start watching any Anime, Donghua, or Movie and your progress will appear here."
-              actionLabel="Browse Home"
-              actionTo="/"
-            />
-          ))}
+          )}
+        </section>
+      </div>
+
+      {/* Watchlist */}
+      <section>
+        <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-bold text-white">
+          <Bookmark className="h-5 w-5 text-[#F5B942]" />
+          My Saved Watchlist ({watchlist.length})
+        </h2>
+        {watchlist.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1016] p-8 text-center text-sm text-slate-400">
+            Save your favorite Donghua and Donghua Movies to see them here.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {watchlist.map((item) => (
+              <DonghuaCard key={item.id} item={item} />
+            ))}
+          </div>
+        )}
       </section>
     </main>
   );

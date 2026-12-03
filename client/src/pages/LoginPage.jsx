@@ -1,26 +1,38 @@
-import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Phone, Play, UserPlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowRight, Lock, Phone, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const { account, login, register } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { account, login, register } = useAuth();
 
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const isRegisterInitial = location.pathname === '/register';
+  const [mode, setMode] = useState(isRegisterInitial ? 'register' : 'login');
+
   const [mobileNumber, setMobileNumber] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  // Already logged in -> send to respective panel
-  if (account) {
-    return <Navigate to={account.role === 'admin' ? '/admin' : '/'} replace />;
-  }
+  useEffect(() => {
+    setMode(location.pathname === '/register' ? 'register' : 'login');
+    setError('');
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!account) return;
+    const from = location.state?.from;
+    if (account.role === 'admin') {
+      navigate('/admin', { replace: true });
+    } else {
+      navigate(from || '/user', { replace: true });
+    }
+  }, [account, navigate, location.state]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -29,111 +41,124 @@ export default function LoginPage() {
 
     try {
       if (mode === 'login') {
-        const loggedInUser = await login({ mobileNumber, password });
-        if (loggedInUser.role === 'admin') {
-          navigate('/admin', { replace: true });
-        } else {
-          const redirectTo =
-            location.state?.from && !location.state.from.startsWith('/admin')
-              ? location.state.from
-              : '/';
-          navigate(redirectTo, { replace: true });
-        }
+        await login({ mobileNumber, password });
       } else {
-        await register({ mobileNumber, displayName, password, confirmPassword });
-        navigate('/', { replace: true });
+        await register({ mobileNumber, password, confirmPassword, displayName });
       }
     } catch (err) {
-      setError(err.message || 'Authentication failed');
+      setError(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-14rem)] max-w-md items-center px-4 py-12">
-      <div className="w-full rounded-3xl border border-white/10 bg-[#101626] p-7 shadow-2xl sm:p-8">
-        {/* Logo */}
-        <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7B2CFF] to-[#2563EB] shadow-glow">
-            <Play className="h-5 w-5 fill-white text-white ml-0.5" />
-          </div>
-          <span className="font-display text-2xl font-extrabold text-white">
-            Ani<span className="text-[#9B5CFF]">Verse</span>
-          </span>
-          <h1 className="mt-3 font-display text-xl font-bold text-white">
-            {mode === 'login' ? 'Welcome Back' : 'Create Account'}
+    <main className="mx-auto flex max-w-md flex-col justify-center px-4 py-12 sm:py-16">
+      <div className="rounded-3xl border border-white/[0.08] bg-[#0E1016] p-7 shadow-2xl sm:p-8">
+        {/* Custom Logo */}
+        <div className="mb-6 text-center">
+          <img
+            src="/logo.png"
+            alt="DONGHUA TAMIL"
+            className="mx-auto h-10 w-auto object-contain"
+          />
+          <h1 className="mt-4 font-display text-2xl font-extrabold text-white">
+            {mode === 'login' ? 'Sign in to Donghua Tamil' : 'Create User Account'}
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1.5 text-xs text-slate-400">
             {mode === 'login'
               ? 'Sign in with your mobile number and password'
-              : 'Register a free user account to track watchlist & subscriptions'}
+              : 'Register for watch history, saved watchlist, and Premium Donghua access'}
           </p>
         </div>
 
+        {/* Mode Tabs */}
+        <div className="mb-6 grid grid-cols-2 rounded-xl border border-white/10 bg-[#050507] p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('login');
+              setError('');
+            }}
+            className={`rounded-lg py-2 text-xs font-bold transition ${
+              mode === 'login'
+                ? 'bg-gradient-to-r from-[#F5B942] to-[#38BDF8] text-[#050507]'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Login
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('register');
+              setError('');
+            }}
+            className={`rounded-lg py-2 text-xs font-bold transition ${
+              mode === 'register'
+                ? 'bg-gradient-to-r from-[#F5B942] to-[#38BDF8] text-[#050507]'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Register
+          </button>
+        </div>
+
         {error && (
-          <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs font-semibold text-rose-200">
-            {error}
+          <div className="mb-5 flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'register' && (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                Display Name
+              </label>
+              <div className="relative">
+                <UserPlus className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Optional display name"
+                  className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#38BDF8] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
               Mobile Number
             </label>
             <div className="relative">
-              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 type="tel"
                 required
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
-                placeholder="Enter mobile number"
-                autoComplete="tel"
-                className="w-full rounded-xl border border-white/10 bg-[#0B0F19] py-2.5 pl-10 pr-3.5 text-sm text-white placeholder-slate-500 outline-none focus:border-[#7B2CFF]"
+                placeholder="Enter your mobile number"
+                className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#38BDF8] focus:outline-none"
               />
             </div>
           </div>
 
-          {mode === 'register' && (
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                Display Name (optional)
-              </label>
-              <input
-                type="text"
-                maxLength={32}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Your name"
-                className="w-full rounded-xl border border-white/10 bg-[#0B0F19] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-[#7B2CFF]"
-              />
-            </div>
-          )}
-
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">Password</label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
-                type={showPassword ? 'text' : 'password'}
+                type="password"
                 required
-                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                className="w-full rounded-xl border border-white/10 bg-[#0B0F19] py-2.5 pl-10 pr-10 text-sm text-white placeholder-slate-500 outline-none focus:border-[#7B2CFF]"
+                placeholder="Enter your password"
+                className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#F5B942] focus:outline-none"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
             </div>
           </div>
 
@@ -143,16 +168,14 @@ export default function LoginPage() {
                 Confirm Password
               </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  type="password"
                   required
-                  minLength={6}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                  autoComplete="new-password"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0F19] py-2.5 pl-10 pr-3.5 text-sm text-white placeholder-slate-500 outline-none focus:border-[#7B2CFF]"
+                  placeholder="Re-enter your password"
+                  className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#F5B942] focus:outline-none"
                 />
               </div>
             </div>
@@ -161,48 +184,18 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] py-3 text-sm font-extrabold uppercase tracking-wider text-white shadow-glow transition hover:brightness-110 disabled:opacity-50"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] py-3 text-sm font-extrabold text-[#050507] shadow-goldGlow transition hover:brightness-110 disabled:opacity-60"
           >
-            {submitting
-              ? 'Please wait...'
-              : mode === 'login'
-                ? 'Login'
-                : 'Create Account'}
+            <span>
+              {submitting
+                ? 'Signing in...'
+                : mode === 'login'
+                  ? 'Sign In'
+                  : 'Create Account'}
+            </span>
+            <ArrowRight className="h-4 w-4" />
           </button>
         </form>
-
-        <div className="mt-6 border-t border-white/10 pt-5 text-center text-xs text-slate-400">
-          {mode === 'login' ? (
-            <>
-              Don&apos;t have an account?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  setError('');
-                }}
-                className="inline-flex items-center gap-1 font-bold text-[#B48BFF] hover:text-white"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                Create Account
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError('');
-                }}
-                className="font-bold text-[#B48BFF] hover:text-white"
-              >
-                Back to Login
-              </button>
-            </>
-          )}
-        </div>
       </div>
     </main>
   );

@@ -1,141 +1,73 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Mail, Shield, Sparkles } from 'lucide-react';
+import { FileText, Mail, Scale, ShieldCheck, Tv } from 'lucide-react';
+
+const INFO_CONTENT = {
+  about: {
+    title: 'About DONGHUA TAMIL',
+    icon: Tv,
+    paragraphs: [
+      'DONGHUA TAMIL is a dedicated streaming portal focused exclusively on Chinese 3D and 2D Donghua series and Donghua Movies.',
+      'Videos are embedded via official supported platforms such as YouTube and Rumble directly inside our unified Watch page, while authenticated Premium access is securely verified on our backend.',
+    ],
+  },
+  contact: {
+    title: 'Contact & Community Support',
+    icon: Mail,
+    paragraphs: [
+      'Need help with your Donghua Tamil account, Premium membership, broken episode link, or reporting a playback issue?',
+      'Join our Telegram and Discord channels linked in the footer or reach out through our administrator support channel with the Donghua title and episode number.',
+    ],
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    icon: ShieldCheck,
+    paragraphs: [
+      'DONGHUA TAMIL stores only essential account credentials (mobile number and salted password hash), watch history, watchlist items, and subscription records needed to operate the service.',
+      'Authentication tokens are transmitted via HTTP-only cookies and are never sold or shared with unrelated parties.',
+    ],
+  },
+  dmca: {
+    title: 'DMCA & Copyright Policy',
+    icon: Scale,
+    paragraphs: [
+      'DONGHUA TAMIL respects intellectual property rights. This platform does not store or host third-party platform video files on its server; supported external videos are loaded through official third-party embeds (YouTube / Rumble) subject to each platform’s embedding permissions.',
+      'If you are a copyright owner and believe an embedded link should be removed, contact our team with the exact page URL and proof of ownership for prompt review.',
+    ],
+  },
+  terms: {
+    title: 'Terms of Service',
+    icon: FileText,
+    paragraphs: [
+      'By accessing DONGHUA TAMIL, you agree to use the service strictly for personal viewing and not to scrape, extract, redistribute, or bypass platform embedding or membership access controls.',
+      'Premium memberships apply only to your registered account and are enforced server-side on every playback request.',
+    ],
+  },
+};
 
 export default function InfoPage({ type = 'about' }) {
-  const [sent, setSent] = useState(false);
-
-  if (type === 'contact') {
-    return (
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-        <Link
-          to="/"
-          className="mb-6 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Home
-        </Link>
-
-        <div className="rounded-2xl border border-white/10 bg-[#101626] p-6 sm:p-8">
-          <div className="mb-4 flex items-center gap-2.5">
-            <Mail className="h-6 w-6 text-[#B48BFF]" />
-            <h1 className="font-display text-2xl font-extrabold text-white">Contact Us</h1>
-          </div>
-          <p className="text-sm text-slate-300">
-            Have a question, feedback, or an authorized series request? Send us a message below.
-          </p>
-
-          {sent ? (
-            <div className="mt-6 flex items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-4 text-sm text-emerald-200">
-              <CheckCircle2 className="h-5 w-5 shrink-0" />
-              Thanks for reaching out! Your message has been recorded.
-            </div>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setSent(true);
-              }}
-              className="mt-6 space-y-4"
-            >
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-300">Name</label>
-                <input
-                  required
-                  type="text"
-                  placeholder="Your name"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0F19] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#7B2CFF]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-300">Email</label>
-                <input
-                  required
-                  type="email"
-                  placeholder="you@example.com"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0F19] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#7B2CFF]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-300">Message</label>
-                <textarea
-                  required
-                  rows={4}
-                  placeholder="How can we help?"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0F19] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#7B2CFF]"
-                />
-              </div>
-              <button
-                type="submit"
-                className="rounded-xl bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] px-6 py-2.5 text-sm font-bold text-white shadow-glow hover:brightness-110"
-              >
-                Send Message
-              </button>
-            </form>
-          )}
-        </div>
-      </main>
-    );
-  }
-
-  if (type === 'privacy') {
-    return (
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-        <Link
-          to="/"
-          className="mb-6 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Home
-        </Link>
-
-        <div className="rounded-2xl border border-white/10 bg-[#101626] p-6 sm:p-8 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <Shield className="h-6 w-6 text-[#2563EB]" />
-            <h1 className="font-display text-2xl font-extrabold text-white">Privacy Policy</h1>
-          </div>
-          <p className="text-sm leading-relaxed text-slate-300">
-            AniVerse respects your privacy. This application does not require user accounts,
-            passwords, or payment information.
-          </p>
-          <p className="text-sm leading-relaxed text-slate-300">
-            Your &ldquo;Recently Watched&rdquo; history and episode playback timestamps are stored
-            exclusively in your browser&apos;s local storage (`localStorage`) so you can resume
-            watching seamlessly. You may clear this history at any time from the Homepage.
-          </p>
-          <p className="text-sm leading-relaxed text-slate-300">
-            All video streams played through AniVerse must use authorized or user-provided media
-            URLs.
-          </p>
-        </div>
-      </main>
-    );
-  }
+  const info = INFO_CONTENT[type] || INFO_CONTENT.about;
+  const Icon = info.icon;
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <Link
-        to="/"
-        className="mb-6 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Back to Home
-      </Link>
-
-      <div className="rounded-2xl border border-white/10 bg-[#101626] p-6 sm:p-8 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Sparkles className="h-6 w-6 text-[#B48BFF]" />
-          <h1 className="font-display text-2xl font-extrabold text-white">About AniVerse</h1>
+    <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <div className="rounded-3xl border border-white/[0.08] bg-[#0E1016] p-8 sm:p-10">
+        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942]">
+          <Icon className="h-6 w-6" />
         </div>
-        <p className="text-sm leading-relaxed text-slate-300">
-          AniVerse is a modern, fast, and responsive Anime &amp; Donghua streaming web application
-          featuring Sub, English Dub, and Tamil Dub catalogs with a dark-mode cinema interface.
-        </p>
-        <p className="text-sm leading-relaxed text-slate-300">
-          Built with React, Tailwind CSS, and Node.js + Express, AniVerse makes it easy to browse
-          trending anime, explore popular Chinese Donghua, resume recently watched episodes, and
-          manage your authorized media catalog through the built-in Admin Studio.
-        </p>
+        <h1 className="font-display text-3xl font-extrabold text-white">{info.title}</h1>
+        <div className="mt-5 space-y-4 text-sm leading-relaxed text-slate-300">
+          {info.paragraphs.map((text, idx) => (
+            <p key={idx}>{text}</p>
+          ))}
+        </div>
+        <div className="mt-8">
+          <Link
+            to="/"
+            className="inline-flex items-center rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-6 py-2.5 text-xs font-bold text-[#050507]"
+          >
+            Back to Home
+          </Link>
+        </div>
       </div>
     </main>
   );

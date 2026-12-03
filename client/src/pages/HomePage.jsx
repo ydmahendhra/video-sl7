@@ -1,44 +1,33 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ChevronRight,
-  Clock,
-  Crown,
-  Flame,
-  History,
-  Play,
-  Sparkles,
-  Trash2,
-  Tv,
-} from 'lucide-react';
-import { api } from '../api/client';
+import { ArrowRight, Clock, Crown, Flame, Film, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { clearRecentlyWatched, getRecentlyWatched } from '../utils/storage';
+import { api } from '../api/client';
 import HeroBanner from '../components/HeroBanner';
-import AnimeCard from '../components/AnimeCard';
-import { SkeletonGrid } from '../components/SkeletonCard';
+import DonghuaCard from '../components/DonghuaCard';
 import EmptyState from '../components/EmptyState';
+import { SkeletonGrid } from '../components/SkeletonCard';
 
-function SectionHeader({ icon: Icon, title, subtitle, viewAllTo, accentColor = 'text-[#B48BFF]' }) {
+function SectionHeader({ icon: Icon, title, subtitle, linkTo, linkLabel = 'View All' }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4">
-      <div>
-        <div className="flex items-center gap-2">
-          <Icon className={`h-5 w-5 ${accentColor}`} />
-          <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-            {title}
-          </h2>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F5B942]/30 bg-[#F5B942]/10 text-[#F5B942]">
+          <Icon className="h-5 w-5" />
+        </span>
+        <div>
+          <h2 className="font-display text-xl font-bold text-white sm:text-2xl">{title}</h2>
+          {subtitle && <p className="text-xs text-slate-400 sm:text-sm">{subtitle}</p>}
         </div>
-        {subtitle && <p className="mt-1 text-xs text-slate-400 sm:text-sm">{subtitle}</p>}
       </div>
 
-      {viewAllTo && (
+      {linkTo && (
         <Link
-          to={viewAllTo}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-300 transition hover:text-[#B48BFF] sm:text-sm shrink-0"
+          to={linkTo}
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#0E1016] px-4 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-[#F5B942] hover:text-[#F5B942]"
         >
-          View All
-          <ChevronRight className="h-4 w-4" />
+          {linkLabel}
+          <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       )}
     </div>
@@ -47,158 +36,195 @@ function SectionHeader({ icon: Icon, title, subtitle, viewAllTo, accentColor = '
 
 export default function HomePage() {
   const { account } = useAuth();
-  const [animeList, setAnimeList] = useState([]);
+  const [donghuaList, setDonghuaList] = useState([]);
+  const [movieList, setMovieList] = useState([]);
   const [recentEpisodes, setRecentEpisodes] = useState([]);
-  const [recentlyWatched, setRecentlyWatched] = useState([]);
-  const [latestFilter, setLatestFilter] = useState('All');
+  const [continueWatching, setContinueWatching] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    async function fetchHomeData() {
+    let ignore = false;
+    async function load() {
+      setLoading(true);
+      setError('');
       try {
-        setLoading(true);
-        setError('');
-        const [allAnime, recentEps] = await Promise.all([
-          api.getAnimeList(),
-          api.getRecentEpisodes(),
+        const [donghuas, movies, recent] = await Promise.all([
+          api.getDonghuaList(),
+          api.getMoviesList(),
+          api.getRecentEpisodes().catch(() => []),
         ]);
-        setAnimeList(allAnime);
-        setRecentEpisodes(recentEps);
+        if (!ignore) {
+          setDonghuaList(Array.isArray(donghuas) ? donghuas : []);
+          setMovieList(Array.isArray(movies) ? movies : []);
+          setRecentEpisodes(Array.isArray(recent) ? recent : []);
+        }
       } catch (err) {
-        setError(err.message || 'Failed to load catalog');
+        if (!ignore) setError(err.message || 'Unable to load Donghua catalog');
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     }
-
-    fetchHomeData();
+    load();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   useEffect(() => {
+    let ignore = false;
     async function loadHistory() {
-      if (account) {
-        try {
-          const hist = await api.getWatchHistory();
-          setRecentlyWatched(hist);
-          return;
-        } catch {
-          // Fall back cleanly
-        }
+      if (!account) {
+        setContinueWatching([]);
+        return;
       }
-      setRecentlyWatched(getRecentlyWatched());
+      try {
+        const history = await api.getWatchHistory();
+        if (!ignore && Array.isArray(history)) {
+          setContinueWatching(history);
+        }
+      } catch {
+        // Ignore non-critical history failure
+      }
     }
     loadHistory();
+    return () => {
+      ignore = true;
+    };
   }, [account]);
 
-  const featured = animeList.filter((item) => item.featured);
-  const spotlightItems = featured.length ? featured : animeList.slice(0, 4);
-  const trendingAnime = animeList
-    .filter((item) => item.category === 'Anime' || (item.trending && item.category !== 'Donghua'))
-    .slice(0, 6);
-  const popularDonghua = animeList
-    .filter((item) => item.category === 'Donghua' || item.popularDonghua)
-    .slice(0, 6);
+  const featuredItems = [
+    ...donghuaList.filter((item) => item.featured),
+    ...movieList.filter((item) => item.featured),
+  ];
+  const heroItems = featuredItems.length
+    ? featuredItems.slice(0, 5)
+    : [...donghuaList, ...movieList].slice(0, 5);
 
-  const latestFiltered = animeList
-    .filter((item) => {
-      if (latestFilter === 'All') return true;
-      if (latestFilter === 'Ongoing' || latestFilter === 'Completed') {
-        return item.status === latestFilter;
-      }
-      return item.category === latestFilter;
-    })
-    .slice(0, 12);
-
-  async function handleClearHistory() {
-    if (account) {
-      await api.clearWatchHistory().catch(() => {});
-    }
-    clearRecentlyWatched();
-    setRecentlyWatched([]);
-  }
+  const popularDonghua = donghuaList.filter((item) => item.popular);
+  const displayPopularDonghua = (popularDonghua.length ? popularDonghua : donghuaList).slice(0, 6);
+  const displayMovies = movieList.slice(0, 6);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-12 px-4 py-6 sm:px-6 lg:px-8">
-      {/* Featured Spotlight Banner */}
+    <main className="mx-auto max-w-7xl space-y-14 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
+      {/* Hero Banner */}
       {loading ? (
-        <div className="h-[400px] w-full rounded-2xl skeleton-shimmer" />
-      ) : error ? (
-        <EmptyState
-          title="Unable to reach AniVerse Server"
-          description={error}
-          actionLabel="Retry"
-          onAction={() => window.location.reload()}
-        />
-      ) : spotlightItems.length > 0 ? (
-        <HeroBanner items={spotlightItems} />
+        <div className="h-[430px] rounded-2xl skeleton-shimmer sm:h-[490px]" />
       ) : (
-        <EmptyState
-          title="No featured anime or donghua yet"
-          description="Content added by the Administrator will appear here."
-          actionLabel={account?.role === 'admin' ? 'Open Admin Panel' : undefined}
-          actionTo={account?.role === 'admin' ? '/admin' : undefined}
-        />
+        <HeroBanner items={heroItems} />
       )}
 
-      {/* Recently Watched */}
-      {recentlyWatched.length > 0 && (
+      {error && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
+          {error}
+        </div>
+      )}
+
+      {/* Continue Watching */}
+      {account && continueWatching.length > 0 && (
         <section>
-          <div className="mb-5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <History className="h-5 w-5 text-[#2563EB]" />
-              <h2 className="font-display text-xl font-extrabold text-white sm:text-2xl">
-                Recently Watched
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={handleClearHistory}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-rose-500/40 hover:text-rose-300"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear History
-            </button>
-          </div>
-
+          <SectionHeader
+            icon={Clock}
+            title="Continue Watching"
+            subtitle="Pick up right where you left off"
+            linkTo="/user"
+            linkLabel="Watch History"
+          />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {recentlyWatched.slice(0, 4).map((entry) => (
-              <Link
-                key={entry.animeId}
-                to={
-                  entry.animeCategory === 'Movie'
-                    ? `/watch/movie/${entry.animeId}`
-                    : `/watch/${entry.animeId}/${entry.episodeNumber}`
-                }
-                className="group flex items-center gap-3.5 rounded-2xl border border-white/10 bg-[#111828] p-3 transition hover:border-[#7B2CFF]/60 hover:bg-[#151F34]"
-              >
-                <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-slate-800">
-                  <img
-                    src={entry.animePoster || '/posters/placeholder.svg'}
-                    alt={entry.animeTitle}
-                    onError={(e) => {
-                      e.currentTarget.src = '/posters/placeholder.svg';
-                    }}
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100">
-                    <Play className="h-4 w-4 fill-white text-white" />
-                  </div>
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-white group-hover:text-[#B48BFF]">
-                    {entry.animeTitle}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    EP {entry.episodeNumber} • {entry.episodeTitle}
-                  </p>
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#7B2CFF] to-[#2563EB]"
-                      style={{ width: `${Math.max(entry.progressPercent || 12, 8)}%` }}
+            {continueWatching.slice(0, 4).map((entry) => {
+              const targetUrl =
+                entry.contentType === 'movie'
+                  ? `/watch/movie/${entry.contentId}`
+                  : `/watch/${entry.contentId}/${entry.episodeNumber}`;
+              return (
+                <Link
+                  key={`${entry.contentId}-${entry.episodeNumber}`}
+                  to={targetUrl}
+                  className="group overflow-hidden rounded-xl border border-white/[0.08] bg-[#0E1016] transition hover:border-[#F5B942]/60"
+                >
+                  <div className="flex items-center gap-3 p-3">
+                    <img
+                      src={entry.contentPoster || '/posters/placeholder.svg'}
+                      alt={entry.contentTitle}
+                      onError={(e) => {
+                        e.currentTarget.src = '/posters/placeholder.svg';
+                      }}
+                      className="h-20 w-14 shrink-0 rounded-lg object-cover"
                     />
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+                        {entry.contentType === 'movie'
+                          ? 'Donghua Movie'
+                          : `Episode ${entry.episodeNumber}`}
+                      </span>
+                      <h3 className="mt-0.5 truncate font-display text-sm font-bold text-white group-hover:text-[#F5B942]">
+                        {entry.contentTitle}
+                      </h3>
+                      <p className="mt-1 truncate text-xs text-slate-400">
+                        {entry.episodeTitle}
+                      </p>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8]"
+                          style={{ width: `${Math.max(8, entry.progressPercent || 15)}%` }}
+                        />
+                      </div>
+                    </div>
                   </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Latest Episodes */}
+      {!loading && recentEpisodes.length > 0 && (
+        <section>
+          <SectionHeader
+            icon={Sparkles}
+            title="Latest Donghua Episodes"
+            subtitle="Freshly updated Donghua episodes ready to stream"
+            linkTo="/ongoing"
+          />
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {recentEpisodes.slice(0, 6).map((ep) => (
+              <Link
+                key={ep.id}
+                to={`/watch/${ep.donghuaSlug}/${ep.episodeNumber}`}
+                className="group flex items-center gap-3.5 rounded-xl border border-white/[0.08] bg-[#0E1016] p-3 transition hover:border-[#38BDF8]/60 hover:bg-[#141720]"
+              >
+                <img
+                  src={ep.thumbnail || ep.donghuaPoster || '/posters/placeholder.svg'}
+                  alt={ep.donghuaTitle}
+                  onError={(e) => {
+                    e.currentTarget.src = '/posters/placeholder.svg';
+                  }}
+                  className="h-16 w-12 shrink-0 rounded-lg object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-[#38BDF8]/15 px-2 py-0.5 text-[10px] font-bold text-[#38BDF8]">
+                      EP {ep.episodeNumber}
+                    </span>
+                    {ep.accessType === 'premium' ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-[#F5B942]/15 px-2 py-0.5 text-[10px] font-bold text-[#F5B942]">
+                        <Crown className="h-2.5 w-2.5" />
+                        VIP
+                      </span>
+                    ) : (
+                      <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                        FREE
+                      </span>
+                    )}
+                    <span className="text-[11px] uppercase text-slate-400">
+                      {ep.videoProvider || 'youtube'}
+                    </span>
+                  </div>
+                  <h3 className="mt-1 truncate font-display text-sm font-bold text-white group-hover:text-[#F5B942]">
+                    {ep.donghuaTitle}
+                  </h3>
+                  <p className="truncate text-xs text-slate-400">{ep.title}</p>
                 </div>
               </Link>
             ))}
@@ -206,173 +232,50 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Trending Anime */}
-      <section>
-        <SectionHeader
-          icon={Flame}
-          title="Trending Anime"
-          subtitle="Japanese Anime series added to AniVerse"
-          viewAllTo="/anime"
-          accentColor="text-[#7B2CFF]"
-        />
-        {loading ? (
-          <SkeletonGrid count={6} />
-        ) : trendingAnime.length > 0 ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {trendingAnime.map((item, idx) => (
-              <AnimeCard key={item.id} anime={item} rank={idx + 1} />
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            title="No anime available yet."
-            description="Japanese Anime series added via the Admin Panel will appear here."
-          />
-        )}
-      </section>
-
       {/* Popular Donghua */}
       <section>
         <SectionHeader
-          icon={Sparkles}
-          title="Popular Donghua"
-          subtitle="Cultivation, martial arts & Tamil / English dubbed Donghua"
-          viewAllTo="/donghua"
-          accentColor="text-[#2563EB]"
+          icon={Flame}
+          title="Donghua Series"
+          subtitle="Chinese cultivation, martial arts & fantasy Donghua"
+          linkTo="/donghua"
         />
         {loading ? (
           <SkeletonGrid count={6} />
-        ) : popularDonghua.length > 0 ? (
+        ) : displayPopularDonghua.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {popularDonghua.map((item) => (
-              <AnimeCard key={item.id} anime={item} />
+            {displayPopularDonghua.map((item) => (
+              <DonghuaCard key={item.id} item={item} />
             ))}
           </div>
         ) : (
           <EmptyState
-            title="No donghua available yet."
-            description="Donghua series added via the Admin Panel will appear here."
+            title="No Donghua available yet."
+            description="Admins can add new Donghua series and episodes from the Admin Panel."
           />
         )}
       </section>
 
-      {/* Recently Updated Episodes */}
+      {/* Donghua Movies */}
       <section>
         <SectionHeader
-          icon={Clock}
-          title="Recently Updated Episodes"
-          subtitle="Jump straight into the newest uploaded episodes"
-          accentColor="text-emerald-400"
+          icon={Film}
+          title="Donghua Movies"
+          subtitle="Full-length Donghua feature films"
+          linkTo="/movies"
         />
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 3 }).map((_, idx) => (
-              <div key={idx} className="h-24 rounded-2xl skeleton-shimmer" />
-            ))}
-          </div>
-        ) : recentEpisodes.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {recentEpisodes.slice(0, 6).map((ep) => (
-              <Link
-                key={ep.id}
-                to={`/watch/${ep.animeId}/${ep.episodeNumber}`}
-                className="group flex items-center gap-3.5 rounded-2xl border border-white/10 bg-[#111828] p-3 transition hover:border-[#2563EB]/60 hover:bg-[#151E33]"
-              >
-                <img
-                  src={ep.animePoster || '/posters/placeholder.svg'}
-                  alt={ep.animeTitle}
-                  onError={(e) => {
-                    e.currentTarget.src = '/posters/placeholder.svg';
-                  }}
-                  className="h-20 w-14 shrink-0 rounded-xl object-cover bg-slate-800"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded bg-[#7B2CFF]/25 px-2 py-0.5 text-[10px] font-bold text-[#C7A6FF]">
-                      EP {ep.episodeNumber}
-                    </span>
-                    <span className="rounded bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-blue-300">
-                      {ep.animeCategory}
-                    </span>
-                    {ep.accessType === 'premium' ? (
-                      <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                        <Crown className="h-2.5 w-2.5" />
-                        PREMIUM
-                      </span>
-                    ) : (
-                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                        FREE
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="mt-1.5 truncate text-sm font-bold text-white group-hover:text-[#93C5FD]">
-                    {ep.animeTitle}
-                  </h3>
-                  <p className="truncate text-xs text-slate-400">
-                    {ep.title} • {ep.duration}
-                  </p>
-                </div>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/5 text-slate-300 transition group-hover:bg-[#7B2CFF] group-hover:text-white">
-                  <Play className="h-4 w-4 fill-current ml-0.5" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            title="No episodes available."
-            description="Uploaded episodes will appear here."
-          />
-        )}
-      </section>
-
-      {/* Latest Releases with Category Tabs */}
-      <section>
-        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <Tv className="h-5 w-5 text-[#B48BFF]" />
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                Latest Releases
-              </h2>
-            </div>
-            <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-              Explore newly added Anime, Donghua &amp; Movies
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {['All', 'Anime', 'Donghua', 'Movie', 'Ongoing', 'Completed'].map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setLatestFilter(tab)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  latestFilter === tab
-                    ? 'bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] text-white shadow-glow'
-                    : 'border border-white/10 bg-[#111828] text-slate-300 hover:bg-white/10'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {loading ? (
           <SkeletonGrid count={6} />
-        ) : latestFiltered.length > 0 ? (
+        ) : displayMovies.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {latestFiltered.map((item) => (
-              <AnimeCard key={item.id} anime={item} />
+            {displayMovies.map((movie) => (
+              <DonghuaCard key={movie.id} item={movie} />
             ))}
           </div>
         ) : (
           <EmptyState
-            title="No anime available yet."
-            description="No titles match this category yet."
-            actionLabel={latestFilter !== 'All' ? 'Show All' : undefined}
-            onAction={latestFilter !== 'All' ? () => setLatestFilter('All') : undefined}
+            title="No Donghua Movies available yet."
+            description="Admins can add Donghua Movies with Rumble or YouTube playback links."
           />
         )}
       </section>

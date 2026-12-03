@@ -21,7 +21,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
 
   if (embedError || !embedUrl || iframeFailed) {
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-rose-500/30 bg-[#0B0F19] p-6 text-center shadow-2xl">
+      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-rose-500/30 bg-[#050507] p-6 text-center shadow-2xl">
         <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
           <AlertCircle className="h-7 w-7" />
         </div>
@@ -38,8 +38,8 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
   return (
     <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl">
       {!iframeLoaded && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0B0F19]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#7B2CFF] border-t-transparent" />
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#050507]">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#F5B942] border-t-transparent" />
           <p className="mt-3 text-xs font-semibold text-slate-300">Loading Rumble Player...</p>
         </div>
       )}

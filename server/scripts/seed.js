@@ -5,11 +5,12 @@ const { getAdminModels } = require('../models/adminModels');
 const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProviders');
 
 /**
- * Ensures the Admin account exists in the Admin database and preserves ONLY
- * the user's own uploaded test content (Renegade Immortal + Episode 263).
+ * Ensures the Admin account exists in the Admin database, migrates any legacy
+ * Donghua items from the old `animes` collection if present, and preserves
+ * only the user's own uploaded test content (Renegade Immortal) when empty.
  */
 async function ensureSeedData() {
-  const { Admin, Series, Episode } = getAdminModels();
+  const { Admin, Donghua, DonghuaMovie, Episode } = getAdminModels();
 
   const adminMobile = String(process.env.ADMIN_MOBILE || '').trim();
   const adminPassword = String(process.env.ADMIN_PASSWORD || '');
@@ -28,47 +29,109 @@ async function ensureSeedData() {
     }
   }
 
+  // Migrate any legacy Donghua records from the previous `animes` collection into `donghuas` / `donghuamovies`
+  try {
+    const db = Donghua.db;
+    const collections = await db.listCollections({ name: 'animes' }).toArray();
+    const donghuaCount = await Donghua.countDocuments();
+    const movieCount = await DonghuaMovie.countDocuments();
+
+    if (collections.length > 0 && donghuaCount === 0 && movieCount === 0) {
+      const legacyDocs = await db.collection('animes').find({}).toArray();
+      const donghuaIdMap = new Map();
+
+      for (const item of legacyDocs) {
+        if (item.category === 'Donghua') {
+          const created = await Donghua.create({
+            slug: item.slug,
+            title: item.title,
+            altTitle: item.altTitle || '',
+            description: item.synopsis || item.description || '',
+            poster: item.poster || '',
+            cover: item.poster || '',
+            banner: item.banner || item.poster || '',
+            genres: Array.isArray(item.genres) ? item.genres : ['Action', 'Fantasy'],
+            releaseYear: item.releaseYear || new Date().getFullYear(),
+            status: item.status === 'Completed' ? 'Completed' : 'Ongoing',
+            totalEpisodes: item.totalEpisodes || 0,
+            episodeCount: item.episodeCount || 0,
+            languages: Array.isArray(item.languages) ? item.languages : ['Chinese', 'Tamil'],
+            rating: item.rating || 8.0,
+            subDub: item.subDub || 'SUB • DUB',
+            duration: item.duration || '24m',
+            featured: Boolean(item.featured),
+            popular: Boolean(item.popularDonghua || item.popular),
+          });
+          donghuaIdMap.set(String(item._id), created);
+        }
+      }
+
+      if (donghuaIdMap.size > 0) {
+        const legacyEpisodes = await db.collection('episodes').find({}).toArray();
+        for (const ep of legacyEpisodes) {
+          const targetDonghua = donghuaIdMap.get(String(ep.seriesId));
+          if (!targetDonghua) continue;
+          await Episode.updateOne(
+            { _id: ep._id },
+            {
+              $set: {
+                donghuaId: targetDonghua._id,
+                donghuaSlug: targetDonghua.slug,
+              },
+            }
+          );
+        }
+        console.log(`[Seed] Migrated ${donghuaIdMap.size} legacy Donghua series`);
+      }
+
+      // Drop legacy anime collection so zero Anime records remain
+      await db.collection('animes').drop().catch(() => {});
+    }
+  } catch (migrationErr) {
+    console.warn('[Seed] Legacy migration skipped:', migrationErr.message);
+  }
+
   // Only seed the user's already-uploaded test title (Renegade Immortal + Ep 263) if DB is empty
-  const seriesCount = await Series.countDocuments();
-  if (seriesCount === 0) {
+  const donghuaCount = await Donghua.countDocuments();
+  if (donghuaCount === 0) {
     const uploadedVideoFile =
       '1796101270289-renegade-immortal--263-donghuatamil-animetamilex.mp4';
     const uploadedVideoPath = path.join(__dirname, '..', 'uploads', 'videos', uploadedVideoFile);
 
     if (fs.existsSync(uploadedVideoPath)) {
-      const series = await Series.create({
+      const donghua = await Donghua.create({
         slug: 'renegade-immortal',
         title: 'Renegade Immortal',
         altTitle: '仙逆',
-        category: 'Donghua',
-        synopsis:
+        description:
           'It tells the story of Wang Lin, an ordinary young man in the countryside, who is moved by his heart and cultivates against immortality.',
         genres: ['Action', 'Fantasy'],
         releaseYear: 2026,
         rating: 8.8,
         totalEpisodes: 263,
-        episodeCount: 263,
+        episodeCount: 1,
         status: 'Ongoing',
         subDub: 'SUB • DUB',
         languages: ['Chinese', 'English', 'Tamil'],
         poster:
           'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
+        cover:
+          'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
         banner:
           'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
         duration: '24m',
         featured: true,
-        trending: false,
-        popularDonghua: true,
-        accessType: 'free',
+        popular: true,
       });
 
       await Episode.create({
-        seriesId: series._id,
-        animeSlug: series.slug,
+        donghuaId: donghua._id,
+        donghuaSlug: donghua.slug,
         episodeNumber: 263,
         title: 'Episode 263',
         duration: '24:00',
         accessType: 'free',
+        videoProvider: 'direct',
         sources: [
           {
             quality: '1080p',
@@ -81,7 +144,7 @@ async function ensureSeedData() {
     }
   }
 
-  // Migrate any existing episode whose URL is a Rumble or YouTube URL
+  // Normalize provider metadata on any existing episodes
   const episodes = await Episode.find();
   for (const ep of episodes) {
     const firstUrl = ep.videoUrl || ep.sources?.[0]?.url || '';
@@ -96,22 +159,6 @@ async function ensureSeedData() {
       await ep.save();
     }
   }
-}
-
-if (require.main === module) {
-  require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
-  const { connectDatabases, closeDatabases } = require('../config/db');
-  connectDatabases()
-    .then(() => ensureSeedData())
-    .then(() => closeDatabases())
-    .then(() => {
-      console.log('[Seed] Done.');
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error('[Seed] Error:', err);
-      process.exit(1);
-    });
 }
 
 module.exports = { ensureSeedData };

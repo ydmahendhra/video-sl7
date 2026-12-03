@@ -11,119 +11,111 @@ const sourceSchema = new mongoose.Schema(
 
 const adminSchema = new mongoose.Schema(
   {
-    mobileNumber: {
-      type: String,
-      required: true,
-      unique: true,
-      trim: true,
-    },
-    passwordHash: {
-      type: String,
-      required: true,
-    },
-    displayName: {
-      type: String,
-      default: 'Administrator',
-      trim: true,
-    },
-    role: {
-      type: String,
-      default: 'admin',
-      enum: ['admin'],
-      immutable: true,
-    },
+    mobileNumber: { type: String, required: true, unique: true, trim: true },
+    passwordHash: { type: String, required: true },
+    displayName: { type: String, default: 'Administrator', trim: true },
+    role: { type: String, default: 'admin', enum: ['admin'], immutable: true },
   },
-  {
-    timestamps: { createdAt: true, updatedAt: true },
-    collection: 'admins',
-  }
+  { timestamps: true, collection: 'admins' }
 );
 
-const seriesSchema = new mongoose.Schema(
+const donghuaSchema = new mongoose.Schema(
   {
     slug: { type: String, required: true, unique: true, trim: true, index: true },
     title: { type: String, required: true, trim: true },
     altTitle: { type: String, default: '', trim: true },
-    category: {
-      type: String,
-      enum: ['Anime', 'Donghua', 'Movie'],
-      default: 'Anime',
-      index: true,
-    },
-    synopsis: { type: String, default: 'No synopsis available yet.', trim: true },
-    genres: { type: [String], default: ['Action'] },
+    description: { type: String, default: 'No description available yet.', trim: true },
+    poster: { type: String, default: '', trim: true },
+    cover: { type: String, default: '', trim: true },
+    banner: { type: String, default: '', trim: true },
+    genres: { type: [String], default: ['Action', 'Cultivation'] },
     releaseYear: { type: Number, default: () => new Date().getFullYear() },
-    rating: { type: Number, default: 8.5, min: 0, max: 10 },
+    status: { type: String, enum: ['Ongoing', 'Completed'], default: 'Ongoing' },
     totalEpisodes: { type: Number, default: 12, min: 1 },
     episodeCount: { type: Number, default: 0, min: 0 },
-    status: { type: String, enum: ['Ongoing', 'Completed'], default: 'Ongoing' },
-    subDub: { type: String, default: 'SUB', trim: true },
-    languages: { type: [String], default: ['Japanese'] },
-    poster: { type: String, default: '', trim: true },
-    banner: { type: String, default: '', trim: true },
-    duration: { type: String, default: '24m', trim: true },
+    languages: { type: [String], default: ['Tamil', 'Chinese'] },
+    rating: { type: Number, default: 8.5, min: 0, max: 10 },
+    subDub: { type: String, default: 'TAMIL DUB • SUB', trim: true },
+    duration: { type: String, default: '21m', trim: true },
     featured: { type: Boolean, default: false },
-    trending: { type: Boolean, default: false },
-    popularDonghua: { type: Boolean, default: false },
-    // Used when category === 'Movie'
+    popular: { type: Boolean, default: true },
+  },
+  { timestamps: true, collection: 'donghuas' }
+);
+
+const donghuaMovieSchema = new mongoose.Schema(
+  {
+    slug: { type: String, required: true, unique: true, trim: true, index: true },
+    title: { type: String, required: true, trim: true },
+    altTitle: { type: String, default: '', trim: true },
+    description: { type: String, default: 'No description available yet.', trim: true },
+    poster: { type: String, default: '', trim: true },
+    cover: { type: String, default: '', trim: true },
+    banner: { type: String, default: '', trim: true },
+    genres: { type: [String], default: ['Action', 'Fantasy'] },
+    releaseYear: { type: Number, default: () => new Date().getFullYear() },
+    duration: { type: String, default: '1h 45m', trim: true },
+    languages: { type: [String], default: ['Tamil', 'Chinese'] },
+    rating: { type: Number, default: 8.5, min: 0, max: 10 },
+    subDub: { type: String, default: 'TAMIL DUB • SUB', trim: true },
     accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
-    videoProvider: { type: String, enum: ['direct', 'rumble', 'youtube'], default: 'direct' },
+    videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'youtube' },
+    videoId: { type: String, default: '', trim: true },
+    videoUrl: { type: String, required: true, trim: true },
+    embedUrl: { type: String, default: '', trim: true },
+    featured: { type: Boolean, default: false },
+  },
+  { timestamps: true, collection: 'donghuamovies' }
+);
+
+const episodeSchema = new mongoose.Schema(
+  {
+    donghuaId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Donghua',
+      required: true,
+      index: true,
+    },
+    donghuaSlug: { type: String, required: true, trim: true, index: true },
+    episodeNumber: { type: Number, required: true, min: 1 },
+    title: { type: String, required: true, trim: true },
+    thumbnail: { type: String, default: '', trim: true },
+    duration: { type: String, default: '21:00', trim: true },
+    accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
+    videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'rumble' },
     videoId: { type: String, default: '', trim: true },
     videoUrl: { type: String, default: '', trim: true },
     embedUrl: { type: String, default: '', trim: true },
     sources: { type: [sourceSchema], default: [] },
   },
-  {
-    timestamps: true,
-    collection: 'animes',
-  }
+  { timestamps: true, collection: 'episodes' }
 );
 
-const episodeSchema = new mongoose.Schema(
+episodeSchema.index({ donghuaSlug: 1, episodeNumber: 1 });
+
+const mediaAssetSchema = new mongoose.Schema(
   {
-    seriesId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Series',
-      required: true,
-      index: true,
-    },
-    animeSlug: { type: String, required: true, trim: true, index: true },
-    episodeNumber: { type: Number, required: true, min: 1 },
-    title: { type: String, required: true, trim: true },
-    thumbnail: { type: String, default: '', trim: true },
-    duration: { type: String, default: '24:00', trim: true },
-    accessType: {
+    label: { type: String, required: true, trim: true },
+    kind: {
       type: String,
-      enum: ['free', 'premium'],
-      default: 'free',
+      enum: ['poster', 'cover', 'banner', 'thumbnail', 'logo', 'other'],
+      default: 'poster',
     },
-    videoProvider: {
-      type: String,
-      enum: ['direct', 'rumble', 'youtube'],
-      default: 'direct',
-    },
-    videoId: { type: String, default: '', trim: true },
-    videoUrl: { type: String, default: '', trim: true },
-    embedUrl: { type: String, default: '', trim: true },
-    sources: {
-      type: [sourceSchema],
-      default: [],
-    },
+    url: { type: String, required: true, trim: true },
+    provider: { type: String, enum: ['cloudinary', 'external'], default: 'external' },
+    publicId: { type: String, default: '', trim: true },
   },
-  {
-    timestamps: true,
-    collection: 'episodes',
-  }
+  { timestamps: true, collection: 'media' }
 );
-
-episodeSchema.index({ animeSlug: 1, episodeNumber: 1 });
 
 function getAdminModels() {
   const db = getAdminDb();
   return {
     Admin: db.models.Admin || db.model('Admin', adminSchema),
-    Series: db.models.Series || db.model('Series', seriesSchema),
+    Donghua: db.models.Donghua || db.model('Donghua', donghuaSchema),
+    DonghuaMovie: db.models.DonghuaMovie || db.model('DonghuaMovie', donghuaMovieSchema),
     Episode: db.models.Episode || db.model('Episode', episodeSchema),
+    MediaAsset: db.models.MediaAsset || db.model('MediaAsset', mediaAssetSchema),
   };
 }
 

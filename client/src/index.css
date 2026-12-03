@@ -4,13 +4,13 @@
 
 @layer base {
   html {
-    background-color: #0b0f19;
+    background-color: #050507;
     color: #f1f5f9;
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #0b0f19;
+    background-color: #050507;
     min-height: 100vh;
   }
 }
@@ -22,16 +22,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0f19;
+  background: #050507;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #232d45;
+  background: #1f2433;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #7b2cff;
+  background: #f5b942;
 }
 
 @keyframes shimmer {
@@ -44,7 +44,7 @@
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #121828 25%, #1c2640 50%, #121828 75%);
+  background: linear-gradient(90deg, #0e1016 25%, #181c28 50%, #0e1016 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
 }

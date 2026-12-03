@@ -38,7 +38,7 @@ if (!process.env.VERCEL) {
 
 // Health check (does not block on DB)
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'AniVerse Auth & Streaming API' });
+  res.json({ status: 'ok', service: 'Donghua Tamil API' });
 });
 
 // Lazy DB initialization for both local and Vercel serverless invocations
@@ -63,7 +63,8 @@ app.use('/api', async (req, res, next) => {
   } catch (err) {
     console.error('Database initialization error:', err);
     res.status(500).json({
-      error: 'Database connection failed. Please check MONGODB_ADMIN_URI and MONGODB_USER_URI.',
+      error:
+        'Database connection failed. Please check MONGODB_URI (or MONGODB_ADMIN_URI and MONGODB_USER_URI).',
     });
   }
 });

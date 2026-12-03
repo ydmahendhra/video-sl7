@@ -1,13 +1,13 @@
-const WATCH_HISTORY_KEY = 'aniverse_recently_watched';
-const USER_PROFILE_KEY = 'aniverse_user_profile';
-const WATCHLIST_KEY = 'aniverse_watchlist';
+const WATCH_HISTORY_KEY = 'donghuatamil_recently_watched';
+const USER_PROFILE_KEY = 'donghuatamil_user_profile';
+const WATCHLIST_KEY = 'donghuatamil_watchlist';
 const MAX_HISTORY_ITEMS = 12;
 
 const DEFAULT_PROFILE = {
-  displayName: 'Anime Fan',
-  bio: 'Exploring the best Anime & Donghua in Sub, English & Tamil Dub.',
+  displayName: 'Donghua Fan',
+  bio: 'Watching the best Chinese Donghua & Donghua Movies in Tamil Dub and Subtitles.',
   preferredLanguage: 'Tamil',
-  avatarColor: 'from-[#7B2CFF] to-[#2563EB]',
+  avatarColor: 'from-[#F5B942] to-[#38BDF8]',
 };
 
 /**
@@ -25,28 +25,28 @@ export function getRecentlyWatched() {
 }
 
 /**
- * Saves or updates an anime's watch progress in localStorage.
+ * Saves or updates watch progress in localStorage.
  */
 export function saveWatchProgress({
-  animeId,
-  animeTitle,
-  animePoster,
-  animeCategory,
+  contentId,
+  contentTitle,
+  contentPoster,
+  contentType = 'donghua',
   episodeNumber,
   episodeTitle,
   currentTime = 0,
   duration = 0,
 }) {
-  if (!animeId) return;
-  const list = getRecentlyWatched().filter((item) => item.animeId !== animeId);
+  if (!contentId) return;
+  const list = getRecentlyWatched().filter((item) => item.contentId !== contentId);
   const progressPercent =
     duration > 0 ? Math.min(100, Math.round((currentTime / duration) * 100)) : 0;
 
   const entry = {
-    animeId,
-    animeTitle,
-    animePoster,
-    animeCategory,
+    contentId,
+    contentTitle,
+    contentPoster,
+    contentType,
     episodeNumber: Number(episodeNumber) || 1,
     episodeTitle: episodeTitle || `Episode ${episodeNumber || 1}`,
     currentTime: Math.floor(currentTime || 0),
@@ -64,17 +64,17 @@ export function saveWatchProgress({
 }
 
 /**
- * Gets saved watch progress for a single anime if available.
+ * Gets saved watch progress for a single title if available.
  */
-export function getAnimeProgress(animeId) {
-  return getRecentlyWatched().find((item) => item.animeId === animeId) || null;
+export function getContentProgress(contentId) {
+  return getRecentlyWatched().find((item) => item.contentId === contentId) || null;
 }
 
 /**
- * Removes a single anime from recently watched history.
+ * Removes a single item from recently watched history.
  */
-export function removeWatchHistoryItem(animeId) {
-  const next = getRecentlyWatched().filter((item) => item.animeId !== animeId);
+export function removeWatchHistoryItem(contentId) {
+  const next = getRecentlyWatched().filter((item) => item.contentId !== contentId);
   try {
     localStorage.setItem(WATCH_HISTORY_KEY, JSON.stringify(next));
   } catch {
@@ -114,7 +114,7 @@ export function saveUserProfile(profile) {
   const merged = { ...DEFAULT_PROFILE, ...profile };
   try {
     localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(merged));
-    window.dispatchEvent(new Event('aniverse-profile-updated'));
+    window.dispatchEvent(new Event('donghuatamil-profile-updated'));
   } catch {
     // Ignore
   }
@@ -136,33 +136,34 @@ export function getWatchlist() {
 }
 
 /**
- * Checks if an anime is in the user's watchlist.
+ * Checks if a title is in the user's watchlist.
  */
-export function isInWatchlist(animeId) {
-  return getWatchlist().some((item) => item.id === animeId);
+export function isInWatchlist(contentId) {
+  return getWatchlist().some((item) => item.id === contentId);
 }
 
 /**
- * Adds or removes an anime from the user's watchlist.
+ * Adds or removes a Donghua / Donghua Movie from the user's watchlist.
  */
-export function toggleWatchlistItem(anime) {
-  if (!anime?.id) return [];
+export function toggleWatchlistItem(item) {
+  if (!item?.id) return [];
   const current = getWatchlist();
-  const exists = current.some((item) => item.id === anime.id);
+  const exists = current.some((entry) => entry.id === item.id);
 
   const next = exists
-    ? current.filter((item) => item.id !== anime.id)
+    ? current.filter((entry) => entry.id !== item.id)
     : [
         {
-          id: anime.id,
-          title: anime.title,
-          poster: anime.poster,
-          category: anime.category,
-          releaseYear: anime.releaseYear,
-          rating: anime.rating,
-          status: anime.status,
-          subDub: anime.subDub,
-          episodeCount: anime.episodeCount || anime.totalEpisodes || 1,
+          id: item.id,
+          title: item.title,
+          poster: item.poster,
+          category: item.category || 'Donghua',
+          contentType: item.contentType || 'donghua',
+          releaseYear: item.releaseYear,
+          rating: item.rating,
+          status: item.status,
+          subDub: item.subDub,
+          episodeCount: item.episodeCount || item.totalEpisodes || 1,
           addedAt: new Date().toISOString(),
         },
         ...current,

@@ -2,10 +2,10 @@ const jwt = require('jsonwebtoken');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 
-const COOKIE_NAME = 'aniverse_token';
+const COOKIE_NAME = 'donghua_token';
 
 function getJwtSecret() {
-  return process.env.JWT_SECRET || 'aniverse-dev-secret-change-in-production';
+  return process.env.JWT_SECRET || 'donghua-tamil-dev-secret-change-in-production';
 }
 
 function hasActivePremium(account) {
@@ -26,10 +26,10 @@ function sanitizeAccount(doc) {
     id: String(obj._id),
     mobileNumber: obj.mobileNumber,
     role: obj.role,
-    displayName: obj.displayName || (obj.role === 'admin' ? 'Administrator' : 'Anime Fan'),
+    displayName: obj.displayName || (obj.role === 'admin' ? 'Administrator' : 'Donghua Fan'),
     bio: obj.bio || '',
     preferredLanguage: obj.preferredLanguage || 'Tamil',
-    avatarColor: obj.avatarColor || 'from-[#7B2CFF] to-[#2563EB]',
+    avatarColor: obj.avatarColor || 'from-[#F5B942] to-[#38BDF8]',
     premiumStatus: obj.role === 'admin' ? true : hasActivePremium(obj),
     subscriptionStart: obj.subscriptionStart || null,
     subscriptionEnd: obj.subscriptionEnd || null,
@@ -121,7 +121,10 @@ async function requireAuth(req, res, next) {
   next();
 }
 
-function requireAdmin(req, res, next) {
+async function requireAdmin(req, res, next) {
+  if (!req.account) {
+    req.account = await resolveAccountFromReq(req);
+  }
   if (!req.account) {
     return res.status(401).json({ error: 'Authentication required.' });
   }

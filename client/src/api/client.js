@@ -1,4 +1,5 @@
-const API_BASE = '/api';
+const API_ROOT = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = `${API_ROOT}/api`;
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -44,8 +45,8 @@ export const api = {
     return request('/auth/me');
   },
 
-  /* -------- Public Catalog -------- */
-  getAnimeList(params = {}) {
+  /* -------- Public Donghua & Movies Catalog -------- */
+  getDonghuaList(params = {}) {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
       if (val !== undefined && val !== null && val !== '' && val !== 'all') {
@@ -53,30 +54,37 @@ export const api = {
       }
     });
     const qs = query.toString();
-    return request(`/anime${qs ? `?${qs}` : ''}`);
+    return request(`/donghua${qs ? `?${qs}` : ''}`);
   },
 
-  getAnimeById(id) {
-    return request(`/anime/${encodeURIComponent(id)}`);
+  getDonghuaById(id) {
+    return request(`/donghua/${encodeURIComponent(id)}`);
   },
 
-  getDonghuaList() {
-    return request('/donghua');
+  getMoviesList(params = {}) {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '' && val !== 'all') {
+        query.set(key, val);
+      }
+    });
+    const qs = query.toString();
+    return request(`/movies${qs ? `?${qs}` : ''}`);
   },
 
-  getMoviesList() {
-    return request('/movies');
+  getMovieById(id) {
+    return request(`/movies/${encodeURIComponent(id)}`);
   },
 
-  getEpisodesByAnimeId(animeId) {
-    return request(`/episodes/${encodeURIComponent(animeId)}`);
+  getEpisodesByDonghuaId(donghuaId) {
+    return request(`/episodes/${encodeURIComponent(donghuaId)}`);
   },
 
   getRecentEpisodes() {
     return request('/episodes/recent');
   },
 
-  searchAnime(q) {
+  searchContent(q) {
     return request(`/search?q=${encodeURIComponent(q || '')}`);
   },
 
@@ -131,8 +139,8 @@ export const api = {
     });
   },
 
-  removeWatchHistory(animeId) {
-    return request(`/user/history/${encodeURIComponent(animeId)}`, {
+  removeWatchHistory(contentId) {
+    return request(`/user/history/${encodeURIComponent(contentId)}`, {
       method: 'DELETE',
     });
   },
@@ -145,39 +153,43 @@ export const api = {
     return request('/user/watchlist');
   },
 
-  toggleWatchlist(animeId) {
-    return request(`/user/watchlist/${encodeURIComponent(animeId)}`, {
+  toggleWatchlist(contentId) {
+    return request(`/user/watchlist/${encodeURIComponent(contentId)}`, {
       method: 'POST',
     });
   },
 
   /* -------- Protected Admin -------- */
-  getAdminSeries(id) {
-    return request(`/admin/series/${encodeURIComponent(id)}`);
+  getAdminStats() {
+    return request('/admin/stats');
   },
 
-  getAdminEpisodes(animeId) {
-    return request(`/admin/episodes/${encodeURIComponent(animeId)}`);
+  getAdminDonghua() {
+    return request('/admin/donghua');
   },
 
-  createAnime(payload) {
-    return request('/admin/anime', {
+  createDonghua(payload) {
+    return request('/admin/donghua', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
-  updateAnime(id, payload) {
-    return request(`/admin/anime/${encodeURIComponent(id)}`, {
+  updateDonghua(id, payload) {
+    return request(`/admin/donghua/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
   },
 
-  deleteAnime(id) {
-    return request(`/admin/anime/${encodeURIComponent(id)}`, {
+  deleteDonghua(id) {
+    return request(`/admin/donghua/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+  },
+
+  getAdminMovies() {
+    return request('/admin/movies');
   },
 
   createMovie(payload) {
@@ -200,6 +212,10 @@ export const api = {
     });
   },
 
+  getAdminEpisodes(donghuaId) {
+    return request(`/admin/episodes/${encodeURIComponent(donghuaId)}`);
+  },
+
   createEpisode(payload) {
     return request('/admin/episodes', {
       method: 'POST',
@@ -220,58 +236,42 @@ export const api = {
     });
   },
 
-  lookupAnimePoster(title, category = 'Anime') {
-    return request(
-      `/admin/lookup?title=${encodeURIComponent(title)}&category=${encodeURIComponent(category)}`
-    );
+  lookupDonghuaDetails(title) {
+    return request(`/admin/lookup?title=${encodeURIComponent(title)}`);
   },
 
-  async uploadPosterImage(file) {
+  getAdminMedia() {
+    return request('/admin/media');
+  },
+
+  async uploadCloudImage(file, { kind = 'poster', label = '' } = {}) {
     const formData = new FormData();
     formData.append('image', file);
-    const res = await fetch(`${API_BASE}/admin/upload-poster`, {
+    formData.append('kind', kind);
+    if (label) formData.append('label', label);
+
+    const res = await fetch(`${API_BASE}/admin/media/upload`, {
       method: 'POST',
       credentials: 'include',
       body: formData,
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new Error(data?.error || `Poster upload failed (${res.status})`);
+      throw new Error(data?.error || `Image upload failed (${res.status})`);
     }
     return data;
   },
 
-  uploadEpisodeVideo(file, onProgress) {
-    return new Promise((resolve, reject) => {
-      const formData = new FormData();
-      formData.append('video', file);
+  saveExternalMedia(payload) {
+    return request('/admin/media/external', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${API_BASE}/admin/upload-video`);
-      xhr.withCredentials = true;
-
-      xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable && typeof onProgress === 'function') {
-          const percent = Math.round((event.loaded / event.total) * 100);
-          onProgress(percent);
-        }
-      };
-
-      xhr.onload = () => {
-        try {
-          const data = JSON.parse(xhr.responseText || '{}');
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve(data);
-          } else {
-            reject(new Error(data.error || `Upload failed (${xhr.status})`));
-          }
-        } catch {
-          reject(new Error(`Upload failed (${xhr.status})`));
-        }
-      };
-
-      xhr.onerror = () => reject(new Error('Network error while uploading video'));
-      xhr.send(formData);
+  deleteMediaAsset(id) {
+    return request(`/admin/media/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     });
   },
 

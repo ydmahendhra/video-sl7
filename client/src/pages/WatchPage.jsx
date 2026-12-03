@@ -1,233 +1,231 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  AlertCircle,
+  BookmarkCheck,
+  BookmarkPlus,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Crown,
-  Info,
+  Film,
   ListVideo,
   Lock,
-  Play,
-  Search,
-  Star,
+  Sparkles,
+  Tv,
 } from 'lucide-react';
-import { api } from '../api/client';
-import { useAuth } from '../context/AuthContext';
-import { getAnimeProgress, saveWatchProgress } from '../utils/storage';
 import VideoPlayer from '../components/VideoPlayer';
-import EmptyState from '../components/EmptyState';
+import DonghuaCard from '../components/DonghuaCard';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../api/client';
 
 export default function WatchPage({ isMovieMode = false }) {
-  const { animeId, movieId, episodeNumber } = useParams();
-  const targetId = isMovieMode ? movieId : animeId;
+  const { donghuaId, episodeNumber, movieId } = useParams();
   const navigate = useNavigate();
-  const { account } = useAuth();
+  const { account, refreshAuth } = useAuth();
 
-  const [anime, setAnime] = useState(null);
+  const [item, setItem] = useState(null);
   const [episodes, setEpisodes] = useState([]);
-  const [playback, setPlayback] = useState({
-    videoProvider: 'direct',
-    videoId: '',
-    videoUrl: '',
-    embedUrl: null,
-    embedError: null,
-    sources: [],
-  });
-  const [accessGate, setAccessGate] = useState(null); // null | { reason, message }
-  const [verifyingAccess, setVerifyingAccess] = useState(true);
-  const [epSearch, setEpSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [related, setRelated] = useState([]);
+  const [loadingMeta, setLoadingMeta] = useState(true);
+  const [metaError, setMetaError] = useState('');
 
-  // Step 1: Load series metadata & public episode list (without raw URLs)
+  const [playablePayload, setPlayablePayload] = useState(null);
+  const [verifyingAccess, setVerifyingAccess] = useState(false);
+  const [accessGate, setAccessGate] = useState(null);
+  const [activatingPremium, setActivatingPremium] = useState(false);
+  const [savedInWatchlist, setSavedInWatchlist] = useState(false);
+
+  const lastSavedRef = useRef(0);
+
+  const currentEpNum = isMovieMode ? 1 : Number(episodeNumber) || episodes[0]?.episodeNumber || 1;
+  const activeEpisodeMeta = useMemo(() => {
+    if (isMovieMode) return null;
+    return episodes.find((ep) => ep.episodeNumber === currentEpNum) || episodes[0] || null;
+  }, [isMovieMode, episodes, currentEpNum]);
+
   useEffect(() => {
-    async function loadMeta() {
-      try {
-        setLoading(true);
-        setError('');
-        const seriesData = await api.getAnimeById(targetId);
-        setAnime(seriesData);
-        setEpisodes(seriesData.episodes || []);
-      } catch (err) {
-        setError(err.message || 'Unable to load title');
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadMeta();
-  }, [targetId]);
-
-  const currentEpNum = Number(episodeNumber) || episodes[0]?.episodeNumber || 1;
-  const currentIndex = episodes.findIndex((ep) => ep.episodeNumber === currentEpNum);
-  const currentEpisode = currentIndex >= 0 ? episodes[currentIndex] : episodes[0] || null;
-  const prevEpisode = currentIndex > 0 ? episodes[currentIndex - 1] : null;
-  const nextEpisode =
-    currentIndex >= 0 && currentIndex < episodes.length - 1 ? episodes[currentIndex + 1] : null;
-
-  // Step 2: Request backend playback authorization (/api/watch/:episodeId or /api/watch/movie/:movieId)
-  useEffect(() => {
-    async function verifyPlaybackAccess() {
-      if (!anime) return;
-
-      setVerifyingAccess(true);
+    let ignore = false;
+    async function loadContentMeta() {
+      setLoadingMeta(true);
+      setMetaError('');
+      setPlayablePayload(null);
+      setAccessGate(null);
       try {
         if (isMovieMode) {
-          const res = await api.watchMovie(anime.id);
-          if (res.ok && res.data?.allowed) {
-            setAccessGate(null);
-            setPlayback({
-              videoProvider: res.data.videoProvider || 'direct',
-              videoId: res.data.videoId || '',
-              videoUrl: res.data.videoUrl || '',
-              embedUrl: res.data.embedUrl || null,
-              embedError: res.data.embedError || null,
-              sources: res.data.sources || [],
-            });
-          } else {
-            setPlayback({
-              videoProvider: 'direct',
-              videoId: '',
-              videoUrl: '',
-              embedUrl: null,
-              embedError: null,
-              sources: [],
-            });
-            setAccessGate({
-              reason: res.data?.reason || 'PREMIUM_REQUIRED',
-              message: res.data?.message || 'Unable to play this movie.',
-            });
-          }
-          return;
-        }
-
-        if (!currentEpisode) {
-          setPlayback({
-            videoProvider: 'direct',
-            videoId: '',
-            videoUrl: '',
-            embedUrl: null,
-            embedError: null,
-            sources: [],
-          });
-          setAccessGate(null);
-          return;
-        }
-
-        const res = await api.watchEpisode(currentEpisode.id);
-        if (res.ok && res.data?.allowed) {
-          setAccessGate(null);
-          setPlayback({
-            videoProvider: res.data.videoProvider || 'direct',
-            videoId: res.data.videoId || '',
-            videoUrl: res.data.videoUrl || '',
-            embedUrl: res.data.embedUrl || null,
-            embedError: res.data.embedError || null,
-            sources: res.data.sources || [],
-          });
+          const [movieRes, allMovies] = await Promise.all([
+            api.getMovieById(movieId),
+            api.getMoviesList().catch(() => []),
+          ]);
+          if (ignore) return;
+          setItem(movieRes);
+          setEpisodes([]);
+          setRelated(
+            (Array.isArray(allMovies) ? allMovies : [])
+              .filter((entry) => entry.slug !== movieRes.slug)
+              .slice(0, 6)
+          );
         } else {
-          setPlayback({
-            videoProvider: 'direct',
-            videoId: '',
-            videoUrl: '',
-            embedUrl: null,
-            embedError: null,
-            sources: [],
-          });
+          const [donghuaRes, allDonghua] = await Promise.all([
+            api.getDonghuaById(donghuaId),
+            api.getDonghuaList().catch(() => []),
+          ]);
+          if (ignore) return;
+          setItem(donghuaRes);
+          setEpisodes(Array.isArray(donghuaRes.episodes) ? donghuaRes.episodes : []);
+          setRelated(
+            (Array.isArray(allDonghua) ? allDonghua : [])
+              .filter((entry) => entry.slug !== donghuaRes.slug)
+              .slice(0, 6)
+          );
+        }
+      } catch (err) {
+        if (!ignore) setMetaError(err.message || 'Title not found');
+      } finally {
+        if (!ignore) setLoadingMeta(false);
+      }
+    }
+    loadContentMeta();
+    return () => {
+      ignore = true;
+    };
+  }, [donghuaId, movieId, isMovieMode]);
+
+  useEffect(() => {
+    if (account && item) {
+      setSavedInWatchlist(Boolean(account.watchlist?.includes(item.slug)));
+    } else {
+      setSavedInWatchlist(false);
+    }
+  }, [account, item]);
+
+  const verifyPlaybackAccess = useCallback(async () => {
+    if (!item) return;
+
+    if (isMovieMode) {
+      setVerifyingAccess(true);
+      setAccessGate(null);
+      setPlayablePayload(null);
+      try {
+        const res = await api.watchMovie(movieId);
+        if (res.ok) {
+          setPlayablePayload(res.data);
+        } else {
           setAccessGate({
-            reason: res.data?.reason || 'PREMIUM_REQUIRED',
-            message: res.data?.message || 'Access restricted.',
+            status: res.status,
+            error: res.data?.error || 'Unable to verify access for this movie.',
+            requiresAuth: Boolean(res.data?.requiresAuth),
+            requiresPremium: Boolean(res.data?.requiresPremium),
           });
         }
+      } catch {
+        setAccessGate({
+          status: 500,
+          error: 'Could not reach streaming server. Please retry.',
+        });
       } finally {
         setVerifyingAccess(false);
       }
+      return;
     }
 
-    verifyPlaybackAccess();
-  }, [anime, currentEpisode, isMovieMode, account]);
+    if (!activeEpisodeMeta?.id) {
+      setPlayablePayload(null);
+      return;
+    }
 
-  // Save initial view progress
+    setVerifyingAccess(true);
+    setAccessGate(null);
+    setPlayablePayload(null);
+    try {
+      const res = await api.watchEpisode(activeEpisodeMeta.id);
+      if (res.ok) {
+        setPlayablePayload(res.data);
+      } else {
+        setAccessGate({
+          status: res.status,
+          error: res.data?.error || 'Access restricted.',
+          requiresAuth: Boolean(res.data?.requiresAuth),
+          requiresPremium: Boolean(res.data?.requiresPremium),
+        });
+      }
+    } catch {
+      setAccessGate({
+        status: 500,
+        error: 'Could not reach streaming server. Please retry.',
+      });
+    } finally {
+      setVerifyingAccess(false);
+    }
+  }, [item, isMovieMode, movieId, activeEpisodeMeta?.id]);
+
   useEffect(() => {
-    if (!anime || accessGate) return;
-    if (!isMovieMode && !currentEpisode) return;
+    verifyPlaybackAccess();
+  }, [verifyPlaybackAccess, account?.id, account?.premiumStatus]);
 
-    const epNum = isMovieMode ? 1 : currentEpisode.episodeNumber;
-    const epTitle = isMovieMode ? anime.title : currentEpisode.title;
+  // Save initial watch history entry when playback is unlocked (also works for embeds)
+  useEffect(() => {
+    if (!account || !item || !playablePayload || playablePayload.playbackError) return;
+    const ep = playablePayload.episode;
+    api
+      .saveWatchHistory({
+        contentId: item.slug,
+        contentTitle: item.title,
+        contentPoster: item.poster,
+        contentType: isMovieMode ? 'movie' : 'donghua',
+        episodeNumber: isMovieMode ? 1 : ep?.episodeNumber || currentEpNum,
+        episodeTitle: isMovieMode ? 'Full Donghua Movie' : ep?.title || `Episode ${currentEpNum}`,
+        currentTime: 0,
+        duration: 0,
+      })
+      .catch(() => {});
+  }, [account, item, playablePayload, isMovieMode, currentEpNum]);
 
-    saveWatchProgress({
-      animeId: anime.id,
-      animeTitle: anime.title,
-      animePoster: anime.poster,
-      animeCategory: anime.category,
-      episodeNumber: epNum,
-      episodeTitle: epTitle,
-      currentTime: 0,
-      duration: 0,
-    });
+  function handleProgressUpdate(currentTime, duration) {
+    if (!account || !item) return;
+    const now = Date.now();
+    if (now - lastSavedRef.current < 8000) return;
+    lastSavedRef.current = now;
 
-    if (account) {
-      api
-        .saveWatchHistory({
-          animeId: anime.id,
-          animeTitle: anime.title,
-          animePoster: anime.poster,
-          animeCategory: anime.category,
-          episodeNumber: epNum,
-          episodeTitle: epTitle,
-          currentTime: 0,
-          duration: 0,
-        })
-        .catch(() => {});
-    }
-  }, [anime, currentEpisode, isMovieMode, accessGate, account]);
+    api
+      .saveWatchHistory({
+        contentId: item.slug,
+        contentTitle: item.title,
+        contentPoster: item.poster,
+        contentType: isMovieMode ? 'movie' : 'donghua',
+        episodeNumber: isMovieMode ? 1 : currentEpNum,
+        episodeTitle: isMovieMode
+          ? 'Full Donghua Movie'
+          : activeEpisodeMeta?.title || `Episode ${currentEpNum}`,
+        currentTime,
+        duration,
+      })
+      .catch(() => {});
+  }
 
-  const initialSeekTime = useMemo(() => {
-    if (!anime || isMovieMode || !currentEpisode) return 0;
-    const saved = getAnimeProgress(anime.id);
-    return saved && saved.episodeNumber === currentEpisode.episodeNumber ? saved.currentTime : 0;
-  }, [anime, currentEpisode, isMovieMode]);
-
-  const filteredEpisodes = useMemo(() => {
-    const q = epSearch.trim().toLowerCase();
-    if (!q) return episodes;
-    return episodes.filter(
-      (ep) => String(ep.episodeNumber).includes(q) || (ep.title || '').toLowerCase().includes(q)
-    );
-  }, [episodes, epSearch]);
-
-  function handleProgress(currentTime, duration) {
-    if (!anime || accessGate) return;
-    const epNum = isMovieMode ? 1 : currentEpisode?.episodeNumber || 1;
-    const epTitle = isMovieMode ? anime.title : currentEpisode?.title || `Episode ${epNum}`;
-
-    saveWatchProgress({
-      animeId: anime.id,
-      animeTitle: anime.title,
-      animePoster: anime.poster,
-      animeCategory: anime.category,
-      episodeNumber: epNum,
-      episodeTitle: epTitle,
-      currentTime,
-      duration,
-    });
-
-    if (account) {
-      api
-        .saveWatchHistory({
-          animeId: anime.id,
-          animeTitle: anime.title,
-          animePoster: anime.poster,
-          animeCategory: anime.category,
-          episodeNumber: epNum,
-          episodeTitle: epTitle,
-          currentTime,
-          duration,
-        })
-        .catch(() => {});
+  async function handleQuickActivatePremium() {
+    setActivatingPremium(true);
+    try {
+      await api.activateSubscription({ days: 30, planName: 'Monthly Donghua Tamil VIP' });
+      await refreshAuth();
+      await verifyPlaybackAccess();
+    } finally {
+      setActivatingPremium(false);
     }
   }
 
-  if (loading) {
+  async function handleToggleWatchlist() {
+    if (!item || !account || account.role === 'admin') return;
+    try {
+      const res = await api.toggleWatchlist(item.slug);
+      setSavedInWatchlist(res.saved);
+      await refreshAuth();
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (loadingMeta) {
     return (
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="aspect-video w-full rounded-2xl skeleton-shimmer" />
@@ -235,170 +233,190 @@ export default function WatchPage({ isMovieMode = false }) {
     );
   }
 
-  if (error || !anime) {
+  if (metaError || !item) {
     return (
-      <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <EmptyState
-          title="Stream Unavailable"
-          description={error || 'This title could not be found.'}
-          actionLabel="Back to Home"
-          actionTo="/"
-        />
+      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="rounded-2xl border border-rose-500/30 bg-[#0E1016] p-8">
+          <AlertCircle className="mx-auto h-10 w-10 text-rose-400" />
+          <h1 className="mt-4 font-display text-2xl font-bold text-white">Content Not Found</h1>
+          <p className="mt-2 text-sm text-slate-400">
+            {metaError || 'The requested Donghua or Donghua Movie could not be found.'}
+          </p>
+          <Link
+            to="/"
+            className="mt-6 inline-flex rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-6 py-2.5 text-xs font-bold text-[#050507]"
+          >
+            Go Back Home
+          </Link>
+        </div>
       </main>
     );
   }
 
-  const activeAccessType = isMovieMode
-    ? anime.accessType
-    : currentEpisode?.accessType || 'free';
+  const currentIdx = episodes.findIndex((e) => e.episodeNumber === activeEpisodeMeta?.episodeNumber);
+  const prevEp = currentIdx > 0 ? episodes[currentIdx - 1] : null;
+  const nextEp =
+    currentIdx >= 0 && currentIdx < episodes.length - 1 ? episodes[currentIdx + 1] : null;
+
+  const activePlaybackDoc = isMovieMode ? playablePayload : playablePayload?.episode;
+  const detailPath = isMovieMode ? `/movie/${item.id}` : `/donghua/${item.id}`;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
       {/* Breadcrumb */}
       <nav className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-400">
         <Link to="/" className="hover:text-white">
           Home
         </Link>
         <span>/</span>
-        <Link
-          to={
-            anime.category === 'Donghua'
-              ? '/donghua'
-              : anime.category === 'Movie'
-                ? '/movies'
-                : '/anime'
-          }
-          className="hover:text-white"
-        >
-          {anime.category}
+        <Link to={isMovieMode ? '/movies' : '/donghua'} className="hover:text-white">
+          {isMovieMode ? 'Donghua Movies' : 'Donghua'}
         </Link>
         <span>/</span>
-        <Link to={`/anime/${anime.id}`} className="hover:text-[#B48BFF]">
-          {anime.title}
+        <Link to={detailPath} className="hover:text-[#F5B942]">
+          {item.title}
         </Link>
-        {!isMovieMode && currentEpisode && (
+        {!isMovieMode && activeEpisodeMeta && (
           <>
             <span>/</span>
-            <span className="font-semibold text-white">
-              Episode {currentEpisode.episodeNumber}
+            <span className="font-semibold text-[#38BDF8]">
+              Episode {activeEpisodeMeta.episodeNumber}
             </span>
           </>
         )}
       </nav>
 
-      {/* Main Player + Info Layout */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 xl:col-span-9 space-y-4">
-          {/* Protected Playback Gate OR Video Player */}
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* Left: Player + Episode Details */}
+        <div className="lg:col-span-8">
           {verifyingAccess ? (
-            <div className="aspect-video w-full rounded-2xl skeleton-shimmer" />
+            <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-white/10 bg-[#0E1016]">
+              <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#F5B942] border-t-transparent" />
+              <p className="mt-3 text-xs font-semibold text-slate-300">
+                Verifying playback access...
+              </p>
+            </div>
           ) : accessGate ? (
-            <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-[#7B2CFF]/40 bg-gradient-to-br from-[#121828] via-[#0E1422] to-[#1a1033] p-6 text-center shadow-2xl">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-300">
-                {accessGate.reason === 'LOGIN_REQUIRED' ? (
-                  <Lock className="h-8 w-8" />
+            <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-[#F5B942]/40 bg-[#0E1016] p-6 text-center">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942]">
+                {accessGate.requiresAuth ? (
+                  <Lock className="h-7 w-7" />
                 ) : (
-                  <Crown className="h-8 w-8" />
+                  <Crown className="h-7 w-7" />
                 )}
               </div>
-              <h2 className="font-display text-2xl font-extrabold text-white">
-                {isMovieMode ? 'Premium Movie' : 'Premium Episode'}
+              <h2 className="font-display text-xl font-extrabold text-white sm:text-2xl">
+                {accessGate.requiresAuth ? 'Login Required' : 'Premium Membership Required'}
               </h2>
-              <p className="mt-2 max-w-md text-sm text-slate-300">{accessGate.message}</p>
+              <p className="mt-2 max-w-md text-sm text-slate-300">{accessGate.error}</p>
 
-              {accessGate.reason === 'LOGIN_REQUIRED' ? (
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                {accessGate.requiresAuth ? (
+                  <Link
+                    to="/login"
+                    state={{
+                      from: isMovieMode
+                        ? `/watch/movie/${item.id}`
+                        : `/watch/${item.id}/${currentEpNum}`,
+                    }}
+                    className="rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-6 py-2.5 text-xs font-extrabold text-[#050507] shadow-goldGlow"
+                  >
+                    Sign In to Watch
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={activatingPremium}
+                    onClick={handleQuickActivatePremium}
+                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-6 py-2.5 text-xs font-extrabold text-[#050507] shadow-goldGlow"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    {activatingPremium ? 'Activating...' : 'Activate Premium (30 Days)'}
+                  </button>
+                )}
                 <Link
-                  to="/login"
-                  state={{ from: window.location.pathname }}
-                  className="mt-6 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] px-7 py-3 text-sm font-bold text-white shadow-glow hover:brightness-110"
+                  to={detailPath}
+                  className="rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
                 >
-                  Login to Watch
+                  Back to Details
                 </Link>
-              ) : (
-                <Link
-                  to="/user#subscription"
-                  className="mt-6 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-500 to-[#7B2CFF] px-7 py-3 text-sm font-bold text-white shadow-glow hover:brightness-110"
-                >
-                  <Crown className="h-4 w-4" />
-                  Subscribe Now
-                </Link>
-              )}
+              </div>
             </div>
-          ) : (
+          ) : activePlaybackDoc ? (
             <VideoPlayer
-              provider={playback.videoProvider}
-              videoUrl={playback.videoUrl}
-              videoId={playback.videoId}
-              embedUrl={playback.embedUrl}
-              embedError={playback.embedError}
-              sources={playback.sources}
-              poster={currentEpisode?.thumbnail || anime.banner || anime.poster}
+              provider={activePlaybackDoc.videoProvider}
+              videoUrl={activePlaybackDoc.videoUrl}
+              videoId={activePlaybackDoc.videoId}
+              embedUrl={activePlaybackDoc.embedUrl}
+              playbackError={activePlaybackDoc.playbackError}
+              sources={activePlaybackDoc.sources}
+              poster={item.banner || item.poster}
               title={
                 isMovieMode
-                  ? anime.title
-                  : currentEpisode
-                    ? `${anime.title} - Episode ${currentEpisode.episodeNumber}`
-                    : anime.title
+                  ? `${item.title} — Donghua Movie`
+                  : `${item.title} — EP ${activeEpisodeMeta?.episodeNumber}`
               }
-              initialTime={initialSeekTime}
-              onProgress={handleProgress}
-              onEnded={() => {
-                if (!isMovieMode && nextEpisode) {
-                  navigate(`/watch/${anime.id}/${nextEpisode.episodeNumber}`);
-                }
-              }}
+              onProgressUpdate={handleProgressUpdate}
+              onRetry={verifyPlaybackAccess}
             />
+          ) : (
+            <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#0E1016] p-6 text-center">
+              <Tv className="h-10 w-10 text-slate-500" />
+              <p className="mt-3 font-display text-base font-bold text-white">
+                No Episodes Added Yet
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Add a Rumble or YouTube episode in the Admin Panel to start streaming.
+              </p>
+            </div>
           )}
 
-          {/* Episode Info + Prev/Next Bar */}
-          <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#101626] p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
+          {/* Controls & Episode Metadata Bar */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-4">
+            <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md bg-[#7B2CFF] px-2.5 py-0.5 text-xs font-bold text-white">
-                  {isMovieMode ? 'MOVIE' : `EP ${currentEpisode?.episodeNumber ?? 1}`}
+                <span className="rounded bg-[#F5B942]/15 px-2.5 py-0.5 text-xs font-bold text-[#F5B942]">
+                  {isMovieMode ? 'MOVIE' : `EPISODE ${activeEpisodeMeta?.episodeNumber || 1}`}
                 </span>
-                <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-semibold text-blue-300">
-                  {anime.subDub}
-                </span>
-                {activeAccessType === 'premium' ? (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-300">
-                    <Crown className="h-3 w-3" />
+                {(isMovieMode ? item.accessType : activeEpisodeMeta?.accessType) === 'premium' ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-[#F5B942] px-2 py-0.5 text-[10px] font-extrabold text-[#050507]">
+                    <Crown className="h-2.5 w-2.5" />
                     PREMIUM
                   </span>
                 ) : (
-                  <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <CheckCircle2 className="h-2.5 w-2.5" />
                     FREE
                   </span>
                 )}
+                {activePlaybackDoc?.videoProvider && (
+                  <span className="rounded border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 text-[10px] font-bold uppercase text-[#38BDF8]">
+                    {activePlaybackDoc.videoProvider} Player
+                  </span>
+                )}
               </div>
-              <h1 className="mt-1.5 truncate font-display text-lg font-extrabold text-white sm:text-xl">
-                {isMovieMode
-                  ? anime.title
-                  : `${anime.title} — ${currentEpisode?.title || 'No Episode Available'}`}
+              <h1 className="mt-2 font-display text-lg font-bold text-white sm:text-xl">
+                {item.title}{' '}
+                {!isMovieMode && activeEpisodeMeta ? `— ${activeEpisodeMeta.title}` : ''}
               </h1>
             </div>
 
             {!isMovieMode && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={!prevEpisode}
-                  onClick={() =>
-                    prevEpisode && navigate(`/watch/${anime.id}/${prevEpisode.episodeNumber}`)
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#161F36] px-4 py-2.5 text-xs font-bold text-white transition hover:border-[#7B2CFF] hover:bg-[#7B2CFF]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={!prevEp}
+                  onClick={() => prevEp && navigate(`/watch/${item.id}/${prevEp.episodeNumber}`)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs font-semibold text-white transition hover:border-[#F5B942] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  Previous
+                  Prev
                 </button>
-
                 <button
                   type="button"
-                  disabled={!nextEpisode}
-                  onClick={() =>
-                    nextEpisode && navigate(`/watch/${anime.id}/${nextEpisode.episodeNumber}`)
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7B2CFF] to-[#2563EB] px-4 py-2.5 text-xs font-bold text-white shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={!nextEp}
+                  onClick={() => nextEp && navigate(`/watch/${item.id}/${nextEp.episodeNumber}`)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-3.5 py-2 text-xs font-extrabold text-[#050507] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Next
                   <ChevronRight className="h-4 w-4" />
@@ -406,142 +424,131 @@ export default function WatchPage({ isMovieMode = false }) {
               </div>
             )}
           </div>
+        </div>
 
-          {/* Episode List Below the Player */}
+        {/* Right: Donghua Info + Episode Selector */}
+        <aside className="space-y-6 lg:col-span-4">
+          {/* Info Card */}
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-5">
+            <div className="flex gap-4">
+              <img
+                src={item.poster || '/posters/placeholder.svg'}
+                alt={item.title}
+                onError={(e) => {
+                  e.currentTarget.src = '/posters/placeholder.svg';
+                }}
+                className="h-28 w-20 shrink-0 rounded-xl object-cover"
+              />
+              <div className="min-w-0 flex-1">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#F5B942]">
+                  {isMovieMode ? (
+                    <>
+                      <Film className="h-3 w-3" /> Donghua Movie
+                    </>
+                  ) : (
+                    <>
+                      <Tv className="h-3 w-3" /> Donghua Series
+                    </>
+                  )}
+                </span>
+                <h2 className="mt-1 line-clamp-2 font-display text-base font-bold text-white">
+                  {item.title}
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  {item.releaseYear} • {item.subDub || 'SUB • DUB'}
+                </p>
+                {account && account.role === 'user' && (
+                  <button
+                    type="button"
+                    onClick={handleToggleWatchlist}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#050507] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#38BDF8] hover:text-[#38BDF8]"
+                  >
+                    {savedInWatchlist ? (
+                      <>
+                        <BookmarkCheck className="h-3.5 w-3.5 text-[#38BDF8]" />
+                        Saved
+                      </>
+                    ) : (
+                      <>
+                        <BookmarkPlus className="h-3.5 w-3.5" />
+                        Watchlist
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <p className="mt-4 line-clamp-4 text-xs leading-relaxed text-slate-400">
+              {item.description || item.synopsis || 'No description provided.'}
+            </p>
+          </div>
+
+          {/* Episode List (Series Only) */}
           {!isMovieMode && (
-            <section className="rounded-2xl border border-white/10 bg-[#101626] p-5">
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2">
-                  <ListVideo className="h-5 w-5 text-[#B48BFF]" />
-                  <h2 className="font-display text-lg font-extrabold text-white">
-                    Episode List ({episodes.length})
-                  </h2>
-                </div>
-
-                <div className="relative w-full sm:w-56">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={epSearch}
-                    onChange={(e) => setEpSearch(e.target.value)}
-                    placeholder="Find episode..."
-                    className="w-full rounded-xl border border-white/10 bg-[#0B0F19] py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 outline-none focus:border-[#7B2CFF]"
-                  />
-                </div>
+            <div className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 font-display text-sm font-bold text-white">
+                  <ListVideo className="h-4 w-4 text-[#38BDF8]" />
+                  Episodes ({episodes.length})
+                </h3>
+                <Link to={detailPath} className="text-xs font-semibold text-[#F5B942] hover:underline">
+                  All Details
+                </Link>
               </div>
 
-              {filteredEpisodes.length > 0 ? (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
-                  {filteredEpisodes.map((ep) => {
-                    const isActive = currentEpisode?.id === ep.id;
-                    const isPrem = ep.accessType === 'premium';
+              {episodes.length === 0 ? (
+                <p className="text-xs text-slate-400">No episodes published yet.</p>
+              ) : (
+                <div className="max-h-[380px] space-y-2 overflow-y-auto pr-1">
+                  {episodes.map((ep) => {
+                    const isActive = ep.episodeNumber === activeEpisodeMeta?.episodeNumber;
                     return (
                       <Link
                         key={ep.id}
-                        to={`/watch/${anime.id}/${ep.episodeNumber}`}
-                        className={`flex items-center justify-between gap-2.5 rounded-xl border p-3 transition ${
+                        to={`/watch/${item.id}/${ep.episodeNumber}`}
+                        className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition ${
                           isActive
-                            ? 'border-[#7B2CFF] bg-[#7B2CFF]/20 shadow-glow'
-                            : 'border-white/5 bg-[#0B0F19]/80 hover:border-[#2563EB]/60 hover:bg-[#141D33]'
+                            ? 'border-[#F5B942] bg-[#F5B942]/15 text-white'
+                            : 'border-white/[0.06] bg-[#050507] text-slate-300 hover:border-white/20 hover:text-white'
                         }`}
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
-                              isActive ? 'bg-[#7B2CFF] text-white' : 'bg-white/10 text-slate-200'
-                            }`}
-                          >
-                            {ep.episodeNumber}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-xs font-bold text-white">{ep.title}</p>
-                              {isPrem && <Crown className="h-3 w-3 shrink-0 text-amber-400" />}
-                            </div>
-                            <p className="text-[11px] text-slate-400">
-                              {ep.duration || '24:00'} • {isPrem ? 'Premium' : 'Free'}
-                            </p>
-                          </div>
+                        <div className="min-w-0 flex-1 pr-2">
+                          <span className="font-bold text-[#F5B942]">EP {ep.episodeNumber}</span>
+                          <span className="mx-1.5 text-slate-600">•</span>
+                          <span className="truncate">{ep.title}</span>
                         </div>
-                        {isActive && (
-                          <Play className="h-3.5 w-3.5 shrink-0 fill-[#B48BFF] text-[#B48BFF]" />
-                        )}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="text-[10px] uppercase text-slate-500">
+                            {ep.videoProvider || 'youtube'}
+                          </span>
+                          {ep.accessType === 'premium' && (
+                            <Crown className="h-3.5 w-3.5 text-[#F5B942]" />
+                          )}
+                        </div>
                       </Link>
                     );
                   })}
                 </div>
-              ) : (
-                <EmptyState
-                  title="No episodes available."
-                  description="Episodes added by the Admin will appear here."
-                />
               )}
-            </section>
+            </div>
           )}
-        </div>
-
-        {/* Right Sidebar: Anime / Movie Info Panel */}
-        <aside className="lg:col-span-4 xl:col-span-3">
-          <div className="sticky top-20 rounded-2xl border border-white/10 bg-[#101626] p-5">
-            <div className="flex gap-4 lg:flex-col">
-              <img
-                src={anime.poster || '/posters/placeholder.svg'}
-                alt={anime.title}
-                onError={(e) => {
-                  e.currentTarget.src = '/posters/placeholder.svg';
-                }}
-                className="h-32 w-24 shrink-0 rounded-xl object-cover bg-slate-800 lg:h-64 lg:w-full"
-              />
-              <div>
-                <h2 className="font-display text-lg font-extrabold text-white">{anime.title}</h2>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-                  <span className="rounded bg-[#2563EB] px-2 py-0.5 text-white">
-                    {anime.category}
-                  </span>
-                  <span className="rounded bg-white/10 px-2 py-0.5 text-slate-200">
-                    {anime.status}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">
-                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                    {anime.rating}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <p className="mt-4 text-xs leading-relaxed text-slate-300">{anime.synopsis}</p>
-
-            <div className="mt-4 space-y-2 border-t border-white/10 pt-4 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Release Year</span>
-                <span className="font-semibold text-white">{anime.releaseYear}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">
-                  {isMovieMode ? 'Duration' : 'Total Episodes'}
-                </span>
-                <span className="font-semibold text-white">
-                  {isMovieMode ? anime.duration : anime.totalEpisodes}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">Languages</span>
-                <span className="text-right font-semibold text-blue-300">
-                  {(anime.languages || []).join(', ')}
-                </span>
-              </div>
-            </div>
-
-            <Link
-              to={`/anime/${anime.id}`}
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-bold text-white transition hover:border-[#7B2CFF] hover:bg-[#7B2CFF]/20"
-            >
-              <Info className="h-4 w-4" />
-              View Full Details
-            </Link>
-          </div>
         </aside>
       </div>
+
+      {/* Related Section */}
+      {related.length > 0 && (
+        <section className="mt-14">
+          <h2 className="mb-5 font-display text-xl font-bold text-white sm:text-2xl">
+            {isMovieMode ? 'More Donghua Movies' : 'More Donghua to Watch'}
+          </h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {related.map((entry) => (
+              <DonghuaCard key={entry.id} item={entry} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

@@ -4,6 +4,6 @@
   "outputDirectory": "client/dist",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.js" },
-    { "source": "/((?!assets/|posters/|favicon\\.ico).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|posters/|logo\\.png|favicon\\.ico).*)", "destination": "/index.html" }
   ]
 }

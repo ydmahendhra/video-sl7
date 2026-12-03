@@ -1,556 +1,594 @@
 const express = require('express');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const multer = require('multer');
 const mongoose = require('mongoose');
+const multer = require('multer');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
-const { requireAuth, requireAdmin, sanitizeAccount } = require('../middleware/auth');
-const { slugify } = require('../utils/storage');
+const { requireAdmin, sanitizeAccount } = require('../middleware/auth');
+const {
+  serializeDonghua,
+  serializeMovie,
+  serializeEpisodeMeta,
+  findDonghuaByIdentifier,
+  findMovieByIdentifier,
+} = require('./publicRoutes');
 const { processVideoInput } = require('../utils/videoProviders');
-const { serializeSeries } = require('./publicRoutes');
+const {
+  isCloudinaryConfigured,
+  uploadImageToCloud,
+  isValidExternalImageUrl,
+} = require('../utils/cloudStorage');
 
 const router = express.Router();
 
-// All /api/admin/* endpoints require authentication AND Admin role
-router.use(requireAuth, requireAdmin);
+router.use(requireAdmin);
 
-const IS_VERCEL = Boolean(process.env.VERCEL);
-const BASE_UPLOAD_DIR = IS_VERCEL ? path.join(os.tmpdir(), 'aniverse-uploads') : path.join(__dirname, '..', 'uploads');
-const POSTERS_DIR = path.join(BASE_UPLOAD_DIR, 'posters');
-const VIDEOS_DIR = path.join(BASE_UPLOAD_DIR, 'videos');
-try {
-  if (!fs.existsSync(POSTERS_DIR)) fs.mkdirSync(POSTERS_DIR, { recursive: true });
-  if (!fs.existsSync(VIDEOS_DIR)) fs.mkdirSync(VIDEOS_DIR, { recursive: true });
-} catch {
-  // Ignore read-only filesystem errors in serverless environments
+function isValidObjectId(value) {
+  return mongoose.Types.ObjectId.isValid(String(value || ''));
 }
 
-const ALLOWED_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg']);
-const ALLOWED_VIDEO_EXTS = new Set(['.mp4', '.webm', '.mkv', '.mov', '.m4v', '.ogg']);
+function slugify(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
-const posterUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, POSTERS_DIR),
-    filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
-      const base = path
-        .basename(file.originalname || 'poster', ext)
-        .toLowerCase()
-        .replace(/[^a-z0-9-_]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 48);
-      cb(null, `${Date.now()}-${base || 'poster'}${ext}`);
-    },
-  }),
-  limits: { fileSize: 15 * 1024 * 1024 },
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max
   fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    if (String(file.mimetype || '').startsWith('image/') || ALLOWED_IMAGE_EXTS.has(ext)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image files (.jpg, .png, .webp, .gif, .svg) are allowed'));
+    if (!ALLOWED_IMAGE_MIMES.has(file.mimetype)) {
+      return cb(new Error('Only JPG, PNG, WEBP, and GIF images are allowed.'));
     }
+    return cb(null, true);
   },
 });
 
-const videoUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, VIDEOS_DIR),
-    filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname || '').toLowerCase() || '.mp4';
-      const base = path
-        .basename(file.originalname || 'episode', ext)
-        .toLowerCase()
-        .replace(/[^a-z0-9-_]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 48);
-      cb(null, `${Date.now()}-${base || 'episode'}${ext}`);
-    },
-  }),
-  limits: { fileSize: 2 * 1024 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    if (String(file.mimetype || '').startsWith('video/') || ALLOWED_VIDEO_EXTS.has(ext)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only video files (.mp4, .webm, .mkv, .mov, .m4v, .ogg) are allowed'));
+const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
+const ANILIST_DONGHUA_QUERY = `
+  query ($search: String) {
+    Page(page: 1, perPage: 10) {
+      media(search: $search, type: ANIME, countryOfOrigin: CN, sort: SEARCH_MATCH) {
+        id
+        title {
+          romaji
+          english
+          native
+        }
+        format
+        status
+        description(asHtml: false)
+        seasonYear
+        episodes
+        averageScore
+        genres
+        coverImage {
+          extraLarge
+          large
+          medium
+        }
+        bannerImage
+      }
     }
-  },
-});
-
-function createCustomSvgPoster(slug, title, category = 'Anime') {
-  const safeTitle = String(title || 'AniVerse')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .toUpperCase();
-  const c2 = category === 'Donghua' ? '#2563EB' : category === 'Movie' ? '#f59e0b' : '#7B2CFF';
-  const c3 = category === 'Donghua' ? '#06b6d4' : '#a855f7';
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="55%" stop-color="#0B0F19"/>
-      <stop offset="100%" stop-color="${c2}" stop-opacity="0.48"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="42%" r="55%">
-      <stop offset="0%" stop-color="${c2}" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#0B0F19" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="400" height="560" fill="url(#bg)"/>
-  <rect width="400" height="560" fill="url(#glow)"/>
-  <circle cx="200" cy="220" r="88" fill="${c2}" fill-opacity="0.16" stroke="${c3}" stroke-opacity="0.5" stroke-width="2.5"/>
-  <circle cx="200" cy="220" r="56" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="10 6"/>
-  <polygon points="200,155 242,220 200,285 158,220" fill="${c2}" fill-opacity="0.75" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2"/>
-  <text x="200" y="365" text-anchor="middle" fill="${c3}" font-family="sans-serif" font-size="13" font-weight="700" letter-spacing="4">${category.toUpperCase()}</text>
-  <text x="200" y="405" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="22" font-weight="800">${safeTitle.slice(0, 22)}</text>
-</svg>`;
-
-  if (IS_VERCEL) {
-    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   }
-  const filename = `${slugify(slug || title)}.svg`;
-  fs.writeFileSync(path.join(POSTERS_DIR, filename), svg, 'utf8');
-  return `/uploads/posters/${filename}`;
+`;
+
+function stripHtmlTags(text) {
+  return String(text || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
-function parseListField(val, fallback) {
-  if (val === undefined) return fallback;
-  const arr = Array.isArray(val)
-    ? val
-    : String(val)
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean);
-  return arr.length ? arr : fallback;
+function normalizeArrayField(value, fallback = []) {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    const parsed = value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return parsed.length ? parsed : fallback;
+  }
+  return fallback;
+}
+
+function sanitizeImageField(value, fallback = '') {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('/')) return trimmed;
+  if (isValidExternalImageUrl(trimmed)) return trimmed;
+  return fallback;
 }
 
 /**
- * Validates and normalizes videoProvider ('direct' | 'youtube' | 'rumble'), videoId, videoUrl, embedUrl, and sources.
+ * GET /api/admin/stats
  */
-async function processVideoFields(body) {
-  return processVideoInput(body);
-}
+router.get('/stats', async (req, res) => {
+  try {
+    const { Donghua, DonghuaMovie, Episode, MediaAsset } = getAdminModels();
+    const { User } = getUserModels();
 
-async function syncSeriesEpisodeCount(seriesId) {
-  const { Series, Episode } = getAdminModels();
-  const episodes = await Episode.find({ seriesId });
-  const maxEpNum = episodes.reduce((m, ep) => Math.max(m, Number(ep.episodeNumber) || 0), 0);
-  await Series.findByIdAndUpdate(seriesId, {
-    episodeCount: Math.max(episodes.length, maxEpNum),
-    updatedAt: new Date(),
-  });
-}
+    const [
+      totalDonghua,
+      ongoingDonghua,
+      completedDonghua,
+      totalMovies,
+      totalEpisodes,
+      totalMedia,
+      totalUsers,
+      premiumUsers,
+    ] = await Promise.all([
+      Donghua.countDocuments(),
+      Donghua.countDocuments({ status: 'Ongoing' }),
+      Donghua.countDocuments({ status: 'Completed' }),
+      DonghuaMovie.countDocuments(),
+      Episode.countDocuments(),
+      MediaAsset.countDocuments(),
+      User.countDocuments(),
+      User.countDocuments({ premiumStatus: true }),
+    ]);
 
-async function findSeries(id) {
-  const { Series } = getAdminModels();
-  let doc = await Series.findOne({ slug: id });
-  if (!doc && mongoose.Types.ObjectId.isValid(id)) {
-    doc = await Series.findById(id);
-  }
-  return doc;
-}
-
-/* ---------------- Media Upload & Lookup ---------------- */
-
-router.post('/upload-poster', (req, res) => {
-  if (IS_VERCEL) {
-    return res.status(400).json({
-      error:
-        'Local file uploads do not persist on Vercel serverless. Please paste an image URL or use "Find Poster by Title".',
+    res.json({
+      totalDonghua,
+      ongoingDonghua,
+      completedDonghua,
+      totalMovies,
+      totalEpisodes,
+      totalMedia,
+      totalUsers,
+      premiumUsers,
+      freeUsers: Math.max(0, totalUsers - premiumUsers),
+      cloudinaryConfigured: isCloudinaryConfigured(),
     });
+  } catch (err) {
+    console.error('Admin stats error:', err);
+    res.status(500).json({ error: 'Failed to load admin statistics' });
   }
-  posterUpload.single('image')(req, res, (err) => {
-    if (err) return res.status(400).json({ error: err.message || 'Image upload failed' });
-    if (!req.file) return res.status(400).json({ error: 'No image file was uploaded' });
-    res.status(201).json({
-      url: `/uploads/posters/${req.file.filename}`,
-      filename: req.file.filename,
-    });
-  });
 });
 
-router.post('/upload-video', (req, res) => {
-  if (IS_VERCEL) {
-    return res.status(400).json({
-      error:
-        'Direct PC video upload is disabled on Vercel serverless. Please use Rumble or an authorized external video URL.',
-    });
-  }
-  videoUpload.single('video')(req, res, (err) => {
-    if (err) return res.status(400).json({ error: err.message || 'Video upload failed' });
-    if (!req.file) return res.status(400).json({ error: 'No video file was uploaded' });
-    res.status(201).json({
-      url: `/uploads/videos/${req.file.filename}`,
-      filename: req.file.filename,
-      originalName: req.file.originalname,
-      size: req.file.size,
-    });
-  });
-});
-
+/**
+ * GET /api/admin/lookup?title=...
+ * Searches AniList (Chinese Donghua, countryOfOrigin: CN) to help pre-fill form fields.
+ */
 router.get('/lookup', async (req, res) => {
-  const title = String(req.query.title || '').trim();
-  const category = String(req.query.category || 'Anime').trim();
-  if (!title) return res.status(400).json({ error: 'Title query is required' });
-
   try {
-    const gqlQuery = `
-      query ($search: String, $countryOfOrigin: CountryCode) {
-        Media(search: $search, type: ANIME, countryOfOrigin: $countryOfOrigin, sort: SEARCH_MATCH) {
-          title { romaji english native }
-          description(asHtml: false)
-          genres
-          episodes
-          averageScore
-          status
-          seasonYear
-          startDate { year }
-          coverImage { extraLarge large }
-          bannerImage
-        }
-      }
-    `;
+    const title = String(req.query.title || '').trim();
+    if (!title) {
+      return res.status(400).json({ error: 'Please enter a Donghua title to look up.' });
+    }
 
-    const variables = {
-      search: title,
-      ...(category.toLowerCase() === 'donghua' ? { countryOfOrigin: 'CN' } : {}),
-    };
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
 
-    const response = await fetch('https://graphql.anilist.co', {
+    const response = await fetch(ANILIST_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query: gqlQuery, variables }),
-      signal: AbortSignal.timeout(8000),
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        query: ANILIST_DONGHUA_QUERY,
+        variables: { search: title },
+      }),
+      signal: controller.signal,
     });
 
-    if (response.ok) {
-      const json = await response.json();
-      let media = json?.data?.Media;
-      if (!media && variables.countryOfOrigin) {
-        const retryRes = await fetch('https://graphql.anilist.co', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ query: gqlQuery, variables: { search: title } }),
-          signal: AbortSignal.timeout(8000),
-        });
-        if (retryRes.ok) {
-          media = (await retryRes.json())?.data?.Media;
-        }
-      }
+    clearTimeout(timeout);
 
-      if (media?.coverImage) {
-        const poster = media.coverImage.extraLarge || media.coverImage.large || '';
-        return res.json({
-          found: true,
-          source: 'anilist',
-          poster,
-          banner: media.bannerImage || poster,
-          altTitle: media.title?.native || media.title?.romaji || '',
-          synopsis: String(media.description || '')
-            .replace(/<br\s*\/?>/gi, ' ')
-            .replace(/<[^>]+>/g, '')
-            .trim(),
-          genres: Array.isArray(media.genres) ? media.genres.slice(0, 4) : [],
-          releaseYear: media.seasonYear || media.startDate?.year || undefined,
-          totalEpisodes: media.episodes || undefined,
-          rating: media.averageScore ? Number((media.averageScore / 10).toFixed(1)) : undefined,
-          status: media.status === 'FINISHED' ? 'Completed' : 'Ongoing',
-        });
-      }
+    if (!response.ok) {
+      return res.status(502).json({ error: 'Metadata lookup service is temporarily unavailable.' });
     }
-  } catch {
-    // Fallback below
-  }
 
-  const generatedUrl = createCustomSvgPoster(title, title, category);
-  res.json({
-    found: false,
-    source: 'generated',
-    poster: generatedUrl,
-    banner: generatedUrl,
-  });
+    const json = await response.json();
+    const matches = json?.data?.Page?.media || [];
+
+    if (!matches.length) {
+      return res.status(404).json({
+        error: `No official Donghua metadata found for "${title}". You can fill in the details manually.`,
+      });
+    }
+
+    const normalizedResults = matches.map((item) => {
+      const englishOrRomaji = item.title?.english || item.title?.romaji || title;
+      const poster = item.coverImage?.extraLarge || item.coverImage?.large || '';
+      const cover = item.coverImage?.large || poster;
+      const banner = item.bannerImage || poster;
+      return {
+        sourceId: item.id,
+        title: englishOrRomaji,
+        altTitle: item.title?.native || item.title?.romaji || '',
+        format: item.format === 'MOVIE' ? 'movie' : 'donghua',
+        description: stripHtmlTags(item.description),
+        releaseYear: item.seasonYear || new Date().getFullYear(),
+        genres: Array.isArray(item.genres) ? item.genres.slice(0, 6) : [],
+        status: item.status === 'FINISHED' ? 'Completed' : 'Ongoing',
+        totalEpisodes: item.episodes || 0,
+        rating: item.averageScore ? Number((item.averageScore / 10).toFixed(1)) : 8.5,
+        poster,
+        cover,
+        banner,
+      };
+    });
+
+    res.json({
+      bestMatch: normalizedResults[0],
+      matches: normalizedResults,
+    });
+  } catch (err) {
+    console.error('Donghua lookup error:', err);
+    res.status(500).json({
+      error: 'Unable to fetch Donghua metadata right now. You can enter the details manually.',
+    });
+  }
 });
 
-/* ---------------- Series / Anime / Donghua / Movie CRUD ---------------- */
-
-async function createSeriesHandler(req, res, forcedCategory) {
+/**
+ * =========================
+ * DONGHUA SERIES MANAGEMENT
+ * =========================
+ */
+router.get('/donghua', async (req, res) => {
   try {
+    const { Donghua } = getAdminModels();
+    const list = await Donghua.find().sort({ featured: -1, createdAt: -1 });
+    res.json(list.map(serializeDonghua));
+  } catch {
+    res.status(500).json({ error: 'Failed to fetch donghua catalog' });
+  }
+});
+
+router.post('/donghua', async (req, res) => {
+  try {
+    const { Donghua } = getAdminModels();
     const body = req.body || {};
+
     if (!body.title || !String(body.title).trim()) {
-      return res.status(400).json({ error: 'Title is required' });
+      return res.status(400).json({ error: 'Donghua title is required.' });
     }
 
-    const { Series } = getAdminModels();
-    const category = forcedCategory || body.category || 'Anime';
+    let slug = slugify(body.slug || body.title);
+    if (!slug) slug = `donghua-${Date.now()}`;
 
-    let slug = body.id ? slugify(body.id) : slugify(body.title);
-    if (await Series.exists({ slug })) {
+    const existing = await Donghua.findOne({ slug });
+    if (existing) {
       slug = `${slug}-${Date.now().toString().slice(-4)}`;
     }
 
-    const rawPoster = String(body.poster || '').trim();
-    const poster = rawPoster || createCustomSvgPoster(slug, body.title, category);
-    const banner = String(body.banner || '').trim() || poster;
+    const poster = sanitizeImageField(body.poster, '');
+    const cover = sanitizeImageField(body.cover, poster);
+    const banner = sanitizeImageField(body.banner, cover || poster);
 
-    let sources = [];
-    let videoProvider = 'direct';
-    let videoId = '';
-    let videoUrl = '';
-    let embedUrl = '';
-
-    if (category === 'Movie') {
-      const processed = await processVideoFields(body);
-      if (!processed.ok) {
-        return res.status(400).json({ error: processed.error });
-      }
-      videoProvider = processed.videoProvider;
-      videoId = processed.videoId || '';
-      videoUrl = processed.videoUrl;
-      embedUrl = processed.embedUrl;
-      sources = processed.sources;
-    }
-
-    const accessType =
-      body.accessType === 'premium' || body.accessType === 'free' ? body.accessType : 'free';
-
-    const created = await Series.create({
+    const created = await Donghua.create({
       slug,
       title: String(body.title).trim(),
       altTitle: String(body.altTitle || '').trim(),
-      category,
-      synopsis: String(body.synopsis || 'No synopsis available yet.').trim(),
-      genres: parseListField(body.genres, ['Action']),
+      description: String(body.description || body.synopsis || '').trim(),
+      genres: normalizeArrayField(body.genres, ['Action', 'Fantasy']),
       releaseYear: Number(body.releaseYear) || new Date().getFullYear(),
-      rating: Number(body.rating) || 8.5,
-      totalEpisodes: category === 'Movie' ? 1 : Number(body.totalEpisodes) || 12,
-      episodeCount: category === 'Movie' ? 1 : Number(body.episodeCount) || 0,
+      rating: Number(body.rating) || 8.0,
+      totalEpisodes: Number(body.totalEpisodes) || 0,
+      episodeCount: Number(body.episodeCount) || 0,
       status: body.status === 'Completed' ? 'Completed' : 'Ongoing',
-      subDub: String(body.subDub || 'SUB').trim(),
-      languages: parseListField(body.languages, ['Japanese']),
+      subDub: String(body.subDub || 'SUB • DUB').trim(),
+      languages: normalizeArrayField(body.languages, ['Chinese', 'Tamil']),
       poster,
+      cover,
       banner,
-      duration: String(body.duration || (category === 'Movie' ? '1h 45m' : '24m')).trim(),
+      duration: String(body.duration || '24m').trim(),
       featured: Boolean(body.featured),
-      trending: Boolean(body.trending),
-      popularDonghua: Boolean(body.popularDonghua) || category === 'Donghua',
-      accessType,
-      videoProvider,
-      videoId,
-      videoUrl,
-      embedUrl,
-      sources,
+      popular: Boolean(body.popular),
     });
 
-    res.status(201).json({
-      ...serializeSeries(created),
-      videoProvider: created.videoProvider,
-      videoId: created.videoId,
-      videoUrl: created.videoUrl,
-      sources: created.sources,
-    });
+    res.status(201).json(serializeDonghua(created));
   } catch (err) {
-    console.error('Create series error:', err);
-    res.status(500).json({ error: 'Failed to create title' });
+    console.error('Create donghua error:', err);
+    res.status(500).json({ error: 'Failed to create donghua series' });
   }
-}
-
-async function updateSeriesHandler(req, res, forcedCategory) {
-  try {
-    const existing = await findSeries(req.params.id);
-    if (!existing) return res.status(404).json({ error: 'Title not found' });
-
-    const body = req.body || {};
-    const category = forcedCategory || body.category || existing.category;
-    const title = body.title !== undefined ? String(body.title).trim() : existing.title;
-    const rawPoster = body.poster !== undefined ? String(body.poster).trim() : existing.poster;
-    const poster = rawPoster || createCustomSvgPoster(existing.slug, title, category);
-    const banner =
-      body.banner !== undefined ? String(body.banner).trim() || poster : existing.banner || poster;
-
-    existing.title = title;
-    existing.altTitle = body.altTitle !== undefined ? String(body.altTitle).trim() : existing.altTitle;
-    existing.category = category;
-    existing.synopsis = body.synopsis !== undefined ? String(body.synopsis).trim() : existing.synopsis;
-    existing.genres = parseListField(body.genres, existing.genres);
-    existing.languages = parseListField(body.languages, existing.languages);
-    existing.releaseYear =
-      body.releaseYear !== undefined ? Number(body.releaseYear) : existing.releaseYear;
-    existing.rating = body.rating !== undefined ? Number(body.rating) : existing.rating;
-    existing.totalEpisodes =
-      body.totalEpisodes !== undefined ? Number(body.totalEpisodes) : existing.totalEpisodes;
-    existing.episodeCount =
-      body.episodeCount !== undefined ? Number(body.episodeCount) : existing.episodeCount;
-    existing.status = body.status || existing.status;
-    existing.subDub = body.subDub !== undefined ? String(body.subDub).trim() : existing.subDub;
-    existing.poster = poster;
-    existing.banner = banner;
-    existing.duration = body.duration !== undefined ? String(body.duration).trim() : existing.duration;
-    if (body.featured !== undefined) existing.featured = Boolean(body.featured);
-    if (body.trending !== undefined) existing.trending = Boolean(body.trending);
-    if (body.popularDonghua !== undefined) existing.popularDonghua = Boolean(body.popularDonghua);
-    if (body.accessType === 'free' || body.accessType === 'premium') {
-      existing.accessType = body.accessType;
-    }
-    if (
-      body.videoProvider !== undefined ||
-      body.sources !== undefined ||
-      body.videoUrl !== undefined
-    ) {
-      if (category === 'Movie') {
-        const processed = await processVideoFields(body);
-        if (!processed.ok) {
-          return res.status(400).json({ error: processed.error });
-        }
-        existing.videoProvider = processed.videoProvider;
-        existing.videoId = processed.videoId || '';
-        existing.videoUrl = processed.videoUrl;
-        existing.embedUrl = processed.embedUrl;
-        existing.sources = processed.sources;
-      }
-    }
-
-    await existing.save();
-    res.json({
-      ...serializeSeries(existing),
-      videoProvider: existing.videoProvider,
-      videoId: existing.videoId,
-      videoUrl: existing.videoUrl,
-      sources: existing.sources,
-    });
-  } catch (err) {
-    console.error('Update series error:', err);
-    res.status(500).json({ error: 'Failed to update title' });
-  }
-}
-
-async function deleteSeriesHandler(req, res) {
-  try {
-    const existing = await findSeries(req.params.id);
-    if (!existing) return res.status(404).json({ error: 'Title not found' });
-
-    const { Series, Episode } = getAdminModels();
-    await Episode.deleteMany({ seriesId: existing._id });
-    await Series.deleteOne({ _id: existing._id });
-
-    res.json({ message: 'Title and its episodes deleted successfully', id: existing.slug });
-  } catch (err) {
-    console.error('Delete series error:', err);
-    res.status(500).json({ error: 'Failed to delete title' });
-  }
-}
-
-router.get('/series/:id', async (req, res) => {
-  const existing = await findSeries(req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Title not found' });
-  res.json({
-    ...serializeSeries(existing),
-    videoProvider: existing.videoProvider || 'direct',
-    videoId: existing.videoId || '',
-    videoUrl: existing.videoUrl || existing.sources?.[0]?.url || '',
-    sources: existing.sources || [],
-  });
 });
 
-// Anime routes
-router.post('/anime', (req, res) => createSeriesHandler(req, res));
-router.put('/anime/:id', (req, res) => updateSeriesHandler(req, res));
-router.delete('/anime/:id', deleteSeriesHandler);
-
-// Donghua routes
-router.post('/donghua', (req, res) => createSeriesHandler(req, res, 'Donghua'));
-router.put('/donghua/:id', (req, res) => updateSeriesHandler(req, res, 'Donghua'));
-router.delete('/donghua/:id', deleteSeriesHandler);
-
-// Movie routes
-router.post('/movies', (req, res) => createSeriesHandler(req, res, 'Movie'));
-router.put('/movies/:id', (req, res) => updateSeriesHandler(req, res, 'Movie'));
-router.delete('/movies/:id', deleteSeriesHandler);
-
-/* ---------------- Episode CRUD ---------------- */
-
-router.get('/episodes/:animeId', async (req, res) => {
+router.put('/donghua/:id', async (req, res) => {
   try {
-    const series = await findSeries(req.params.animeId);
-    if (!series) return res.json([]);
-    const { Episode } = getAdminModels();
-    const list = await Episode.find({ seriesId: series._id }).sort({ episodeNumber: 1 });
+    const existing = await findDonghuaByIdentifier(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Donghua not found' });
+    }
+
+    const { Donghua } = getAdminModels();
+    const body = req.body || {};
+    const updates = {};
+
+    if (body.title !== undefined) updates.title = String(body.title).trim();
+    if (body.altTitle !== undefined) updates.altTitle = String(body.altTitle).trim();
+    if (body.description !== undefined || body.synopsis !== undefined) {
+      updates.description = String(body.description ?? body.synopsis ?? '').trim();
+    }
+    if (body.genres !== undefined) updates.genres = normalizeArrayField(body.genres, ['Action']);
+    if (body.languages !== undefined) {
+      updates.languages = normalizeArrayField(body.languages, ['Chinese', 'Tamil']);
+    }
+    if (body.releaseYear !== undefined) {
+      updates.releaseYear = Number(body.releaseYear) || existing.releaseYear;
+    }
+    if (body.rating !== undefined) updates.rating = Number(body.rating) || existing.rating;
+    if (body.totalEpisodes !== undefined) updates.totalEpisodes = Number(body.totalEpisodes) || 0;
+    if (body.status !== undefined) {
+      updates.status = body.status === 'Completed' ? 'Completed' : 'Ongoing';
+    }
+    if (body.subDub !== undefined) updates.subDub = String(body.subDub).trim();
+    if (body.poster !== undefined) updates.poster = sanitizeImageField(body.poster, '');
+    if (body.cover !== undefined) updates.cover = sanitizeImageField(body.cover, '');
+    if (body.banner !== undefined) updates.banner = sanitizeImageField(body.banner, '');
+    if (body.duration !== undefined) updates.duration = String(body.duration).trim();
+    if (body.featured !== undefined) updates.featured = Boolean(body.featured);
+    if (body.popular !== undefined) updates.popular = Boolean(body.popular);
+
+    const updated = await Donghua.findByIdAndUpdate(existing._id, updates, { new: true });
+    res.json(serializeDonghua(updated));
+  } catch (err) {
+    console.error('Update donghua error:', err);
+    res.status(500).json({ error: 'Failed to update donghua' });
+  }
+});
+
+router.delete('/donghua/:id', async (req, res) => {
+  try {
+    const existing = await findDonghuaByIdentifier(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Donghua not found' });
+    }
+    const { Donghua, Episode } = getAdminModels();
+    await Episode.deleteMany({ donghuaId: existing._id });
+    await Donghua.deleteOne({ _id: existing._id });
+    res.json({ deleted: true, id: existing.slug });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete donghua' });
+  }
+});
+
+/**
+ * =========================
+ * DONGHUA MOVIES MANAGEMENT
+ * =========================
+ */
+router.get('/movies', async (req, res) => {
+  try {
+    const { DonghuaMovie } = getAdminModels();
+    const list = await DonghuaMovie.find().sort({ featured: -1, createdAt: -1 });
     res.json(
-      list.map((ep) => ({
-        id: String(ep._id),
-        animeId: ep.animeSlug,
-        episodeNumber: ep.episodeNumber,
-        title: ep.title,
-        thumbnail: ep.thumbnail || '',
-        duration: ep.duration || '24:00',
-        accessType: ep.accessType || 'free',
-        videoProvider: ep.videoProvider || 'direct',
-        videoId: ep.videoId || '',
-        videoUrl: ep.videoUrl || ep.sources?.[0]?.url || '',
-        embedUrl: ep.embedUrl || '',
-        sources: ep.sources || [],
-        updatedAt: ep.updatedAt,
+      list.map((doc) => ({
+        ...serializeMovie(doc),
+        videoUrl: doc.videoUrl || '',
+        embedUrl: doc.embedUrl || '',
       }))
     );
   } catch {
-    res.status(500).json({ error: 'Failed to load episodes for editing' });
+    res.status(500).json({ error: 'Failed to fetch donghua movies' });
+  }
+});
+
+router.post('/movies', async (req, res) => {
+  try {
+    const { DonghuaMovie } = getAdminModels();
+    const body = req.body || {};
+
+    if (!body.title || !String(body.title).trim()) {
+      return res.status(400).json({ error: 'Movie title is required.' });
+    }
+
+    const videoResult = processVideoInput({
+      videoProvider: body.videoProvider,
+      videoUrl: body.videoUrl,
+    });
+
+    if (!videoResult.ok) {
+      return res.status(400).json({ error: videoResult.error });
+    }
+
+    let slug = slugify(body.slug || body.title);
+    if (!slug) slug = `movie-${Date.now()}`;
+
+    const existing = await DonghuaMovie.findOne({ slug });
+    if (existing) {
+      slug = `${slug}-${Date.now().toString().slice(-4)}`;
+    }
+
+    const poster = sanitizeImageField(body.poster, '');
+    const cover = sanitizeImageField(body.cover, poster);
+    const banner = sanitizeImageField(body.banner, cover || poster);
+
+    const created = await DonghuaMovie.create({
+      slug,
+      title: String(body.title).trim(),
+      altTitle: String(body.altTitle || '').trim(),
+      description: String(body.description || body.synopsis || '').trim(),
+      genres: normalizeArrayField(body.genres, ['Action', 'Fantasy']),
+      releaseYear: Number(body.releaseYear) || new Date().getFullYear(),
+      duration: String(body.duration || '1h 45m').trim(),
+      languages: normalizeArrayField(body.languages, ['Chinese', 'Tamil']),
+      rating: Number(body.rating) || 8.0,
+      subDub: String(body.subDub || 'SUB • DUB').trim(),
+      poster,
+      cover,
+      banner,
+      accessType: body.accessType === 'premium' ? 'premium' : 'free',
+      videoProvider: videoResult.videoProvider,
+      videoId: videoResult.videoId,
+      videoUrl: videoResult.videoUrl,
+      embedUrl: videoResult.embedUrl,
+      featured: Boolean(body.featured),
+    });
+
+    res.status(201).json(serializeMovie(created));
+  } catch (err) {
+    console.error('Create movie error:', err);
+    res.status(500).json({ error: 'Failed to create donghua movie' });
+  }
+});
+
+router.put('/movies/:id', async (req, res) => {
+  try {
+    const existing = await findMovieByIdentifier(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Donghua Movie not found' });
+    }
+
+    const { DonghuaMovie } = getAdminModels();
+    const body = req.body || {};
+    const updates = {};
+
+    if (body.title !== undefined) updates.title = String(body.title).trim();
+    if (body.altTitle !== undefined) updates.altTitle = String(body.altTitle).trim();
+    if (body.description !== undefined || body.synopsis !== undefined) {
+      updates.description = String(body.description ?? body.synopsis ?? '').trim();
+    }
+    if (body.genres !== undefined) updates.genres = normalizeArrayField(body.genres, ['Action']);
+    if (body.languages !== undefined) {
+      updates.languages = normalizeArrayField(body.languages, ['Chinese', 'Tamil']);
+    }
+    if (body.releaseYear !== undefined) {
+      updates.releaseYear = Number(body.releaseYear) || existing.releaseYear;
+    }
+    if (body.duration !== undefined) updates.duration = String(body.duration).trim();
+    if (body.rating !== undefined) updates.rating = Number(body.rating) || existing.rating;
+    if (body.subDub !== undefined) updates.subDub = String(body.subDub).trim();
+    if (body.poster !== undefined) updates.poster = sanitizeImageField(body.poster, '');
+    if (body.cover !== undefined) updates.cover = sanitizeImageField(body.cover, '');
+    if (body.banner !== undefined) updates.banner = sanitizeImageField(body.banner, '');
+    if (body.accessType !== undefined) {
+      updates.accessType = body.accessType === 'premium' ? 'premium' : 'free';
+    }
+    if (body.featured !== undefined) updates.featured = Boolean(body.featured);
+
+    if (String(body.videoUrl || '').trim()) {
+      const videoResult = processVideoInput({
+        videoProvider: body.videoProvider || existing.videoProvider,
+        videoUrl: body.videoUrl,
+      });
+      if (!videoResult.ok) {
+        return res.status(400).json({ error: videoResult.error });
+      }
+      updates.videoProvider = videoResult.videoProvider;
+      updates.videoId = videoResult.videoId;
+      updates.videoUrl = videoResult.videoUrl;
+      updates.embedUrl = videoResult.embedUrl;
+    }
+
+    const updated = await DonghuaMovie.findByIdAndUpdate(existing._id, updates, { new: true });
+    res.json(serializeMovie(updated));
+  } catch (err) {
+    console.error('Update movie error:', err);
+    res.status(500).json({ error: 'Failed to update donghua movie' });
+  }
+});
+
+router.delete('/movies/:id', async (req, res) => {
+  try {
+    const existing = await findMovieByIdentifier(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Donghua Movie not found' });
+    }
+    const { DonghuaMovie } = getAdminModels();
+    await DonghuaMovie.deleteOne({ _id: existing._id });
+    res.json({ deleted: true, id: existing.slug });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete donghua movie' });
+  }
+});
+
+/**
+ * =========================
+ * EPISODES MANAGEMENT
+ * =========================
+ */
+router.get('/episodes/:donghuaId', async (req, res) => {
+  try {
+    const donghua = await findDonghuaByIdentifier(req.params.donghuaId);
+    if (!donghua) {
+      return res.status(404).json({ error: 'Donghua not found' });
+    }
+    const { Episode } = getAdminModels();
+    const list = await Episode.find({ donghuaId: donghua._id }).sort({ episodeNumber: 1 });
+    res.json(
+      list.map((ep) => ({
+        ...serializeEpisodeMeta(ep),
+        videoUrl: ep.videoUrl || '',
+        embedUrl: ep.embedUrl || '',
+      }))
+    );
+  } catch {
+    res.status(500).json({ error: 'Failed to load episodes' });
   }
 });
 
 router.post('/episodes', async (req, res) => {
   try {
-    const body = req.body || {};
-    if (!body.animeId) return res.status(400).json({ error: 'animeId is required' });
+    const { donghuaId, episodeNumber, title, thumbnail, duration, accessType } = req.body || {};
 
-    const series = await findSeries(body.animeId);
-    if (!series) return res.status(404).json({ error: 'Parent Anime/Donghua not found' });
-
-    const processed = await processVideoFields(body);
-    if (!processed.ok) {
-      return res.status(400).json({ error: processed.error });
+    if (!donghuaId) {
+      return res.status(400).json({ error: 'Donghua selection is required.' });
     }
 
-    const { Episode } = getAdminModels();
-    const episodeNumber = Number(body.episodeNumber) || 1;
-    const accessType =
-      body.accessType === 'premium' || body.accessType === 'free' ? body.accessType : 'free';
+    const donghua = await findDonghuaByIdentifier(donghuaId);
+    if (!donghua) {
+      return res.status(404).json({ error: 'Target Donghua not found' });
+    }
+
+    const epNum = Number(episodeNumber);
+    if (!Number.isFinite(epNum) || epNum < 1) {
+      return res.status(400).json({ error: 'Valid episode number is required.' });
+    }
+
+    const videoResult = processVideoInput({
+      videoProvider: req.body?.videoProvider,
+      videoUrl: req.body?.videoUrl,
+      sources: req.body?.sources,
+    });
+
+    if (!videoResult.ok) {
+      return res.status(400).json({ error: videoResult.error });
+    }
+
+    const { Donghua, Episode } = getAdminModels();
+    const existingEp = await Episode.findOne({ donghuaId: donghua._id, episodeNumber: epNum });
+    if (existingEp) {
+      return res.status(409).json({
+        error: `Episode ${epNum} already exists for "${donghua.title}".`,
+      });
+    }
 
     const created = await Episode.create({
-      seriesId: series._id,
-      animeSlug: series.slug,
-      episodeNumber,
-      title: String(body.title || `Episode ${episodeNumber}`).trim(),
-      thumbnail: String(body.thumbnail || processed.thumbnailHint || '').trim(),
-      duration: String(body.duration || '24:00').trim(),
-      accessType,
-      videoProvider: processed.videoProvider,
-      videoId: processed.videoId || '',
-      videoUrl: processed.videoUrl,
-      embedUrl: processed.embedUrl,
-      sources: processed.sources,
+      donghuaId: donghua._id,
+      donghuaSlug: donghua.slug,
+      episodeNumber: epNum,
+      title: String(title || `Episode ${epNum}`).trim(),
+      thumbnail: sanitizeImageField(thumbnail, ''),
+      duration: String(duration || '24:00').trim(),
+      accessType: accessType === 'premium' ? 'premium' : 'free',
+      videoProvider: videoResult.videoProvider,
+      videoId: videoResult.videoId,
+      videoUrl: videoResult.videoUrl,
+      embedUrl: videoResult.embedUrl,
+      sources: videoResult.sources,
     });
 
-    await syncSeriesEpisodeCount(series._id);
-
-    res.status(201).json({
-      id: String(created._id),
-      animeId: created.animeSlug,
-      episodeNumber: created.episodeNumber,
-      title: created.title,
-      thumbnail: created.thumbnail,
-      duration: created.duration,
-      accessType: created.accessType,
-      videoProvider: created.videoProvider,
-      videoId: created.videoId,
-      videoUrl: created.videoUrl,
-      embedUrl: created.embedUrl,
-      sources: created.sources,
-      updatedAt: created.updatedAt,
+    const count = await Episode.countDocuments({ donghuaId: donghua._id });
+    await Donghua.findByIdAndUpdate(donghua._id, {
+      episodeCount: count,
+      totalEpisodes: Math.max(donghua.totalEpisodes || 0, count),
     });
+
+    res.status(201).json(serializeEpisodeMeta(created));
   } catch (err) {
     console.error('Create episode error:', err);
     res.status(500).json({ error: 'Failed to create episode' });
@@ -559,60 +597,50 @@ router.post('/episodes', async (req, res) => {
 
 router.put('/episodes/:id', async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid episode ID' });
+    }
+
     const { Episode } = getAdminModels();
-    const id = req.params.id;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    const existing = await Episode.findById(req.params.id);
+    if (!existing) {
       return res.status(404).json({ error: 'Episode not found' });
     }
 
-    const ep = await Episode.findById(id);
-    if (!ep) return res.status(404).json({ error: 'Episode not found' });
-
     const body = req.body || {};
-    if (body.episodeNumber !== undefined) ep.episodeNumber = Number(body.episodeNumber);
-    if (body.title !== undefined) ep.title = String(body.title).trim();
-    if (body.thumbnail !== undefined) ep.thumbnail = String(body.thumbnail).trim();
-    if (body.duration !== undefined) ep.duration = String(body.duration).trim();
-    if (body.accessType === 'free' || body.accessType === 'premium') {
-      ep.accessType = body.accessType;
+    const updates = {};
+
+    if (body.episodeNumber !== undefined) updates.episodeNumber = Number(body.episodeNumber);
+    if (body.title !== undefined) updates.title = String(body.title).trim();
+    if (body.thumbnail !== undefined) updates.thumbnail = sanitizeImageField(body.thumbnail, '');
+    if (body.duration !== undefined) updates.duration = String(body.duration).trim();
+    if (body.accessType !== undefined) {
+      updates.accessType = body.accessType === 'premium' ? 'premium' : 'free';
     }
+
     if (
-      body.videoProvider !== undefined ||
-      body.sources !== undefined ||
-      body.videoUrl !== undefined
+      String(body.videoUrl || '').trim() ||
+      (Array.isArray(body.sources) && body.sources.length > 0)
     ) {
-      const processed = await processVideoFields(body);
-      if (!processed.ok) {
-        return res.status(400).json({ error: processed.error });
+      const videoResult = processVideoInput({
+        videoProvider: body.videoProvider || existing.videoProvider,
+        videoUrl: body.videoUrl !== undefined ? body.videoUrl : existing.videoUrl,
+        sources: body.sources !== undefined ? body.sources : existing.sources,
+      });
+
+      if (!videoResult.ok) {
+        return res.status(400).json({ error: videoResult.error });
       }
-      ep.videoProvider = processed.videoProvider;
-      ep.videoId = processed.videoId || '';
-      ep.videoUrl = processed.videoUrl;
-      ep.embedUrl = processed.embedUrl;
-      ep.sources = processed.sources;
-      if (!ep.thumbnail && processed.thumbnailHint) {
-        ep.thumbnail = processed.thumbnailHint;
-      }
+
+      updates.videoProvider = videoResult.videoProvider;
+      updates.videoId = videoResult.videoId;
+      updates.videoUrl = videoResult.videoUrl;
+      updates.embedUrl = videoResult.embedUrl;
+      updates.sources = videoResult.sources;
     }
 
-    await ep.save();
-    await syncSeriesEpisodeCount(ep.seriesId);
-
-    res.json({
-      id: String(ep._id),
-      animeId: ep.animeSlug,
-      episodeNumber: ep.episodeNumber,
-      title: ep.title,
-      thumbnail: ep.thumbnail,
-      duration: ep.duration,
-      accessType: ep.accessType,
-      videoProvider: ep.videoProvider,
-      videoId: ep.videoId,
-      videoUrl: ep.videoUrl,
-      embedUrl: ep.embedUrl,
-      sources: ep.sources,
-      updatedAt: ep.updatedAt,
-    });
+    const updated = await Episode.findByIdAndUpdate(existing._id, updates, { new: true });
+    res.json(serializeEpisodeMeta(updated));
   } catch (err) {
     console.error('Update episode error:', err);
     res.status(500).json({ error: 'Failed to update episode' });
@@ -621,101 +649,230 @@ router.put('/episodes/:id', async (req, res) => {
 
 router.delete('/episodes/:id', async (req, res) => {
   try {
-    const { Episode } = getAdminModels();
-    const id = req.params.id;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid episode ID' });
+    }
+
+    const { Donghua, Episode } = getAdminModels();
+    const episode = await Episode.findById(req.params.id);
+    if (!episode) {
       return res.status(404).json({ error: 'Episode not found' });
     }
 
-    const ep = await Episode.findById(id);
-    if (!ep) return res.status(404).json({ error: 'Episode not found' });
+    await Episode.deleteOne({ _id: episode._id });
+    const count = await Episode.countDocuments({ donghuaId: episode.donghuaId });
+    await Donghua.findByIdAndUpdate(episode.donghuaId, { episodeCount: count });
 
-    await Episode.deleteOne({ _id: ep._id });
-    await syncSeriesEpisodeCount(ep.seriesId);
-
-    res.json({ message: 'Episode deleted successfully', id });
+    res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete episode' });
   }
 });
 
-/* ---------------- Admin Users & Subscription Management ---------------- */
+/**
+ * =========================
+ * CLOUD IMAGE & MEDIA ASSET MANAGEMENT
+ * =========================
+ */
+router.get('/media', async (req, res) => {
+  try {
+    const { MediaAsset } = getAdminModels();
+    const assets = await MediaAsset.find().sort({ createdAt: -1 }).limit(100);
+    res.json({
+      cloudinaryConfigured: isCloudinaryConfigured(),
+      assets: assets.map((asset) => ({
+        id: String(asset._id),
+        label: asset.label,
+        kind: asset.kind,
+        url: asset.url,
+        provider: asset.provider,
+        publicId: asset.publicId || '',
+        createdAt: asset.createdAt,
+      })),
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to load media library' });
+  }
+});
 
+router.post('/media/upload', (req, res) => {
+  imageUpload.single('image')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'Image upload failed' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided.' });
+    }
+
+    try {
+      const uploaded = await uploadImageToCloud(
+        req.file.buffer,
+        req.file.mimetype,
+        req.file.originalname
+      );
+
+      const { MediaAsset } = getAdminModels();
+      const allowedKinds = new Set(['poster', 'cover', 'banner', 'thumbnail', 'logo', 'other']);
+      const requestedKind = allowedKinds.has(req.body?.kind) ? req.body.kind : 'poster';
+      const label =
+        String(req.body?.label || req.file.originalname || 'Uploaded Image')
+          .trim()
+          .slice(0, 80) || 'Uploaded Image';
+
+      const asset = await MediaAsset.create({
+        label,
+        kind: requestedKind,
+        url: uploaded.url,
+        provider: uploaded.provider,
+        publicId: uploaded.publicId || '',
+      });
+
+      res.status(201).json({
+        id: String(asset._id),
+        url: asset.url,
+        label: asset.label,
+        kind: asset.kind,
+        provider: asset.provider,
+        publicId: asset.publicId,
+        createdAt: asset.createdAt,
+      });
+    } catch (uploadErr) {
+      console.error('Cloud image upload error:', uploadErr);
+      res.status(uploadErr.statusCode || 500).json({
+        error:
+          uploadErr.message ||
+          'Cloud upload failed. Configure Cloudinary env variables or paste an external image URL.',
+      });
+    }
+  });
+});
+
+router.post('/media/external', async (req, res) => {
+  try {
+    const rawUrl = String(req.body?.url || '').trim();
+    if (!isValidExternalImageUrl(rawUrl)) {
+      return res.status(400).json({
+        error: 'Please enter a valid http(s) image URL.',
+      });
+    }
+
+    const { MediaAsset } = getAdminModels();
+    const allowedKinds = new Set(['poster', 'cover', 'banner', 'thumbnail', 'logo', 'other']);
+    const kind = allowedKinds.has(req.body?.kind) ? req.body.kind : 'poster';
+    const label = String(req.body?.label || 'External Image').trim().slice(0, 80) || 'External Image';
+
+    const asset = await MediaAsset.create({
+      label,
+      kind,
+      url: rawUrl,
+      provider: 'external',
+      publicId: '',
+    });
+
+    res.status(201).json({
+      id: String(asset._id),
+      url: asset.url,
+      label: asset.label,
+      kind: asset.kind,
+      provider: asset.provider,
+      createdAt: asset.createdAt,
+    });
+  } catch (err) {
+    console.error('Save external media error:', err);
+    res.status(500).json({ error: 'Failed to save external image URL' });
+  }
+});
+
+router.delete('/media/:id', async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid media ID' });
+    }
+    const { MediaAsset } = getAdminModels();
+    await MediaAsset.deleteOne({ _id: req.params.id });
+    res.json({ deleted: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete media asset' });
+  }
+});
+
+/**
+ * =========================
+ * USER SUBSCRIPTION & ACCOUNT MANAGEMENT
+ * =========================
+ */
 router.get('/users', async (req, res) => {
   try {
     const { User } = getUserModels();
     const users = await User.find().sort({ createdAt: -1 });
     res.json(users.map(sanitizeAccount));
   } catch {
-    res.status(500).json({ error: 'Failed to load users' });
+    res.status(500).json({ error: 'Failed to fetch users' });
   }
 });
 
 router.put('/users/:id/subscription', async (req, res) => {
   try {
-    const { User, Subscription } = getUserModels();
-    const userId = req.params.id;
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(404).json({ error: 'User not found' });
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
     }
 
-    const enable = Boolean(req.body?.premiumStatus);
+    const { User, Subscription } = getUserModels();
+    const activate = Boolean(req.body?.premiumStatus);
     const days = Math.max(1, Number(req.body?.days) || 30);
 
-    let update = {
-      premiumStatus: false,
-      subscriptionStart: null,
-      subscriptionEnd: null,
-    };
+    const startDate = activate ? new Date() : null;
+    const endDate = activate ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
 
-    if (enable) {
-      const startDate = new Date();
-      const endDate = new Date(startDate.getTime() + days * 24 * 60 * 60 * 1000);
-      update = {
-        premiumStatus: true,
-        subscriptionStart: startDate,
-        subscriptionEnd: endDate,
-      };
+    if (activate) {
       await Subscription.create({
-        userId,
-        planName: 'Admin Granted Premium',
+        userId: req.params.id,
+        planName: req.body?.planName || 'Admin Granted Premium',
         status: 'active',
         startDate,
         endDate,
       });
+    } else {
+      await Subscription.updateMany(
+        { userId: req.params.id, status: 'active' },
+        { status: 'cancelled' }
+      );
     }
 
-    const updated = await User.findByIdAndUpdate(userId, update, { new: true });
-    if (!updated) return res.status(404).json({ error: 'User not found' });
-    res.json({ user: sanitizeAccount(updated) });
+    const updated = await User.findByIdAndUpdate(
+      req.params.id,
+      {
+        premiumStatus: activate,
+        subscriptionStart: startDate,
+        subscriptionEnd: endDate,
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json(sanitizeAccount(updated));
   } catch (err) {
-    console.error('Admin update subscription error:', err);
+    console.error('Update user subscription error:', err);
     res.status(500).json({ error: 'Failed to update user subscription' });
   }
 });
 
 router.delete('/users/:id', async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
     const { User, WatchHistory, Subscription } = getUserModels();
-    const userId = req.params.id;
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const existing = await User.findById(userId);
-    if (!existing) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
     await Promise.all([
-      WatchHistory.deleteMany({ userId }),
-      Subscription.deleteMany({ userId }),
-      User.deleteOne({ _id: userId }),
+      User.deleteOne({ _id: req.params.id }),
+      WatchHistory.deleteMany({ userId: req.params.id }),
+      Subscription.deleteMany({ userId: req.params.id }),
     ]);
-
-    res.json({ message: 'User deleted successfully', id: userId });
-  } catch (err) {
-    console.error('Admin delete user error:', err);
+    res.json({ deleted: true });
+  } catch {
     res.status(500).json({ error: 'Failed to delete user' });
   }
 });

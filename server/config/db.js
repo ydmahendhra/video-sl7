@@ -11,14 +11,21 @@ function isLocalhostUri(uri) {
   return /^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(String(uri || ''));
 }
 
-function replaceDbName(baseUri, dbName) {
-  const cleanBase = baseUri.replace(/\/+$/, '');
-  return `${cleanBase}/${dbName}`;
+function withDbName(uri, dbName) {
+  const str = String(uri || '').trim();
+  if (!str) return '';
+  try {
+    const parsed = new URL(str);
+    parsed.pathname = `/${dbName}`;
+    return parsed.toString();
+  } catch {
+    return `${str.replace(/\/+$/, '')}/${dbName}`;
+  }
 }
 
 async function openConnection(uri, label) {
   const conn = mongoose.createConnection(uri, {
-    serverSelectionTimeoutMS: 5000,
+    serverSelectionTimeoutMS: 10000,
   });
   await conn.asPromise();
   console.log(`[MongoDB] Connected ${label} database: ${conn.name}`);
@@ -32,11 +39,12 @@ async function startEmbeddedMongo() {
     fs.mkdirSync(dbPath, { recursive: true });
   }
 
-  console.log('[MongoDB] No external local mongod detected; starting persistent local MongoDB...');
+  console.log('[MongoDB] Starting persistent local MongoDB...');
   embeddedMongod = await MongoMemoryServer.create({
     instance: {
       dbPath,
       storageEngine: 'wiredTiger',
+      launchTimeout: 30000,
     },
   });
   const uri = embeddedMongod.getUri();
@@ -54,17 +62,20 @@ async function connectDatabases() {
   }
 
   connectPromise = (async () => {
-    let adminUri = process.env.MONGODB_ADMIN_URI || '';
-    let userUri = process.env.MONGODB_USER_URI || '';
+    const singleUri = process.env.MONGODB_URI || '';
+    let adminUri =
+      process.env.MONGODB_ADMIN_URI || (singleUri ? withDbName(singleUri, 'donghua_admin') : '');
+    let userUri =
+      process.env.MONGODB_USER_URI || (singleUri ? withDbName(singleUri, 'donghua_user') : '');
 
     if (process.env.VERCEL && (!adminUri || !userUri)) {
       throw new Error(
-        'MONGODB_ADMIN_URI and MONGODB_USER_URI environment variables are required on Vercel.'
+        'MONGODB_URI (or MONGODB_ADMIN_URI and MONGODB_USER_URI) is required on Vercel.'
       );
     }
 
-    adminUri = adminUri || 'mongodb://127.0.0.1:27017/aniverse_admin';
-    userUri = userUri || 'mongodb://127.0.0.1:27017/aniverse_user';
+    adminUri = adminUri || 'mongodb://127.0.0.1:27017/donghua_admin';
+    userUri = userUri || 'mongodb://127.0.0.1:27017/donghua_user';
 
     try {
       adminDb = await openConnection(adminUri, 'Admin');
@@ -82,8 +93,8 @@ async function connectDatabases() {
       }
 
       const baseUri = await startEmbeddedMongo();
-      adminUri = replaceDbName(baseUri, 'aniverse_admin');
-      userUri = replaceDbName(baseUri, 'aniverse_user');
+      adminUri = withDbName(baseUri, 'donghua_admin');
+      userUri = withDbName(baseUri, 'donghua_user');
 
       adminDb = await openConnection(adminUri, 'Admin');
       userDb = await openConnection(userUri, 'User');
