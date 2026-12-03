@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Maximize, Minimize } from 'lucide-react';
 import DirectVideoPlayer from './DirectVideoPlayer';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
@@ -41,8 +40,8 @@ function detectFallbackProvider(url) {
 
 /**
  * Unified VideoPlayer component selecting the right provider player internally
- * and rendering the non-intrusive Donghua Tamil branding overlay + player frame
- * across Rumble, YouTube, and Direct video providers.
+ * and rendering the non-intrusive Donghua Tamil branding overlay + bottom logo frame
+ * across Rumble, YouTube, and Direct video providers without covering provider logos.
  */
 export default function VideoPlayer({
   provider,
@@ -148,16 +147,25 @@ export default function VideoPlayer({
           : 'overflow-hidden rounded-2xl border border-white/10 bg-[#050507] shadow-2xl'
       }
     >
-      {/* Video Canvas + Non-Blocking Top-Right Corner Branding */}
+      {/* Video Canvas + Top-Right Pill & Theater Fullscreen Toggle */}
       <div className="relative w-full bg-black">
         {playerElement}
-        {showOverlay && <PlayerBrandOverlay position="top-right" />}
+        {showOverlay && (
+          <PlayerBrandOverlay
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={activeProvider !== 'direct' ? toggleContainerFullscreen : undefined}
+          />
+        )}
       </div>
 
-      {/* Website Branding & Theater Bar Below Embed (Never Covers Third-Party Controls/Logo) */}
+      {/* Bottom-Right Website Logo Badge Tab Placed Cleanly Below Embed (Never Covers Rumble Logo) */}
       {showOverlay && activeProvider !== 'direct' && (
-        <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#090A0F] px-3 py-2 sm:px-4">
-          <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#06070A] px-3 py-1.5 sm:px-4">
+          <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 sm:text-[11px]">
+            Official {activeProvider === 'youtube' ? 'YouTube' : 'Rumble'} Player
+          </span>
+
+          <div className="flex items-center rounded-lg border border-white/10 bg-[#050507] px-2.5 py-1 shadow-md">
             <img
               src={resolvedLogo}
               alt={DEFAULT_BRAND_NAME}
@@ -166,31 +174,9 @@ export default function VideoPlayer({
                   e.currentTarget.src = '/logo.png';
                 }
               }}
-              className="h-4 w-auto object-contain sm:h-5"
+              className="h-3.5 w-auto object-contain sm:h-5"
             />
-            <span className="hidden text-[11px] font-medium text-slate-400 sm:inline">
-              • Streaming via official {activeProvider === 'youtube' ? 'YouTube' : 'Rumble'} embed
-            </span>
           </div>
-
-          <button
-            type="button"
-            onClick={toggleContainerFullscreen}
-            title={isFullscreen ? 'Exit Theater Fullscreen' : 'Theater Fullscreen'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#050507] px-2.5 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-[#F5B942]/60 hover:text-[#F5B942]"
-          >
-            {isFullscreen ? (
-              <>
-                <Minimize className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Exit Fullscreen</span>
-              </>
-            ) : (
-              <>
-                <Maximize className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Fullscreen</span>
-              </>
-            )}
-          </button>
         </div>
       )}
     </div>
