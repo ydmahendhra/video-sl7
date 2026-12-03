@@ -217,9 +217,6 @@ export default function HomePage() {
                         FREE
                       </span>
                     )}
-                    <span className="text-[11px] uppercase text-slate-400">
-                      {ep.videoProvider || 'youtube'}
-                    </span>
                   </div>
                   <h3 className="mt-1 truncate font-display text-sm font-bold text-white group-hover:text-[#F5B942]">
                     {ep.donghuaTitle}

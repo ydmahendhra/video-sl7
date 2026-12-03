@@ -293,9 +293,6 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                           FREE
                         </span>
                       )}
-                      <span className="text-[11px] uppercase text-slate-400">
-                        {ep.videoProvider || 'youtube'}
-                      </span>
                     </div>
                     <h3 className="mt-1.5 truncate font-display text-sm font-semibold text-white group-hover:text-[#F5B942]">
                       {ep.title}

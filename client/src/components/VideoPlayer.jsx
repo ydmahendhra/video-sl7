@@ -3,8 +3,6 @@ import DirectVideoPlayer from './DirectVideoPlayer';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
-import { DEFAULT_BRAND_NAME, DEFAULT_LOGO_URL } from '../config/branding';
-import { useAuth } from '../context/AuthContext';
 
 /**
  * Provider registry: add future providers (e.g. vimeo) here without rewriting WatchPage.
@@ -40,8 +38,8 @@ function detectFallbackProvider(url) {
 
 /**
  * Unified VideoPlayer component selecting the right provider player internally
- * and rendering the non-intrusive Donghua Tamil branding overlay + bottom logo frame
- * across Rumble, YouTube, and Direct video providers without covering provider logos.
+ * and rendering the clean top-right Donghua Tamil branding overlay + fullscreen
+ * control inside the player container without covering provider logos/controls.
  */
 export default function VideoPlayer({
   provider,
@@ -60,7 +58,6 @@ export default function VideoPlayer({
   onEnded,
   showBrandOverlay = true,
 }) {
-  const { brandLogo } = useAuth();
   const wrapperRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -136,48 +133,22 @@ export default function VideoPlayer({
   }
 
   const showOverlay = showBrandOverlay && !resolvedError && hasPlayableTarget;
-  const resolvedLogo = brandLogo || DEFAULT_LOGO_URL;
 
   return (
     <div
       ref={wrapperRef}
       className={
         isFullscreen
-          ? 'flex flex-col justify-center bg-black'
-          : 'overflow-hidden rounded-2xl border border-white/10 bg-[#050507] shadow-2xl'
+          ? 'relative flex flex-col justify-center bg-black'
+          : 'relative overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl'
       }
     >
-      {/* Video Canvas + Top-Right Pill & Theater Fullscreen Toggle */}
-      <div className="relative w-full bg-black">
-        {playerElement}
-        {showOverlay && (
-          <PlayerBrandOverlay
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={activeProvider !== 'direct' ? toggleContainerFullscreen : undefined}
-          />
-        )}
-      </div>
-
-      {/* Bottom-Right Website Logo Badge Tab Placed Cleanly Below Embed (Never Covers Rumble Logo) */}
-      {showOverlay && activeProvider !== 'direct' && (
-        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#06070A] px-3 py-1.5 sm:px-4">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 sm:text-[11px]">
-            Official {activeProvider === 'youtube' ? 'YouTube' : 'Rumble'} Player
-          </span>
-
-          <div className="flex items-center rounded-lg border border-white/10 bg-[#050507] px-2.5 py-1 shadow-md">
-            <img
-              src={resolvedLogo}
-              alt={DEFAULT_BRAND_NAME}
-              onError={(e) => {
-                if (!e.currentTarget.src.endsWith('/logo.png')) {
-                  e.currentTarget.src = '/logo.png';
-                }
-              }}
-              className="h-3.5 w-auto object-contain sm:h-5"
-            />
-          </div>
-        </div>
+      {playerElement}
+      {showOverlay && (
+        <PlayerBrandOverlay
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={activeProvider !== 'direct' ? toggleContainerFullscreen : undefined}
+        />
       )}
     </div>
   );

@@ -53,7 +53,7 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
           <AlertCircle className="h-7 w-7" />
         </div>
         <h2 className="font-display text-lg font-extrabold text-white">
-          This YouTube video cannot be embedded.
+          This video cannot be embedded.
         </h2>
         <p className="mt-2 max-w-md text-sm text-slate-300">
           The video owner may have disabled embedding.
@@ -67,14 +67,14 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
       {!iframeLoaded && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#050507]">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#F5B942] border-t-transparent" />
-          <p className="mt-3 text-xs font-semibold text-slate-300">Loading YouTube Player...</p>
+          <p className="mt-3 text-xs font-semibold text-slate-300">Loading Player...</p>
         </div>
       )}
 
       <iframe
         key={resolvedEmbedUrl}
         src={resolvedEmbedUrl}
-        title={title || 'YouTube Video Player'}
+        title={title || 'Video Player'}
         className="h-full w-full border-0"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowFullScreen

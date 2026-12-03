@@ -389,9 +389,9 @@ export default function WatchPage({ isMovieMode = false }) {
                     FREE
                   </span>
                 )}
-                {activePlaybackDoc?.videoProvider && (
+                {activePlaybackDoc && (
                   <span className="rounded border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 text-[10px] font-bold uppercase text-[#38BDF8]">
-                    {activePlaybackDoc.videoProvider} Player
+                    HD Stream
                   </span>
                 )}
               </div>
@@ -519,9 +519,6 @@ export default function WatchPage({ isMovieMode = false }) {
                           <span className="truncate">{ep.title}</span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <span className="text-[10px] uppercase text-slate-500">
-                            {ep.videoProvider || 'youtube'}
-                          </span>
                           {ep.accessType === 'premium' && (
                             <Crown className="h-3.5 w-3.5 text-[#F5B942]" />
                           )}
