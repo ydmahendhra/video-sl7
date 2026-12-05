@@ -1,6 +1,22 @@
 const API_ROOT = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const API_BASE = `${API_ROOT}/api`;
 
+const GET_CACHE_TTL_MS = 30 * 1000;
+const responseCache = new Map();
+const inflightRequests = new Map();
+
+function invalidatePublicCache(prefix = '') {
+  if (!prefix) {
+    responseCache.clear();
+    return;
+  }
+  for (const key of responseCache.keys()) {
+    if (key.startsWith(prefix)) {
+      responseCache.delete(key);
+    }
+  }
+}
+
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
@@ -19,6 +35,31 @@ async function request(path, options = {}) {
     throw err;
   }
   return data;
+}
+
+function cachedGet(path, { ttlMs = GET_CACHE_TTL_MS, force = false } = {}) {
+  if (!force) {
+    const cached = responseCache.get(path);
+    if (cached && Date.now() < cached.expiresAt) {
+      return Promise.resolve(cached.data);
+    }
+    const inflight = inflightRequests.get(path);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const promise = request(path)
+    .then((data) => {
+      responseCache.set(path, { data, expiresAt: Date.now() + ttlMs });
+      return data;
+    })
+    .finally(() => {
+      inflightRequests.delete(path);
+    });
+
+  inflightRequests.set(path, promise);
+  return promise;
 }
 
 export const api = {
@@ -46,8 +87,8 @@ export const api = {
   },
 
   /* -------- Public Branding & Catalog -------- */
-  getBranding() {
-    return request('/branding');
+  getBranding({ force = false } = {}) {
+    return cachedGet('/branding', { ttlMs: 60 * 1000, force });
   },
   getDonghuaList(params = {}) {
     const query = new URLSearchParams();
@@ -57,11 +98,11 @@ export const api = {
       }
     });
     const qs = query.toString();
-    return request(`/donghua${qs ? `?${qs}` : ''}`);
+    return cachedGet(`/donghua${qs ? `?${qs}` : ''}`);
   },
 
   getDonghuaById(id) {
-    return request(`/donghua/${encodeURIComponent(id)}`);
+    return cachedGet(`/donghua/${encodeURIComponent(id)}`);
   },
 
   getMoviesList(params = {}) {
@@ -72,19 +113,19 @@ export const api = {
       }
     });
     const qs = query.toString();
-    return request(`/movies${qs ? `?${qs}` : ''}`);
+    return cachedGet(`/movies${qs ? `?${qs}` : ''}`);
   },
 
   getMovieById(id) {
-    return request(`/movies/${encodeURIComponent(id)}`);
+    return cachedGet(`/movies/${encodeURIComponent(id)}`);
   },
 
   getEpisodesByDonghuaId(donghuaId) {
-    return request(`/episodes/${encodeURIComponent(donghuaId)}`);
+    return cachedGet(`/episodes/${encodeURIComponent(donghuaId)}`);
   },
 
   getRecentEpisodes() {
-    return request('/episodes/recent');
+    return cachedGet('/episodes/recent');
   },
 
   searchContent(q) {
@@ -199,6 +240,7 @@ export const api = {
   },
 
   createDonghua(payload) {
+    invalidatePublicCache();
     return request('/admin/donghua', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -206,6 +248,7 @@ export const api = {
   },
 
   updateDonghua(id, payload) {
+    invalidatePublicCache();
     return request(`/admin/donghua/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -213,6 +256,7 @@ export const api = {
   },
 
   deleteDonghua(id) {
+    invalidatePublicCache();
     return request(`/admin/donghua/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
@@ -223,6 +267,7 @@ export const api = {
   },
 
   createMovie(payload) {
+    invalidatePublicCache();
     return request('/admin/movies', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -230,6 +275,7 @@ export const api = {
   },
 
   updateMovie(id, payload) {
+    invalidatePublicCache();
     return request(`/admin/movies/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -237,6 +283,7 @@ export const api = {
   },
 
   deleteMovie(id) {
+    invalidatePublicCache();
     return request(`/admin/movies/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
@@ -247,6 +294,7 @@ export const api = {
   },
 
   createEpisode(payload) {
+    invalidatePublicCache();
     return request('/admin/episodes', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -254,6 +302,7 @@ export const api = {
   },
 
   updateEpisode(episodeId, payload) {
+    invalidatePublicCache();
     return request(`/admin/episodes/${encodeURIComponent(episodeId)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -261,6 +310,7 @@ export const api = {
   },
 
   deleteEpisode(episodeId) {
+    invalidatePublicCache();
     return request(`/admin/episodes/${encodeURIComponent(episodeId)}`, {
       method: 'DELETE',
     });
@@ -289,10 +339,12 @@ export const api = {
     if (!res.ok) {
       throw new Error(data?.error || `Image upload failed (${res.status})`);
     }
+    if (kind === 'logo') invalidatePublicCache('/branding');
     return data;
   },
 
   saveExternalMedia(payload) {
+    if (payload?.kind === 'logo') invalidatePublicCache('/branding');
     return request('/admin/media/external', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -300,6 +352,7 @@ export const api = {
   },
 
   deleteMediaAsset(id) {
+    invalidatePublicCache('/branding');
     return request(`/admin/media/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });

@@ -25,7 +25,11 @@ function withDbName(uri, dbName) {
 
 async function openConnection(uri, label) {
   const conn = mongoose.createConnection(uri, {
-    serverSelectionTimeoutMS: 10000,
+    serverSelectionTimeoutMS: process.env.VERCEL ? 8000 : 5000,
+    connectTimeoutMS: 8000,
+    socketTimeoutMS: 30000,
+    maxPoolSize: process.env.VERCEL ? 8 : 15,
+    minPoolSize: 1,
   });
   await conn.asPromise();
   console.log(`[MongoDB] Connected ${label} database: ${conn.name}`);
@@ -78,8 +82,10 @@ async function connectDatabases() {
     userUri = userUri || 'mongodb://127.0.0.1:27017/donghua_user';
 
     try {
-      adminDb = await openConnection(adminUri, 'Admin');
-      userDb = await openConnection(userUri, 'User');
+      [adminDb, userDb] = await Promise.all([
+        openConnection(adminUri, 'Admin'),
+        openConnection(userUri, 'User'),
+      ]);
       return { adminDb, userDb };
     } catch (err) {
       const canUseEmbedded =
@@ -96,8 +102,10 @@ async function connectDatabases() {
       adminUri = withDbName(baseUri, 'donghua_admin');
       userUri = withDbName(baseUri, 'donghua_user');
 
-      adminDb = await openConnection(adminUri, 'Admin');
-      userDb = await openConnection(userUri, 'User');
+      [adminDb, userDb] = await Promise.all([
+        openConnection(adminUri, 'Admin'),
+        openConnection(userUri, 'User'),
+      ]);
       return { adminDb, userDb };
     }
   })();

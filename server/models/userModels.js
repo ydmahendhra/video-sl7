@@ -40,6 +40,7 @@ const watchHistorySchema = new mongoose.Schema(
 );
 
 watchHistorySchema.index({ userId: 1, contentId: 1 }, { unique: true });
+watchHistorySchema.index({ userId: 1, watchedAt: -1 });
 
 const subscriptionSchema = new mongoose.Schema(
   {
@@ -51,6 +52,8 @@ const subscriptionSchema = new mongoose.Schema(
   },
   { timestamps: true, collection: 'subscriptions' }
 );
+
+subscriptionSchema.index({ userId: 1, createdAt: -1 });
 
 const commentSchema = new mongoose.Schema(
   {

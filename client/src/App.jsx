@@ -1,17 +1,26 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
-import CatalogPage from './pages/CatalogPage';
-import DonghuaDetailsPage from './pages/DonghuaDetailsPage';
-import WatchPage from './pages/WatchPage';
-import AdminPage from './pages/AdminPage';
-import UserPage from './pages/UserPage';
-import LoginPage from './pages/LoginPage';
-import InfoPage from './pages/InfoPage';
+
+const CatalogPage = lazy(() => import('./pages/CatalogPage'));
+const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
+const WatchPage = lazy(() => import('./pages/WatchPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const UserPage = lazy(() => import('./pages/UserPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const InfoPage = lazy(() => import('./pages/InfoPage'));
+
+function RouteLoader() {
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="h-72 rounded-2xl skeleton-shimmer" />
+    </main>
+  );
+}
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -29,7 +38,8 @@ export default function App() {
         <Navbar />
 
         <div className="flex-1">
-          <Routes>
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<LoginPage />} />
@@ -178,7 +188,8 @@ export default function App() {
                 />
               }
             />
-          </Routes>
+            </Routes>
+          </Suspense>
         </div>
 
         <Footer />

@@ -17,6 +17,7 @@ const {
   uploadImageToCloud,
   isValidExternalImageUrl,
 } = require('../utils/cloudStorage');
+const { invalidateCatalogCache } = require('../utils/cache');
 
 const router = express.Router();
 
@@ -241,7 +242,7 @@ router.get('/lookup', async (req, res) => {
 router.get('/donghua', async (req, res) => {
   try {
     const { Donghua } = getAdminModels();
-    const list = await Donghua.find().sort({ featured: -1, createdAt: -1 });
+    const list = await Donghua.find().sort({ featured: -1, createdAt: -1 }).lean();
     res.json(list.map(serializeDonghua));
   } catch {
     res.status(500).json({ error: 'Failed to fetch donghua catalog' });
@@ -290,6 +291,7 @@ router.post('/donghua', async (req, res) => {
       popular: Boolean(body.popular),
     });
 
+    invalidateCatalogCache();
     res.status(201).json(serializeDonghua(created));
   } catch (err) {
     console.error('Create donghua error:', err);
@@ -333,7 +335,8 @@ router.put('/donghua/:id', async (req, res) => {
     if (body.featured !== undefined) updates.featured = Boolean(body.featured);
     if (body.popular !== undefined) updates.popular = Boolean(body.popular);
 
-    const updated = await Donghua.findByIdAndUpdate(existing._id, updates, { new: true });
+    const updated = await Donghua.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
+    invalidateCatalogCache();
     res.json(serializeDonghua(updated));
   } catch (err) {
     console.error('Update donghua error:', err);
@@ -350,6 +353,7 @@ router.delete('/donghua/:id', async (req, res) => {
     const { Donghua, Episode } = getAdminModels();
     await Episode.deleteMany({ donghuaId: existing._id });
     await Donghua.deleteOne({ _id: existing._id });
+    invalidateCatalogCache();
     res.json({ deleted: true, id: existing.slug });
   } catch {
     res.status(500).json({ error: 'Failed to delete donghua' });
@@ -364,7 +368,7 @@ router.delete('/donghua/:id', async (req, res) => {
 router.get('/movies', async (req, res) => {
   try {
     const { DonghuaMovie } = getAdminModels();
-    const list = await DonghuaMovie.find().sort({ featured: -1, createdAt: -1 });
+    const list = await DonghuaMovie.find().sort({ featured: -1, createdAt: -1 }).lean();
     res.json(
       list.map((doc) => ({
         ...serializeMovie(doc),
@@ -429,6 +433,7 @@ router.post('/movies', async (req, res) => {
       featured: Boolean(body.featured),
     });
 
+    invalidateCatalogCache();
     res.status(201).json(serializeMovie(created));
   } catch (err) {
     console.error('Create movie error:', err);
@@ -484,7 +489,8 @@ router.put('/movies/:id', async (req, res) => {
       updates.embedUrl = videoResult.embedUrl;
     }
 
-    const updated = await DonghuaMovie.findByIdAndUpdate(existing._id, updates, { new: true });
+    const updated = await DonghuaMovie.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
+    invalidateCatalogCache();
     res.json(serializeMovie(updated));
   } catch (err) {
     console.error('Update movie error:', err);
@@ -500,6 +506,7 @@ router.delete('/movies/:id', async (req, res) => {
     }
     const { DonghuaMovie } = getAdminModels();
     await DonghuaMovie.deleteOne({ _id: existing._id });
+    invalidateCatalogCache();
     res.json({ deleted: true, id: existing.slug });
   } catch {
     res.status(500).json({ error: 'Failed to delete donghua movie' });
@@ -518,7 +525,7 @@ router.get('/episodes/:donghuaId', async (req, res) => {
       return res.status(404).json({ error: 'Donghua not found' });
     }
     const { Episode } = getAdminModels();
-    const list = await Episode.find({ donghuaId: donghua._id }).sort({ episodeNumber: 1 });
+    const list = await Episode.find({ donghuaId: donghua._id }).sort({ episodeNumber: 1 }).lean();
     res.json(
       list.map((ep) => ({
         ...serializeEpisodeMeta(ep),
@@ -588,6 +595,7 @@ router.post('/episodes', async (req, res) => {
       totalEpisodes: Math.max(donghua.totalEpisodes || 0, count),
     });
 
+    invalidateCatalogCache();
     res.status(201).json(serializeEpisodeMeta(created));
   } catch (err) {
     console.error('Create episode error:', err);
@@ -639,7 +647,8 @@ router.put('/episodes/:id', async (req, res) => {
       updates.sources = videoResult.sources;
     }
 
-    const updated = await Episode.findByIdAndUpdate(existing._id, updates, { new: true });
+    const updated = await Episode.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
+    invalidateCatalogCache();
     res.json(serializeEpisodeMeta(updated));
   } catch (err) {
     console.error('Update episode error:', err);
@@ -662,6 +671,7 @@ router.delete('/episodes/:id', async (req, res) => {
     await Episode.deleteOne({ _id: episode._id });
     const count = await Episode.countDocuments({ donghuaId: episode.donghuaId });
     await Donghua.findByIdAndUpdate(episode.donghuaId, { episodeCount: count });
+    invalidateCatalogCache();
 
     res.json({ deleted: true });
   } catch {
@@ -677,7 +687,7 @@ router.delete('/episodes/:id', async (req, res) => {
 router.get('/media', async (req, res) => {
   try {
     const { MediaAsset } = getAdminModels();
-    const assets = await MediaAsset.find().sort({ createdAt: -1 }).limit(100);
+    const assets = await MediaAsset.find().sort({ createdAt: -1 }).limit(100).lean();
     res.json({
       cloudinaryConfigured: isCloudinaryConfigured(),
       assets: assets.map((asset) => ({
@@ -726,6 +736,7 @@ router.post('/media/upload', (req, res) => {
         provider: uploaded.provider,
         publicId: uploaded.publicId || '',
       });
+      if (requestedKind === 'logo') invalidateCatalogCache();
 
       res.status(201).json({
         id: String(asset._id),
@@ -768,6 +779,7 @@ router.post('/media/external', async (req, res) => {
       provider: 'external',
       publicId: '',
     });
+    if (kind === 'logo') invalidateCatalogCache();
 
     res.status(201).json({
       id: String(asset._id),
@@ -790,6 +802,7 @@ router.delete('/media/:id', async (req, res) => {
     }
     const { MediaAsset } = getAdminModels();
     await MediaAsset.deleteOne({ _id: req.params.id });
+    invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete media asset' });
@@ -804,7 +817,7 @@ router.delete('/media/:id', async (req, res) => {
 router.get('/users', async (req, res) => {
   try {
     const { User } = getUserModels();
-    const users = await User.find().sort({ createdAt: -1 });
+    const users = await User.find().sort({ createdAt: -1 }).select('-passwordHash').lean();
     res.json(users.map(sanitizeAccount));
   } catch {
     res.status(500).json({ error: 'Failed to fetch users' });

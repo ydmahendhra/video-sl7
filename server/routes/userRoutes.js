@@ -72,10 +72,10 @@ router.get('/subscription', async (req, res) => {
     }
 
     const { User, Subscription } = getUserModels();
-    const user = await User.findById(req.account.id);
-    const subscriptions = await Subscription.find({ userId: req.account.id })
-      .sort({ createdAt: -1 })
-      .limit(10);
+    const [user, subscriptions] = await Promise.all([
+      User.findById(req.account.id).select('subscriptionStart subscriptionEnd premiumStatus role').lean(),
+      Subscription.find({ userId: req.account.id }).sort({ createdAt: -1 }).limit(10).lean(),
+    ]);
 
     const active = hasActivePremium(user);
     res.json({
@@ -143,7 +143,8 @@ router.get('/history', async (req, res) => {
     const { WatchHistory } = getUserModels();
     const list = await WatchHistory.find({ userId: req.account.id })
       .sort({ watchedAt: -1 })
-      .limit(12);
+      .limit(12)
+      .lean();
     res.json(list);
   } catch {
     res.status(500).json({ error: 'Failed to load watch history' });
@@ -205,7 +206,8 @@ router.delete('/history/:contentId', async (req, res) => {
     await WatchHistory.deleteOne({ userId: req.account.id, contentId: req.params.contentId });
     const list = await WatchHistory.find({ userId: req.account.id })
       .sort({ watchedAt: -1 })
-      .limit(12);
+      .limit(12)
+      .lean();
     res.json(list);
   } catch {
     res.status(500).json({ error: 'Failed to remove watch history item' });
@@ -235,13 +237,13 @@ router.get('/watchlist', async (req, res) => {
     }
     const { User } = getUserModels();
     const { Donghua, DonghuaMovie } = getAdminModels();
-    const user = await User.findById(req.account.id);
+    const user = await User.findById(req.account.id).select('watchlist').lean();
     const slugs = user?.watchlist || [];
     if (!slugs.length) return res.json([]);
 
     const [donghuas, movies] = await Promise.all([
-      Donghua.find({ slug: { $in: slugs } }),
-      DonghuaMovie.find({ slug: { $in: slugs } }),
+      Donghua.find({ slug: { $in: slugs } }).lean(),
+      DonghuaMovie.find({ slug: { $in: slugs } }).lean(),
     ]);
 
     const combined = [

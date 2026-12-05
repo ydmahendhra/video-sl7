@@ -19,11 +19,12 @@ import DonghuaCard from '../components/DonghuaCard';
 import CommentsSection from '../components/CommentsSection';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
+import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 
 export default function WatchPage({ isMovieMode = false }) {
   const { donghuaId, episodeNumber, movieId } = useParams();
   const navigate = useNavigate();
-  const { account, refreshAuth } = useAuth();
+  const { account, setAccount, refreshAuth } = useAuth();
 
   const [item, setItem] = useState(null);
   const [episodes, setEpisodes] = useState([]);
@@ -101,7 +102,7 @@ export default function WatchPage({ isMovieMode = false }) {
   }, [account, item]);
 
   const verifyPlaybackAccess = useCallback(async () => {
-    if (!item) return;
+    if (!item?.slug) return;
 
     if (isMovieMode) {
       setVerifyingAccess(true);
@@ -158,14 +159,14 @@ export default function WatchPage({ isMovieMode = false }) {
     } finally {
       setVerifyingAccess(false);
     }
-  }, [item, isMovieMode, movieId, activeEpisodeMeta?.id]);
+  }, [item?.slug, isMovieMode, movieId, activeEpisodeMeta?.id]);
 
   useEffect(() => {
     verifyPlaybackAccess();
   }, [verifyPlaybackAccess, account?.id, account?.premiumStatus]);
 
   useEffect(() => {
-    if (!account || !item || !playablePayload || playablePayload.playbackError) return;
+    if (!account?.id || !item?.slug || !playablePayload || playablePayload.playbackError) return;
     const ep = playablePayload.episode;
     api
       .saveWatchHistory({
@@ -179,29 +180,32 @@ export default function WatchPage({ isMovieMode = false }) {
         duration: 0,
       })
       .catch(() => {});
-  }, [account, item, playablePayload, isMovieMode, currentEpNum]);
+  }, [account?.id, item?.slug, item?.title, item?.poster, playablePayload, isMovieMode, currentEpNum]);
 
-  function handleProgressUpdate(currentTime, duration) {
-    if (!account || !item) return;
-    const now = Date.now();
-    if (now - lastSavedRef.current < 8000) return;
-    lastSavedRef.current = now;
+  const handleProgressUpdate = useCallback(
+    (currentTime, duration) => {
+      if (!account?.id || !item?.slug) return;
+      const now = Date.now();
+      if (now - lastSavedRef.current < 8000) return;
+      lastSavedRef.current = now;
 
-    api
-      .saveWatchHistory({
-        contentId: item.slug,
-        contentTitle: item.title,
-        contentPoster: item.poster,
-        contentType: isMovieMode ? 'movie' : 'donghua',
-        episodeNumber: isMovieMode ? 1 : currentEpNum,
-        episodeTitle: isMovieMode
-          ? 'Full Donghua Movie'
-          : activeEpisodeMeta?.title || `Episode ${currentEpNum}`,
-        currentTime,
-        duration,
-      })
-      .catch(() => {});
-  }
+      api
+        .saveWatchHistory({
+          contentId: item.slug,
+          contentTitle: item.title,
+          contentPoster: item.poster,
+          contentType: isMovieMode ? 'movie' : 'donghua',
+          episodeNumber: isMovieMode ? 1 : currentEpNum,
+          episodeTitle: isMovieMode
+            ? 'Full Donghua Movie'
+            : activeEpisodeMeta?.title || `Episode ${currentEpNum}`,
+          currentTime,
+          duration,
+        })
+        .catch(() => {});
+    },
+    [account?.id, item?.slug, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.title]
+  );
 
   async function handleQuickActivatePremium() {
     setActivatingPremium(true);
@@ -219,7 +223,9 @@ export default function WatchPage({ isMovieMode = false }) {
     try {
       const res = await api.toggleWatchlist(item.slug);
       setSavedInWatchlist(res.saved);
-      await refreshAuth();
+      if (Array.isArray(res.watchlist)) {
+        setAccount((prev) => (prev ? { ...prev, watchlist: res.watchlist } : prev));
+      }
     } catch {
       // Ignore
     }
@@ -442,11 +448,11 @@ export default function WatchPage({ isMovieMode = false }) {
           <div className="rounded-2xl border border-blue-100 bg-white p-5 shadow-cardBlue">
             <div className="flex gap-4">
               <img
-                src={item.poster || '/posters/placeholder.svg'}
+                src={getOptimizedImageUrl(item.poster, 240)}
                 alt={item.title}
-                onError={(e) => {
-                  e.currentTarget.src = '/posters/placeholder.svg';
-                }}
+                loading="lazy"
+                decoding="async"
+                onError={handleImageFallback}
                 className="h-28 w-20 shrink-0 rounded-xl object-cover"
               />
               <div className="min-w-0 flex-1">

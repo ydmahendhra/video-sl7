@@ -1,14 +1,21 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Crown, Flame, Film, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
+import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import HeroBanner from '../components/HeroBanner';
 import DonghuaCard from '../components/DonghuaCard';
 import EmptyState from '../components/EmptyState';
 import { SkeletonGrid } from '../components/SkeletonCard';
 
-function SectionHeader({ icon: Icon, title, subtitle, linkTo, linkLabel = 'View All' }) {
+const SectionHeader = memo(function SectionHeader({
+  icon: Icon,
+  title,
+  subtitle,
+  linkTo,
+  linkLabel = 'View All',
+}) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="flex items-center gap-3">
@@ -32,7 +39,7 @@ function SectionHeader({ icon: Icon, title, subtitle, linkTo, linkLabel = 'View 
       )}
     </div>
   );
-}
+});
 
 export default function HomePage() {
   const { account } = useAuth();
@@ -74,7 +81,7 @@ export default function HomePage() {
   useEffect(() => {
     let ignore = false;
     async function loadHistory() {
-      if (!account) {
+      if (!account?.id) {
         setContinueWatching([]);
         return;
       }
@@ -91,19 +98,24 @@ export default function HomePage() {
     return () => {
       ignore = true;
     };
-  }, [account]);
+  }, [account?.id]);
 
-  const featuredItems = [
-    ...donghuaList.filter((item) => item.featured),
-    ...movieList.filter((item) => item.featured),
-  ];
-  const heroItems = featuredItems.length
-    ? featuredItems.slice(0, 5)
-    : [...donghuaList, ...movieList].slice(0, 5);
+  const heroItems = useMemo(() => {
+    const featuredItems = [
+      ...donghuaList.filter((item) => item.featured),
+      ...movieList.filter((item) => item.featured),
+    ];
+    return featuredItems.length
+      ? featuredItems.slice(0, 5)
+      : [...donghuaList, ...movieList].slice(0, 5);
+  }, [donghuaList, movieList]);
 
-  const popularDonghua = donghuaList.filter((item) => item.popular);
-  const displayPopularDonghua = (popularDonghua.length ? popularDonghua : donghuaList).slice(0, 6);
-  const displayMovies = movieList.slice(0, 6);
+  const displayPopularDonghua = useMemo(() => {
+    const popularDonghua = donghuaList.filter((item) => item.popular);
+    return (popularDonghua.length ? popularDonghua : donghuaList).slice(0, 6);
+  }, [donghuaList]);
+
+  const displayMovies = useMemo(() => movieList.slice(0, 6), [movieList]);
 
   return (
     <main className="mx-auto max-w-7xl space-y-12 px-4 pb-12 pt-6 sm:px-6 lg:px-8">
@@ -144,11 +156,11 @@ export default function HomePage() {
                 >
                   <div className="flex items-center gap-3 p-3">
                     <img
-                      src={entry.contentPoster || '/posters/placeholder.svg'}
+                      src={getOptimizedImageUrl(entry.contentPoster, 160)}
                       alt={entry.contentTitle}
-                      onError={(e) => {
-                        e.currentTarget.src = '/posters/placeholder.svg';
-                      }}
+                      loading="lazy"
+                      decoding="async"
+                      onError={handleImageFallback}
                       className="h-20 w-14 shrink-0 rounded-lg object-cover"
                     />
                     <div className="min-w-0 flex-1">
@@ -195,11 +207,11 @@ export default function HomePage() {
                 className="group flex items-center gap-3.5 rounded-xl border border-blue-100 bg-white p-3 shadow-cardBlue transition hover:border-[#2563EB] hover:bg-blue-50/40"
               >
                 <img
-                  src={ep.thumbnail || ep.donghuaPoster || '/posters/placeholder.svg'}
+                  src={getOptimizedImageUrl(ep.thumbnail || ep.donghuaPoster, 160)}
                   alt={ep.donghuaTitle}
-                  onError={(e) => {
-                    e.currentTarget.src = '/posters/placeholder.svg';
-                  }}
+                  loading="lazy"
+                  decoding="async"
+                  onError={handleImageFallback}
                   className="h-16 w-12 shrink-0 rounded-lg object-cover"
                 />
                 <div className="min-w-0 flex-1">

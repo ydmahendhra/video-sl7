@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
+import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import DonghuaCard from '../components/DonghuaCard';
 
 const AVATAR_THEMES = [
@@ -319,11 +320,11 @@ export default function UserPage() {
                   >
                     <Link to={targetUrl} className="flex min-w-0 flex-1 items-center gap-3">
                       <img
-                        src={entry.contentPoster || '/posters/placeholder.svg'}
+                        src={getOptimizedImageUrl(entry.contentPoster, 120)}
                         alt={entry.contentTitle}
-                        onError={(e) => {
-                          e.currentTarget.src = '/posters/placeholder.svg';
-                        }}
+                        loading="lazy"
+                        decoding="async"
+                        onError={handleImageFallback}
                         className="h-14 w-10 rounded-lg object-cover"
                       />
                       <div className="min-w-0 flex-1">

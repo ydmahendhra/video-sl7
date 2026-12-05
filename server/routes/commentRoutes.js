@@ -75,7 +75,7 @@ router.get('/:targetType/:targetId', async (req, res) => {
     }
 
     const { Comment } = getUserModels();
-    const allDocs = await Comment.find({ targetType, targetId }).sort({ createdAt: -1 });
+    const allDocs = await Comment.find({ targetType, targetId }).sort({ createdAt: -1 }).lean();
 
     const replyMap = new Map();
     const topLevel = [];

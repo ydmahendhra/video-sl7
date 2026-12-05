@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize, Minimize } from 'lucide-react';
-import DirectVideoPlayer from './DirectVideoPlayer';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
+
+const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
 
 /**
  * Provider registry: add future providers (e.g. vimeo) here without rewriting WatchPage.
@@ -88,10 +89,9 @@ export default function VideoPlayer({
 
   useEffect(() => {
     function syncViewport() {
-      setViewport({
-        w: document.documentElement.clientWidth || window.innerWidth,
-        h: window.innerHeight,
-      });
+      const nextW = document.documentElement.clientWidth || window.innerWidth;
+      const nextH = window.innerHeight;
+      setViewport((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
     }
     function handleFsChange() {
       setIsFullscreen(
@@ -196,15 +196,17 @@ export default function VideoPlayer({
   } else {
     const DirectComponent = PROVIDER_PLAYERS.direct;
     playerElement = (
-      <DirectComponent
-        sources={sources}
-        poster={poster}
-        title={title}
-        initialTime={initialTime}
-        onProgress={resolvedOnProgress}
-        onEnded={onEnded}
-        hideFullscreenButton
-      />
+      <Suspense fallback={<div className="aspect-video w-full bg-[#0B1B3B]" />}>
+        <DirectComponent
+          sources={sources}
+          poster={poster}
+          title={title}
+          initialTime={initialTime}
+          onProgress={resolvedOnProgress}
+          onEnded={onEnded}
+          hideFullscreenButton
+        />
+      </Suspense>
     );
   }
 
@@ -212,7 +214,7 @@ export default function VideoPlayer({
   const isPlayable = !resolvedError && hasPlayableTarget;
 
   // Compute exact 16:9 stage box during fullscreen for both portrait and landscape orientations
-  const fullscreenStageStyle = (() => {
+  const fullscreenStageStyle = useMemo(() => {
     if (!activeFullscreen) return undefined;
     const vw = viewport.w || 1280;
     const vh = viewport.h || 720;
@@ -223,7 +225,7 @@ export default function VideoPlayer({
       width: `${Math.round(width)}px`,
       height: `${height}px`,
     };
-  })();
+  }, [activeFullscreen, viewport.w, viewport.h]);
 
   return (
     <div

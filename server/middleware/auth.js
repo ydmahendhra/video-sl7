@@ -91,13 +91,13 @@ async function resolveAccountFromReq(req) {
 
     if (decoded.role === 'admin') {
       const { Admin } = getAdminModels();
-      const admin = await Admin.findById(decoded.sub);
+      const admin = await Admin.findById(decoded.sub).select('-passwordHash').lean();
       return admin ? sanitizeAccount(admin) : null;
     }
 
     if (decoded.role === 'user') {
       const { User } = getUserModels();
-      const user = await User.findById(decoded.sub);
+      const user = await User.findById(decoded.sub).select('-passwordHash').lean();
       return user ? sanitizeAccount(user) : null;
     }
 

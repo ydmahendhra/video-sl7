@@ -1,24 +1,35 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { DEFAULT_LOGO_URL } from '../config/branding';
 
+const BRAND_LOGO_CACHE_KEY = 'donghuatamil_brand_logo';
 const AuthContext = createContext(null);
+
+function getInitialBrandLogo() {
+  try {
+    return sessionStorage.getItem(BRAND_LOGO_CACHE_KEY) || DEFAULT_LOGO_URL;
+  } catch {
+    return DEFAULT_LOGO_URL;
+  }
+}
 
 export function AuthProvider({ children }) {
   const [account, setAccount] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [brandLogo, setBrandLogo] = useState(DEFAULT_LOGO_URL);
+  const [brandLogo, setBrandLogo] = useState(getInitialBrandLogo);
 
-  const refreshBranding = useCallback(async () => {
+  const refreshBranding = useCallback(async ({ force = false } = {}) => {
     try {
-      const res = await api.getBranding();
-      if (res?.logoUrl) {
-        setBrandLogo(res.logoUrl);
-      } else {
-        setBrandLogo(DEFAULT_LOGO_URL);
+      const res = await api.getBranding({ force });
+      const nextLogo = res?.logoUrl || DEFAULT_LOGO_URL;
+      setBrandLogo(nextLogo);
+      try {
+        sessionStorage.setItem(BRAND_LOGO_CACHE_KEY, nextLogo);
+      } catch {
+        // Ignore storage restrictions cleanly
       }
     } catch {
-      setBrandLogo(DEFAULT_LOGO_URL);
+      setBrandLogo((prev) => prev || DEFAULT_LOGO_URL);
     }
   }, []);
 
@@ -40,40 +51,39 @@ export function AuthProvider({ children }) {
     refreshBranding();
   }, [refreshAuth, refreshBranding]);
 
-  async function login(credentials) {
+  const login = useCallback(async (credentials) => {
     const res = await api.login(credentials);
     setAccount(res.user || null);
     return res.user;
-  }
+  }, []);
 
-  async function register(payload) {
+  const register = useCallback(async (payload) => {
     const res = await api.register(payload);
     setAccount(res.user || null);
     return res.user;
-  }
+  }, []);
 
-  async function logout() {
+  const logout = useCallback(async () => {
     await api.logout().catch(() => {});
     setAccount(null);
-  }
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        account,
-        setAccount,
-        authLoading,
-        brandLogo,
-        refreshBranding,
-        refreshAuth,
-        login,
-        register,
-        logout,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      account,
+      setAccount,
+      authLoading,
+      brandLogo,
+      refreshBranding,
+      refreshAuth,
+      login,
+      register,
+      logout,
+    }),
+    [account, authLoading, brandLogo, refreshBranding, refreshAuth, login, register, logout]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

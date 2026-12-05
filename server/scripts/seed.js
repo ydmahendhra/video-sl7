@@ -16,7 +16,7 @@ async function ensureSeedData() {
   const adminPassword = String(process.env.ADMIN_PASSWORD || '');
 
   if (adminMobile && adminPassword) {
-    const existingAdmin = await Admin.findOne({ mobileNumber: adminMobile });
+    const existingAdmin = await Admin.exists({ mobileNumber: adminMobile });
     if (!existingAdmin) {
       const passwordHash = await bcrypt.hash(adminPassword, 12);
       await Admin.create({
@@ -29,130 +29,139 @@ async function ensureSeedData() {
     }
   }
 
-  // Migrate any legacy Donghua records from the previous `animes` collection into `donghuas` / `donghuamovies`
-  try {
-    const db = Donghua.db;
-    const collections = await db.listCollections({ name: 'animes' }).toArray();
-    const donghuaCount = await Donghua.countDocuments();
-    const movieCount = await DonghuaMovie.countDocuments();
+  const [donghuaCount, movieCount] = await Promise.all([
+    Donghua.estimatedDocumentCount(),
+    DonghuaMovie.estimatedDocumentCount(),
+  ]);
 
-    if (collections.length > 0 && donghuaCount === 0 && movieCount === 0) {
-      const legacyDocs = await db.collection('animes').find({}).toArray();
-      const donghuaIdMap = new Map();
+  // Migrate any legacy Donghua records only if both new collections are still empty
+  if (donghuaCount === 0 && movieCount === 0) {
+    try {
+      const db = Donghua.db;
+      const collections = await db.listCollections({ name: 'animes' }).toArray();
 
-      for (const item of legacyDocs) {
-        if (item.category === 'Donghua') {
-          const created = await Donghua.create({
-            slug: item.slug,
-            title: item.title,
-            altTitle: item.altTitle || '',
-            description: item.synopsis || item.description || '',
-            poster: item.poster || '',
-            cover: item.poster || '',
-            banner: item.banner || item.poster || '',
-            genres: Array.isArray(item.genres) ? item.genres : ['Action', 'Fantasy'],
-            releaseYear: item.releaseYear || new Date().getFullYear(),
-            status: item.status === 'Completed' ? 'Completed' : 'Ongoing',
-            totalEpisodes: item.totalEpisodes || 0,
-            episodeCount: item.episodeCount || 0,
-            languages: Array.isArray(item.languages) ? item.languages : ['Chinese', 'Tamil'],
-            rating: item.rating || 8.0,
-            subDub: item.subDub || 'SUB • DUB',
-            duration: item.duration || '24m',
-            featured: Boolean(item.featured),
-            popular: Boolean(item.popularDonghua || item.popular),
-          });
-          donghuaIdMap.set(String(item._id), created);
+      if (collections.length > 0) {
+        const legacyDocs = await db.collection('animes').find({}).toArray();
+        const donghuaIdMap = new Map();
+
+        for (const item of legacyDocs) {
+          if (item.category === 'Donghua') {
+            const created = await Donghua.create({
+              slug: item.slug,
+              title: item.title,
+              altTitle: item.altTitle || '',
+              description: item.synopsis || item.description || '',
+              poster: item.poster || '',
+              cover: item.poster || '',
+              banner: item.banner || item.poster || '',
+              genres: Array.isArray(item.genres) ? item.genres : ['Action', 'Fantasy'],
+              releaseYear: item.releaseYear || new Date().getFullYear(),
+              status: item.status === 'Completed' ? 'Completed' : 'Ongoing',
+              totalEpisodes: item.totalEpisodes || 0,
+              episodeCount: item.episodeCount || 0,
+              languages: Array.isArray(item.languages) ? item.languages : ['Chinese', 'Tamil'],
+              rating: item.rating || 8.0,
+              subDub: item.subDub || 'SUB • DUB',
+              duration: item.duration || '24m',
+              featured: Boolean(item.featured),
+              popular: Boolean(item.popularDonghua || item.popular),
+            });
+            donghuaIdMap.set(String(item._id), created);
+          }
         }
-      }
 
-      if (donghuaIdMap.size > 0) {
-        const legacyEpisodes = await db.collection('episodes').find({}).toArray();
-        for (const ep of legacyEpisodes) {
-          const targetDonghua = donghuaIdMap.get(String(ep.seriesId));
-          if (!targetDonghua) continue;
-          await Episode.updateOne(
-            { _id: ep._id },
-            {
-              $set: {
-                donghuaId: targetDonghua._id,
-                donghuaSlug: targetDonghua.slug,
-              },
-            }
-          );
+        if (donghuaIdMap.size > 0) {
+          const legacyEpisodes = await db.collection('episodes').find({}).toArray();
+          for (const ep of legacyEpisodes) {
+            const targetDonghua = donghuaIdMap.get(String(ep.seriesId));
+            if (!targetDonghua) continue;
+            await Episode.updateOne(
+              { _id: ep._id },
+              {
+                $set: {
+                  donghuaId: targetDonghua._id,
+                  donghuaSlug: targetDonghua.slug,
+                },
+              }
+            );
+          }
+          console.log(`[Seed] Migrated ${donghuaIdMap.size} legacy Donghua series`);
         }
-        console.log(`[Seed] Migrated ${donghuaIdMap.size} legacy Donghua series`);
-      }
 
-      // Drop legacy anime collection so zero Anime records remain
-      await db.collection('animes').drop().catch(() => {});
+        await db.collection('animes').drop().catch(() => {});
+      }
+    } catch (migrationErr) {
+      console.warn('[Seed] Legacy migration skipped:', migrationErr.message);
     }
-  } catch (migrationErr) {
-    console.warn('[Seed] Legacy migration skipped:', migrationErr.message);
   }
 
-  // Only seed the user's already-uploaded test title (Renegade Immortal + Ep 263) if DB is empty
-  const donghuaCount = await Donghua.countDocuments();
+  // Only seed the user's already-uploaded test title if DB is empty
   if (donghuaCount === 0) {
-    const uploadedVideoFile =
-      '1796101270289-renegade-immortal--263-donghuatamil-animetamilex.mp4';
-    const uploadedVideoPath = path.join(__dirname, '..', 'uploads', 'videos', uploadedVideoFile);
+    const postMigrationCount = await Donghua.estimatedDocumentCount();
+    if (postMigrationCount === 0) {
+      const uploadedVideoFile =
+        '1796101270289-renegade-immortal--263-donghuatamil-animetamilex.mp4';
+      const uploadedVideoPath = path.join(__dirname, '..', 'uploads', 'videos', uploadedVideoFile);
 
-    if (fs.existsSync(uploadedVideoPath)) {
-      const donghua = await Donghua.create({
-        slug: 'renegade-immortal',
-        title: 'Renegade Immortal',
-        altTitle: '仙逆',
-        description:
-          'It tells the story of Wang Lin, an ordinary young man in the countryside, who is moved by his heart and cultivates against immortality.',
-        genres: ['Action', 'Fantasy'],
-        releaseYear: 2026,
-        rating: 8.8,
-        totalEpisodes: 263,
-        episodeCount: 1,
-        status: 'Ongoing',
-        subDub: 'SUB • DUB',
-        languages: ['Chinese', 'English', 'Tamil'],
-        poster:
-          'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
-        cover:
-          'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
-        banner:
-          'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
-        duration: '24m',
-        featured: true,
-        popular: true,
-      });
+      if (fs.existsSync(uploadedVideoPath)) {
+        const donghua = await Donghua.create({
+          slug: 'renegade-immortal',
+          title: 'Renegade Immortal',
+          altTitle: '仙逆',
+          description:
+            'It tells the story of Wang Lin, an ordinary young man in the countryside, who is moved by his heart and cultivates against immortality.',
+          genres: ['Action', 'Fantasy'],
+          releaseYear: 2026,
+          rating: 8.8,
+          totalEpisodes: 263,
+          episodeCount: 1,
+          status: 'Ongoing',
+          subDub: 'SUB • DUB',
+          languages: ['Chinese', 'English', 'Tamil'],
+          poster:
+            'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
+          cover:
+            'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
+          banner:
+            'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx137653-1wHbCVvABGOr.png',
+          duration: '24m',
+          featured: true,
+          popular: true,
+        });
 
-      await Episode.create({
-        donghuaId: donghua._id,
-        donghuaSlug: donghua.slug,
-        episodeNumber: 263,
-        title: 'Episode 263',
-        duration: '24:00',
-        accessType: 'free',
-        videoProvider: 'direct',
-        sources: [
-          {
-            quality: '1080p',
-            url: `/uploads/videos/${uploadedVideoFile}`,
-          },
-        ],
-      });
+        await Episode.create({
+          donghuaId: donghua._id,
+          donghuaSlug: donghua.slug,
+          episodeNumber: 263,
+          title: 'Episode 263',
+          duration: '24:00',
+          accessType: 'free',
+          videoProvider: 'direct',
+          sources: [
+            {
+              quality: '1080p',
+              url: `/uploads/videos/${uploadedVideoFile}`,
+            },
+          ],
+        });
 
-      console.log('[Seed] Restored user-uploaded test content: Renegade Immortal (EP 263)');
+        console.log('[Seed] Restored user-uploaded test content: Renegade Immortal (EP 263)');
+      }
     }
   }
 
-  // Normalize provider metadata on any existing episodes
-  const episodes = await Episode.find();
-  for (const ep of episodes) {
+  // Only inspect episodes missing provider metadata instead of full collection scan
+  const episodesNeedingNormalization = await Episode.find({
+    $or: [{ videoProvider: { $exists: false } }, { videoProvider: null }, { videoProvider: '' }],
+  }).limit(50);
+
+  for (const ep of episodesNeedingNormalization) {
     const firstUrl = ep.videoUrl || ep.sources?.[0]?.url || '';
-    if (firstUrl && isValidRumbleUrl(firstUrl) && ep.videoProvider !== 'rumble') {
+    if (firstUrl && isValidRumbleUrl(firstUrl)) {
       ep.videoProvider = 'rumble';
       ep.videoUrl = firstUrl;
       await ep.save();
-    } else if (firstUrl && extractYouTubeVideoId(firstUrl) && ep.videoProvider !== 'youtube') {
+    } else if (firstUrl && extractYouTubeVideoId(firstUrl)) {
       ep.videoProvider = 'youtube';
       ep.videoId = extractYouTubeVideoId(firstUrl);
       ep.videoUrl = firstUrl;

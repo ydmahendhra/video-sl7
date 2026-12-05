@@ -43,6 +43,10 @@ const donghuaSchema = new mongoose.Schema(
   { timestamps: true, collection: 'donghuas' }
 );
 
+donghuaSchema.index({ featured: -1, createdAt: -1 });
+donghuaSchema.index({ status: 1, featured: -1, createdAt: -1 });
+donghuaSchema.index({ popular: 1, featured: -1, createdAt: -1 });
+
 const donghuaMovieSchema = new mongoose.Schema(
   {
     slug: { type: String, required: true, unique: true, trim: true, index: true },
@@ -68,6 +72,8 @@ const donghuaMovieSchema = new mongoose.Schema(
   { timestamps: true, collection: 'donghuamovies' }
 );
 
+donghuaMovieSchema.index({ featured: -1, createdAt: -1 });
+
 const episodeSchema = new mongoose.Schema(
   {
     donghuaId: {
@@ -92,6 +98,8 @@ const episodeSchema = new mongoose.Schema(
 );
 
 episodeSchema.index({ donghuaSlug: 1, episodeNumber: 1 });
+episodeSchema.index({ donghuaId: 1, episodeNumber: 1 });
+episodeSchema.index({ createdAt: -1 });
 
 const mediaAssetSchema = new mongoose.Schema(
   {
@@ -107,6 +115,8 @@ const mediaAssetSchema = new mongoose.Schema(
   },
   { timestamps: true, collection: 'media' }
 );
+
+mediaAssetSchema.index({ kind: 1, createdAt: -1 });
 
 function getAdminModels() {
   const db = getAdminDb();

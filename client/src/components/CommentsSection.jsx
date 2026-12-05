@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -32,7 +32,7 @@ function formatCommentDate(isoString) {
   }
 }
 
-function CommentCard({
+const CommentCard = memo(function CommentCard({
   comment,
   account,
   isReply = false,
@@ -239,7 +239,7 @@ function CommentCard({
       )}
     </div>
   );
-}
+});
 
 export default function CommentsSection({ targetType, targetId, returnPath }) {
   const { account } = useAuth();
@@ -278,13 +278,17 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
     setPosting(true);
     setError('');
     try {
-      await api.createComment({
+      const created = await api.createComment({
         targetType,
         targetId,
         content: newComment,
       });
       setNewComment('');
-      await loadComments();
+      if (created?.id) {
+        setComments((prev) => [{ ...created, replies: [] }, ...prev]);
+      } else {
+        await loadComments();
+      }
     } catch (err) {
       setError(err.message || 'Unable to post comment.');
     } finally {
@@ -292,58 +296,106 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
     }
   }
 
-  async function handleReplySubmit(parentId, content) {
-    setBusyId(parentId);
-    setError('');
-    try {
-      await api.createComment({
-        targetType,
-        targetId,
-        parentId,
-        content,
-      });
-      await loadComments();
-      return true;
-    } catch (err) {
-      setError(err.message || 'Unable to post reply.');
-      return false;
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const handleReplySubmit = useCallback(
+    async (parentId, content) => {
+      setBusyId(parentId);
+      setError('');
+      try {
+        const created = await api.createComment({
+          targetType,
+          targetId,
+          parentId,
+          content,
+        });
+        if (created?.id) {
+          setComments((prev) =>
+            prev.map((item) =>
+              item.id === (created.parentId || parentId)
+                ? { ...item, replies: [...(item.replies || []), created] }
+                : item
+            )
+          );
+        } else {
+          await loadComments();
+        }
+        return true;
+      } catch (err) {
+        setError(err.message || 'Unable to post reply.');
+        return false;
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [targetType, targetId, loadComments]
+  );
 
-  async function handleEditSubmit(commentId, content) {
-    setBusyId(commentId);
-    setError('');
-    try {
-      await api.updateComment(commentId, { content });
-      await loadComments();
-      return true;
-    } catch (err) {
-      setError(err.message || 'Unable to update comment.');
-      return false;
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const handleEditSubmit = useCallback(
+    async (commentId, content) => {
+      setBusyId(commentId);
+      setError('');
+      try {
+        const updated = await api.updateComment(commentId, { content });
+        if (updated?.id) {
+          setComments((prev) =>
+            prev.map((item) => {
+              if (item.id === updated.id) {
+                return { ...item, ...updated, replies: item.replies || [] };
+              }
+              if (Array.isArray(item.replies) && item.replies.some((r) => r.id === updated.id)) {
+                return {
+                  ...item,
+                  replies: item.replies.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)),
+                };
+              }
+              return item;
+            })
+          );
+        } else {
+          await loadComments();
+        }
+        return true;
+      } catch (err) {
+        setError(err.message || 'Unable to update comment.');
+        return false;
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [loadComments]
+  );
 
-  async function handleDelete(commentId) {
-    if (!window.confirm('Delete this comment?')) return;
-    setBusyId(commentId);
-    setError('');
-    try {
-      await api.deleteComment(commentId);
-      await loadComments();
-    } catch (err) {
-      setError(err.message || 'Unable to delete comment.');
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const handleDelete = useCallback(
+    async (commentId) => {
+      if (!window.confirm('Delete this comment?')) return;
+      setBusyId(commentId);
+      setError('');
+      try {
+        await api.deleteComment(commentId);
+        setComments((prev) =>
+          prev
+            .filter((item) => item.id !== commentId)
+            .map((item) =>
+              Array.isArray(item.replies)
+                ? { ...item, replies: item.replies.filter((r) => r.id !== commentId) }
+                : item
+            )
+        );
+      } catch (err) {
+        setError(err.message || 'Unable to delete comment.');
+      } finally {
+        setBusyId(null);
+      }
+    },
+    []
+  );
 
-  const totalCount = comments.reduce(
-    (sum, item) => sum + 1 + (Array.isArray(item.replies) ? item.replies.length : 0),
-    0
+  const totalCount = useMemo(
+    () =>
+      comments.reduce(
+        (sum, item) => sum + 1 + (Array.isArray(item.replies) ? item.replies.length : 0),
+        0
+      ),
+    [comments]
   );
 
   return (

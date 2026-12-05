@@ -1,3 +1,7 @@
+const { embedResolutionCache } = require('./cache');
+
+const EMBED_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
 /**
  * Validates whether a URL is a supported Rumble video page or embed URL.
  * Supported examples:
@@ -36,10 +40,23 @@ function isValidRumbleUrl(rawUrl) {
 
 /**
  * Resolves a Rumble video URL into its official embed URL via Rumble's documented oEmbed API.
- * Does not scrape HTML pages or extract raw MP4 files.
+ * Returns stored embed URLs immediately without extra network latency and caches oEmbed lookups.
  */
-async function resolveRumbleEmbed(rawUrl) {
+async function resolveRumbleEmbed(rawUrl, cachedEmbedUrl = '') {
   const originalUrl = String(rawUrl || '').trim();
+  const storedEmbed = String(cachedEmbedUrl || '').trim();
+
+  // Fast path: reuse already-resolved Rumble embed URL saved in MongoDB
+  if (storedEmbed && /^https:\/\/(?:www\.)?rumble\.com\/embed\/[a-z0-9_-]+\/?/i.test(storedEmbed)) {
+    const cleanStored = storedEmbed.endsWith('/') ? storedEmbed : `${storedEmbed}/`;
+    return {
+      ok: true,
+      originalUrl,
+      embedUrl: cleanStored,
+      thumbnailUrl: '',
+    };
+  }
+
   if (!isValidRumbleUrl(originalUrl)) {
     return {
       ok: false,
@@ -56,6 +73,12 @@ async function resolveRumbleEmbed(rawUrl) {
       embedUrl: cleanEmbed,
       thumbnailUrl: '',
     };
+  }
+
+  const cacheKey = `rumble:${originalUrl}`;
+  const cached = embedResolutionCache.get(cacheKey);
+  if (cached) {
+    return cached;
   }
 
   const oembedEndpoint = `https://rumble.com/api/Media/oembed.json?url=${encodeURIComponent(originalUrl)}`;
@@ -94,13 +117,15 @@ async function resolveRumbleEmbed(rawUrl) {
       };
     }
 
-    return {
+    const result = {
       ok: true,
       originalUrl,
       embedUrl: srcMatch[1],
       thumbnailUrl: String(data?.thumbnail_url || ''),
       title: String(data?.title || ''),
     };
+    embedResolutionCache.set(cacheKey, result, EMBED_CACHE_TTL_MS);
+    return result;
   } catch (err) {
     console.warn('[Rumble] oEmbed request error', {
       videoProvider: 'rumble',

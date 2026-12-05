@@ -1,27 +1,29 @@
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { Crown, Film, Play, Star } from 'lucide-react';
+import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 
-export default function DonghuaCard({ item, badgeText }) {
+function DonghuaCard({ item, badgeText }) {
   const data = item;
   if (!data) return null;
 
   const isMovie = data.contentType === 'movie' || data.category === 'Donghua Movie';
   const detailPath = isMovie ? `/movie/${data.id}` : `/donghua/${data.id}`;
+  const posterUrl = getOptimizedImageUrl(data.poster, 480);
 
   return (
     <Link
       to={detailPath}
-      className="group relative flex flex-col overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue transition-all duration-300 hover:-translate-y-1 hover:border-[#2563EB] hover:shadow-blueGlow"
+      className="group relative flex flex-col overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[#2563EB] hover:shadow-blueGlow"
     >
       {/* Poster Container */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-blue-50">
         <img
-          src={data.poster || '/posters/placeholder.svg'}
+          src={posterUrl}
           alt={data.title}
           loading="lazy"
-          onError={(e) => {
-            e.currentTarget.src = '/posters/placeholder.svg';
-          }}
+          decoding="async"
+          onError={handleImageFallback}
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
@@ -53,7 +55,7 @@ export default function DonghuaCard({ item, badgeText }) {
             VIP
           </span>
         ) : (
-          <span className="absolute right-2.5 top-2.5 rounded-md border border-white/25 bg-[#0B1B3B]/80 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+          <span className="absolute right-2.5 top-2.5 rounded-md border border-white/25 bg-[#0B1B3B]/85 px-2 py-0.5 text-[10px] font-medium text-white">
             {data.subDub || 'SUB • DUB'}
           </span>
         )}
@@ -67,11 +69,11 @@ export default function DonghuaCard({ item, badgeText }) {
 
         {/* Bottom Metadata Overlay */}
         <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-xs font-medium text-white">
-          <span className="flex items-center gap-1 rounded bg-[#0B1B3B]/80 px-1.5 py-0.5 backdrop-blur-sm">
+          <span className="flex items-center gap-1 rounded bg-[#0B1B3B]/85 px-1.5 py-0.5">
             <Star className="h-3 w-3 fill-sky-300 text-sky-300" />
             {data.rating || '8.0'}
           </span>
-          <span className="rounded bg-[#0B1B3B]/80 px-1.5 py-0.5 text-[11px] backdrop-blur-sm">
+          <span className="rounded bg-[#0B1B3B]/85 px-1.5 py-0.5 text-[11px]">
             {isMovie ? data.duration || 'Movie' : `EP ${data.episodeCount || data.totalEpisodes || 0}`}
           </span>
         </div>
@@ -102,3 +104,5 @@ export default function DonghuaCard({ item, badgeText }) {
     </Link>
   );
 }
+
+export default memo(DonghuaCard);

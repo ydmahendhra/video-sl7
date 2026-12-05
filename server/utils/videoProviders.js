@@ -1,4 +1,7 @@
 const { isValidRumbleUrl, resolveRumbleEmbed } = require('./rumble');
+const { embedResolutionCache } = require('./cache');
+
+const YOUTUBE_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 /**
  * Extracts a 11-character YouTube video ID from standard YouTube URLs.
@@ -88,10 +91,11 @@ function detectProviderFromUrl(rawUrl) {
 
 /**
  * Resolves a YouTube URL using YouTube's official oEmbed API to verify public embeddability.
+ * Uses stored/cached results immediately on playback requests to avoid blocking watch-page loads.
  */
-async function resolveYouTubeEmbed(rawUrl) {
+async function resolveYouTubeEmbed(rawUrl, cachedEmbedUrl = '', skipRemoteCheck = false) {
   const originalUrl = String(rawUrl || '').trim();
-  const videoId = extractYouTubeVideoId(originalUrl);
+  const videoId = extractYouTubeVideoId(originalUrl) || (/^[a-zA-Z0-9_-]{11}$/.test(originalUrl) ? originalUrl : null);
 
   if (!videoId) {
     return {
@@ -100,7 +104,26 @@ async function resolveYouTubeEmbed(rawUrl) {
     };
   }
 
-  const embedUrl = `https://www.youtube.com/embed/${videoId}?rel=0`;
+  const embedUrl =
+    String(cachedEmbedUrl || '').trim() || `https://www.youtube.com/embed/${videoId}?rel=0`;
+
+  if (skipRemoteCheck || cachedEmbedUrl) {
+    return {
+      ok: true,
+      videoId,
+      originalUrl,
+      embedUrl,
+      thumbnailUrl: '',
+      title: '',
+    };
+  }
+
+  const cacheKey = `youtube:${videoId}`;
+  const cached = embedResolutionCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(
     `https://www.youtube.com/watch?v=${videoId}`
   )}&format=json`;
@@ -126,7 +149,7 @@ async function resolveYouTubeEmbed(rawUrl) {
     }
 
     const data = await response.json();
-    return {
+    const result = {
       ok: true,
       videoId,
       originalUrl,
@@ -134,6 +157,8 @@ async function resolveYouTubeEmbed(rawUrl) {
       thumbnailUrl: String(data?.thumbnail_url || ''),
       title: String(data?.title || ''),
     };
+    embedResolutionCache.set(cacheKey, result, YOUTUBE_CACHE_TTL_MS);
+    return result;
   } catch (err) {
     // On transient network timeout, still allow standard embed URL; iframe handles playback
     console.warn('[YouTube] oEmbed check timed out, falling back to standard embed', {

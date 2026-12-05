@@ -1,16 +1,41 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Info, Play, Star } from 'lucide-react';
+import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 
 export default function HeroBanner({ items = [] }) {
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
     if (items.length <= 1) return undefined;
-    const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % items.length);
-    }, 6500);
-    return () => clearInterval(timer);
+    let timer = null;
+
+    function startTimer() {
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => {
+        if (!document.hidden) {
+          setActiveIndex((prev) => (prev + 1) % items.length);
+        }
+      }, 6500);
+    }
+
+    function handleVisibility() {
+      if (document.hidden) {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+      } else {
+        startTimer();
+      }
+    }
+
+    startTimer();
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [items.length]);
 
   useEffect(() => {
@@ -63,12 +88,11 @@ export default function HeroBanner({ items = [] }) {
     <section className="relative h-[430px] w-full overflow-hidden rounded-2xl border border-blue-200 bg-[#0B1B3B] shadow-blueGlow sm:h-[490px]">
       {/* Banner Backdrop */}
       <img
-        src={current.banner || current.cover || current.poster || '/posters/placeholder.svg'}
+        src={getOptimizedImageUrl(current.banner || current.cover || current.poster, 1280)}
         alt={current.title}
-        onError={(e) => {
-          e.currentTarget.src = current.poster || '/posters/placeholder.svg';
-        }}
-        className="h-full w-full object-cover object-center transition-all duration-700"
+        decoding="async"
+        onError={(e) => handleImageFallback(e, current.poster || '/posters/placeholder.svg')}
+        className="h-full w-full object-cover object-center transition-opacity duration-500"
       />
 
       {/* Deep Blue Cinema Gradients for Crisp White Text Readability */}

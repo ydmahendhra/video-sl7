@@ -110,6 +110,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
     }
 
     let cancelled = false;
+    let observer = null;
     const containerEl = containerRef.current;
     if (containerEl) {
       containerEl.innerHTML = '';
@@ -161,7 +162,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
         });
 
         // Mark ready once Rumble injects its iframe inside our container
-        const observer = new MutationObserver(() => {
+        observer = new MutationObserver(() => {
           if (containerEl && containerEl.querySelector('iframe')) {
             setPlayerReady(true);
             clearTimeout(fallbackTimer);
@@ -181,6 +182,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
     return () => {
       cancelled = true;
       clearTimeout(fallbackTimer);
+      observer?.disconnect();
       if (containerEl) {
         containerEl.innerHTML = '';
       }

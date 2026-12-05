@@ -37,6 +37,16 @@ if (!process.env.VERCEL) {
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 }
 
+// Fast-exit anonymous /api/auth/me before touching databases
+app.get('/api/auth/me', (req, res, next) => {
+  const hasCookie = Boolean(req.cookies?.donghua_token);
+  const hasBearer = Boolean((req.headers?.authorization || '').startsWith('Bearer '));
+  if (!hasCookie && !hasBearer) {
+    return res.status(401).json({ error: 'Authentication required. Please log in.' });
+  }
+  next();
+});
+
 // Health check (does not block on DB)
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'Donghua Tamil API' });
@@ -91,11 +101,28 @@ app.use('/api/admin', adminRoutes);
 // Serve built frontend locally if client/dist exists (Vercel serves static dist via vercel.json)
 const distPath = path.join(__dirname, '..', 'client', 'dist');
 if (!process.env.VERCEL && fs.existsSync(distPath)) {
-  app.use(express.static(distPath));
+  app.use(
+    '/assets',
+    express.static(path.join(distPath, 'assets'), {
+      maxAge: '365d',
+      immutable: true,
+    })
+  );
+  app.use(
+    express.static(distPath, {
+      maxAge: '1d',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
   app.get('*', (req, res) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
       return res.status(404).json({ error: 'Resource not found' });
     }
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(distPath, 'index.html'));
   });
 }

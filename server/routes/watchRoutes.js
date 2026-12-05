@@ -40,14 +40,18 @@ function checkAccess(accessType, account) {
  * Resolves safe playback configuration for a Donghua episode or movie.
  * Supports official YouTube and Rumble embeds (plus legacy direct videos if present).
  */
-async function buildPlaybackPayload(doc) {
+async function buildPlaybackPayload(doc, ModelToBackfill = null) {
   const provider =
     doc.videoProvider ||
     detectProviderFromUrl(doc.videoUrl || doc.sources?.[0]?.url) ||
     'youtube';
 
   if (provider === 'youtube') {
-    const resolved = resolveYouTubeEmbed(doc.videoUrl || doc.videoId);
+    const resolved = await resolveYouTubeEmbed(
+      doc.videoUrl || doc.videoId,
+      doc.embedUrl || '',
+      Boolean(doc.embedUrl || doc.videoId)
+    );
     if (!resolved.ok) {
       return {
         videoProvider: 'youtube',
@@ -57,6 +61,11 @@ async function buildPlaybackPayload(doc) {
         sources: [],
         playbackError: resolved.error || 'This YouTube video cannot be embedded.',
       };
+    }
+    if (ModelToBackfill && doc._id && !doc.embedUrl && resolved.embedUrl) {
+      ModelToBackfill.updateOne({ _id: doc._id }, { $set: { embedUrl: resolved.embedUrl } }).catch(
+        () => {}
+      );
     }
     return {
       videoProvider: 'youtube',
@@ -81,6 +90,11 @@ async function buildPlaybackPayload(doc) {
           resolved.error ||
           'This Rumble video is unavailable or does not permit embedding.',
       };
+    }
+    if (ModelToBackfill && doc._id && !doc.embedUrl && resolved.embedUrl) {
+      ModelToBackfill.updateOne({ _id: doc._id }, { $set: { embedUrl: resolved.embedUrl } }).catch(
+        () => {}
+      );
     }
     return {
       videoProvider: 'rumble',
@@ -115,12 +129,14 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
     const movieId = req.params.movieId;
 
     const movie = isValidObjectId(movieId)
-      ? await DonghuaMovie.findById(movieId)
-      : await DonghuaMovie.findOne({ slug: movieId });
+      ? await DonghuaMovie.findById(movieId).lean()
+      : await DonghuaMovie.findOne({ slug: movieId }).lean();
 
     if (!movie) {
       return res.status(404).json({ error: 'Donghua Movie not found' });
     }
+
+    res.set('Cache-Control', 'private, no-store');
 
     const accessCheck = checkAccess(movie.accessType || 'free', req.account);
     if (!accessCheck.allowed) {
@@ -133,7 +149,7 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
       });
     }
 
-    const playback = await buildPlaybackPayload(movie);
+    const playback = await buildPlaybackPayload(movie, DonghuaMovie);
     res.json({
       allowed: true,
       accessType: movie.accessType || 'free',
@@ -159,15 +175,17 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid episode ID' });
     }
 
-    const episode = await Episode.findById(episodeId);
+    const episode = await Episode.findById(episodeId).lean();
     if (!episode) {
       return res.status(404).json({ error: 'Episode not found' });
     }
 
-    const donghua = await Donghua.findById(episode.donghuaId);
+    const donghua = await Donghua.findById(episode.donghuaId).lean();
     if (!donghua) {
       return res.status(404).json({ error: 'Donghua not found' });
     }
+
+    res.set('Cache-Control', 'private, no-store');
 
     const accessCheck = checkAccess(episode.accessType, req.account);
     if (!accessCheck.allowed) {
@@ -188,7 +206,7 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
       });
     }
 
-    const playback = await buildPlaybackPayload(episode);
+    const playback = await buildPlaybackPayload(episode, Episode);
     res.json({
       allowed: true,
       accessType: episode.accessType,

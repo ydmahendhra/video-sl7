@@ -361,7 +361,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       const uploaded = await api.uploadCloudImage(file, { kind, label: label || file.name });
       showNotice('success', 'Image uploaded to cloud storage.');
       refreshCoreData();
-      if (kind === 'logo') refreshBranding();
+      if (kind === 'logo') refreshBranding({ force: true });
       return uploaded.url;
     } catch (err) {
       showNotice('error', err.message || 'Cloud image upload failed');
@@ -624,7 +624,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       setExternalMediaForm({ label: '', kind: 'poster', url: '' });
       showNotice('success', 'External image URL saved to Media Library.');
       await refreshCoreData();
-      if (savedKind === 'logo') await refreshBranding();
+      if (savedKind === 'logo') await refreshBranding({ force: true });
     } catch (err) {
       showNotice('error', err.message || 'Failed to save external image URL');
     } finally {
@@ -651,7 +651,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     try {
       await api.deleteMediaAsset(asset.id);
       await refreshCoreData();
-      if (asset.kind === 'logo') await refreshBranding();
+      if (asset.kind === 'logo') await refreshBranding({ force: true });
     } catch (err) {
       showNotice('error', err.message || 'Failed to delete media asset');
     }

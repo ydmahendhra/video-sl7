@@ -13,11 +13,12 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import EmptyState from '../components/EmptyState';
 
 export default function DonghuaDetailsPage({ isMovieMode = false }) {
   const { id } = useParams();
-  const { account, refreshAuth } = useAuth();
+  const { account, setAccount } = useAuth();
 
   const [item, setItem] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -47,19 +48,21 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
   }, [id, isMovieMode]);
 
   useEffect(() => {
-    if (account && item) {
+    if (account && item?.slug) {
       setSavedInWatchlist(Boolean(account.watchlist?.includes(item.slug)));
     } else {
       setSavedInWatchlist(false);
     }
-  }, [account, item]);
+  }, [account?.watchlist, item?.slug, account]);
 
   async function handleToggleWatchlist() {
     if (!item || !account || account.role === 'admin') return;
     try {
       const res = await api.toggleWatchlist(item.slug);
       setSavedInWatchlist(res.saved);
-      await refreshAuth();
+      if (Array.isArray(res.watchlist)) {
+        setAccount((prev) => (prev ? { ...prev, watchlist: res.watchlist } : prev));
+      }
     } catch {
       // Ignore toggle error cleanly
     }
@@ -96,11 +99,10 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
       <div className="relative border-b border-blue-900/20 bg-[#0B1B3B] text-white">
         <div className="absolute inset-0 overflow-hidden">
           <img
-            src={item.banner || item.cover || item.poster || '/posters/placeholder.svg'}
+            src={getOptimizedImageUrl(item.banner || item.cover || item.poster, 1280)}
             alt={item.title}
-            onError={(e) => {
-              e.currentTarget.src = '/posters/placeholder.svg';
-            }}
+            decoding="async"
+            onError={handleImageFallback}
             className="h-full w-full object-cover opacity-25 blur-sm"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0B1B3B] via-[#0B1B3B]/80 to-[#0B1B3B]/60" />
@@ -112,11 +114,10 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
             <div className="mx-auto w-56 shrink-0 md:mx-0 md:w-64">
               <div className="overflow-hidden rounded-2xl border-2 border-white/25 bg-[#091530] shadow-2xl">
                 <img
-                  src={item.cover || item.poster || '/posters/placeholder.svg'}
+                  src={getOptimizedImageUrl(item.cover || item.poster, 520)}
                   alt={item.title}
-                  onError={(e) => {
-                    e.currentTarget.src = '/posters/placeholder.svg';
-                  }}
+                  decoding="async"
+                  onError={handleImageFallback}
                   className="aspect-[2/3] w-full object-cover"
                 />
               </div>
