@@ -39,8 +39,8 @@ function detectFallbackProvider(url) {
 
 /**
  * Unified VideoPlayer component selecting the right provider player internally,
- * rendering the single bottom-right Donghua Tamil logo overlay, and providing
- * one simple fullscreen button at the top of the video player.
+ * keeping overlays locked to the 16:9 video stage in both normal and fullscreen
+ * desktop/mobile views, and masking external Rumble title/branding edges.
  */
 export default function VideoPlayer({
   provider,
@@ -85,11 +85,18 @@ export default function VideoPlayer({
         Boolean(document.fullscreenElement || document.webkitFullscreenElement)
       );
     }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setIsFallbackFullscreen(false);
+      }
+    }
     document.addEventListener('fullscreenchange', handleFsChange);
     document.addEventListener('webkitfullscreenchange', handleFsChange);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('fullscreenchange', handleFsChange);
       document.removeEventListener('webkitfullscreenchange', handleFsChange);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
@@ -160,32 +167,57 @@ export default function VideoPlayer({
     <div
       ref={wrapperRef}
       className={
-        isFallbackFullscreen
-          ? 'fixed inset-0 z-[100] flex flex-col justify-center bg-black'
-          : isFullscreen
-            ? 'relative flex h-full w-full flex-col justify-center bg-black'
-            : 'relative overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl'
+        activeFullscreen
+          ? 'fixed inset-0 z-[100] flex items-center justify-center bg-black'
+          : 'relative overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl'
       }
     >
-      {playerElement}
+      {/* 16:9 Stage ensures top mask, fullscreen button, and bottom-right badge stay pinned to the video edges in portrait & landscape fullscreen */}
+      <div
+        className={
+          activeFullscreen
+            ? 'relative aspect-video w-full max-h-screen overflow-hidden bg-black'
+            : 'relative w-full'
+        }
+        style={
+          activeFullscreen
+            ? { maxHeight: '100dvh', maxWidth: 'calc(100dvh * 16 / 9)' }
+            : undefined
+        }
+      >
+        {playerElement}
 
-      {isPlayable && (
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-          aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-          className="absolute right-2.5 top-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-[#050507]/85 text-[#F5B942] shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-[#F5B942] hover:bg-[#0E1016] sm:right-3.5 sm:top-3.5 sm:h-9 sm:w-9"
-        >
-          {activeFullscreen ? (
-            <Minimize className="h-4 w-4" />
-          ) : (
-            <Maximize className="h-4 w-4" />
-          )}
-        </button>
-      )}
+        {/* Mask top external Rumble title strip without blocking video center */}
+        {isPlayable && activeProvider === 'rumble' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 select-none"
+          >
+            <div className="h-9 bg-black sm:h-11" />
+            <div className="h-3 bg-gradient-to-b from-black to-transparent" />
+          </div>
+        )}
 
-      {showBrandOverlay && isPlayable && <PlayerBrandOverlay />}
+        {/* Single Top Fullscreen Toggle */}
+        {isPlayable && (
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            className="absolute right-2.5 top-1.5 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-[#050507]/85 text-[#F5B942] shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-[#F5B942] hover:bg-[#0E1016] sm:right-3.5 sm:top-2 sm:h-8 sm:w-8"
+          >
+            {activeFullscreen ? (
+              <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            ) : (
+              <Maximize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            )}
+          </button>
+        )}
+
+        {/* Single Bottom-Right Donghua Tamil Logo Overlay */}
+        {showBrandOverlay && isPlayable && <PlayerBrandOverlay />}
+      </div>
     </div>
   );
 }
