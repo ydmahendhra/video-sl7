@@ -187,15 +187,19 @@ export default function VideoPlayer({
       >
         {playerElement}
 
-        {/* Mask top external Rumble title strip without blocking video center */}
+        {/* Top strip masks Rumble title and intercepts clicks so black top area never redirects */}
         {isPlayable && activeProvider === 'rumble' && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-10 select-none"
-          >
-            <div className="h-9 bg-black sm:h-11" />
-            <div className="h-3 bg-gradient-to-b from-black to-transparent" />
-          </div>
+          <>
+            <div
+              aria-hidden="true"
+              onClick={(e) => e.stopPropagation()}
+              className="pointer-events-auto absolute inset-x-0 top-0 z-10 h-10 cursor-default select-none bg-black sm:h-12"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-10 z-10 h-2.5 select-none bg-gradient-to-b from-black to-transparent sm:top-12"
+            />
+          </>
         )}
 
         {/* Single Top Fullscreen Toggle */}

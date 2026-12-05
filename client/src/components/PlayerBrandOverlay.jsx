@@ -15,7 +15,8 @@ export default function PlayerBrandOverlay({
 
   return (
     <div
-      className={`absolute bottom-0 right-0 z-20 flex h-[38px] min-w-[156px] select-none items-center justify-center rounded-tl-xl border-l border-t border-white/10 bg-[#08090D] px-2.5 shadow-[-4px_-2px_16px_rgba(0,0,0,0.8)] sm:h-[44px] sm:min-w-[192px] sm:px-3.5 ${className}`}
+      onClick={(e) => e.stopPropagation()}
+      className={`pointer-events-auto absolute bottom-0 right-0 z-20 flex h-[38px] min-w-[156px] cursor-default select-none items-center justify-center rounded-tl-xl border-l border-t border-white/10 bg-[#08090D] px-2.5 shadow-[-4px_-2px_16px_rgba(0,0,0,0.8)] sm:h-[44px] sm:min-w-[192px] sm:px-3.5 ${className}`}
     >
       <img
         src={resolvedLogo}
