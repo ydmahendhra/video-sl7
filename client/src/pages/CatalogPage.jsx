@@ -9,7 +9,7 @@ import { SkeletonGrid } from '../components/SkeletonCard';
 export default function CatalogPage({
   title,
   subtitle,
-  mode = 'all', // 'donghua' | 'movies' | 'all'
+  mode = 'all',
   presetStatus = 'all',
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -118,20 +118,22 @@ export default function CatalogPage({
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="mb-8 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6 sm:p-8">
-        <h1 className="font-display text-2xl font-extrabold text-white sm:text-4xl">{title}</h1>
-        {subtitle && <p className="mt-2 text-sm text-slate-400">{subtitle}</p>}
+      <div className="mb-8 rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue sm:p-8">
+        <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-4xl">
+          {title}
+        </h1>
+        {subtitle && <p className="mt-2 text-sm text-slate-500">{subtitle}</p>}
 
         {/* Filter Bar */}
         <div className="mt-6 grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-5">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
             <input
               type="search"
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}
               placeholder="Search Donghua or Movies by title, genre..."
-              className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#38BDF8] focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -140,7 +142,7 @@ export default function CatalogPage({
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2.5 text-sm text-slate-200 focus:border-[#F5B942] focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               >
                 <option value="all">All Content</option>
                 <option value="donghua">Donghua Only</option>
@@ -154,7 +156,7 @@ export default function CatalogPage({
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2.5 text-sm text-slate-200 focus:border-[#F5B942] focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               >
                 <option value="all">All Status</option>
                 <option value="Ongoing">Ongoing</option>
@@ -164,11 +166,11 @@ export default function CatalogPage({
           )}
 
           <div className="relative md:col-span-3">
-            <Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
             <select
               value={selectedGenre}
               onChange={(e) => setSelectedGenre(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-9 pr-3 text-sm text-slate-200 focus:border-[#F5B942] focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm font-medium text-slate-800 focus:border-[#2563EB] focus:bg-white focus:outline-none"
             >
               {availableGenres.map((genre) => (
                 <option key={genre} value={genre}>
@@ -181,7 +183,7 @@ export default function CatalogPage({
       </div>
 
       {error && (
-        <div className="mb-6 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
+        <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           {error}
         </div>
       )}

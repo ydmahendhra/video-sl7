@@ -10,11 +10,9 @@ import {
   ExternalLink,
   Film,
   ImagePlus,
-  LayoutGrid,
   Link2,
   ListVideo,
   PlusCircle,
-  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -149,14 +147,14 @@ function ImageUrlField({
 
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-semibold text-slate-300">{label}</label>
+      <label className="mb-1.5 block text-xs font-semibold text-slate-700">{label}</label>
       <div className="flex items-center gap-2">
         <input
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#38BDF8] focus:outline-none"
+          className="flex-1 rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
         />
         <input
           ref={fileRef}
@@ -169,7 +167,7 @@ function ImageUrlField({
           type="button"
           disabled={uploading}
           onClick={() => fileRef.current?.click()}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-[#141720] px-3 py-2 text-xs font-semibold text-[#38BDF8] transition hover:border-[#38BDF8]"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-[#1D4ED8] transition hover:bg-[#2563EB] hover:text-white"
         >
           <Upload className="h-3.5 w-3.5" />
           {uploading ? 'Uploading...' : 'Upload'}
@@ -191,9 +189,9 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-white/10 bg-[#050507] p-4">
+    <div className="space-y-3 rounded-xl border border-blue-200 bg-[#F8FAFC] p-4">
       <div>
-        <label className="mb-2 block text-xs font-semibold text-slate-300">Video Provider</label>
+        <label className="mb-2 block text-xs font-semibold text-slate-700">Video Provider</label>
         <div className="grid grid-cols-2 gap-2.5">
           {[
             { id: 'rumble', label: 'Rumble' },
@@ -205,15 +203,15 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
               onClick={() => onProviderChange(option.id)}
               className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                 provider === option.id
-                  ? 'border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]'
-                  : 'border-white/10 bg-[#0E1016] text-slate-300 hover:border-white/25'
+                  ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-sm'
+                  : 'border-blue-200 bg-white text-slate-700 hover:border-[#2563EB]'
               }`}
             >
               <span
                 className={`h-2.5 w-2.5 rounded-full border ${
                   provider === option.id
-                    ? 'border-[#F5B942] bg-[#F5B942]'
-                    : 'border-slate-500 bg-transparent'
+                    ? 'border-white bg-white'
+                    : 'border-slate-400 bg-transparent'
                 }`}
               />
               {option.label}
@@ -221,7 +219,7 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
           ))}
         </div>
         {provider === 'direct' && (
-          <p className="mt-2 text-[11px] text-[#38BDF8]">
+          <p className="mt-2 text-[11px] font-medium text-[#2563EB]">
             Currently using a legacy direct video path. Switch to Rumble or YouTube anytime.
           </p>
         )}
@@ -229,7 +227,7 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
 
       {provider !== 'direct' && (
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
             {provider === 'youtube' ? 'YouTube Video URL *' : 'Rumble Video URL *'}
           </label>
           <input
@@ -241,21 +239,21 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
                 ? 'https://www.youtube.com/watch?v=... or https://youtu.be/...'
                 : 'https://rumble.com/...'
             }
-            className="w-full rounded-xl border border-white/10 bg-[#0E1016] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-[#F5B942] focus:outline-none"
+            className="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none"
           />
 
           {videoUrl.trim() && (
             <div className="mt-2 text-[11px]">
               {detected.provider === 'youtube' && detected.valid && (
-                <span className="text-emerald-400">
+                <span className="font-medium text-emerald-600">
                   Detected YouTube Video ID: <strong>{detected.videoId}</strong>
                 </span>
               )}
               {detected.provider === 'rumble' && detected.valid && (
-                <span className="text-emerald-400">Valid Rumble video URL detected.</span>
+                <span className="font-medium text-emerald-600">Valid Rumble video URL detected.</span>
               )}
               {!detected.valid && (
-                <span className="text-amber-400">
+                <span className="font-medium text-amber-600">
                   Enter a full official {provider === 'youtube' ? 'YouTube' : 'Rumble'} video URL.
                 </span>
               )}
@@ -425,7 +423,6 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
-  /* ---------- Donghua CRUD ---------- */
   async function handleDonghuaSubmit(e) {
     e.preventDefault();
     setSubmitting(true);
@@ -488,7 +485,6 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
-  /* ---------- Episodes CRUD ---------- */
   async function handleEpisodeSubmit(e) {
     e.preventDefault();
     setSubmitting(true);
@@ -558,7 +554,6 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
-  /* ---------- Movies CRUD ---------- */
   async function handleMovieSubmit(e) {
     e.preventDefault();
     setSubmitting(true);
@@ -620,7 +615,6 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
-  /* ---------- Media Library ---------- */
   async function handleSaveExternalMedia(e) {
     e.preventDefault();
     setSubmitting(true);
@@ -663,7 +657,6 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
-  /* ---------- Users ---------- */
   async function handleToggleUserPremium(user) {
     try {
       await api.updateUserSubscription(user.id, {
@@ -693,19 +686,19 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Admin Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5B942]/15 px-3 py-1 text-xs font-bold text-[#F5B942]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-[#1D4ED8]">
             <ShieldCheck className="h-3.5 w-3.5" />
             DONGHUA TAMIL ADMIN PANEL
           </span>
-          <h1 className="mt-2 font-display text-2xl font-extrabold text-white sm:text-3xl">
+          <h1 className="mt-2 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Content &amp; Streaming Management
           </h1>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-white/10 bg-[#050507] p-1">
+        <div className="flex flex-wrap gap-1.5 rounded-xl border border-blue-100 bg-[#F8FAFC] p-1">
           {TABS.map((item) => {
             const Icon = item.icon;
             return (
@@ -715,8 +708,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                 onClick={() => setTab(item.id)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition ${
                   tab === item.id
-                    ? 'bg-gradient-to-r from-[#F5B942] to-[#38BDF8] text-[#050507]'
-                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#2563EB] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-blue-50 hover:text-[#1D4ED8]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -731,8 +724,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         <div
           className={`mb-6 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
             notice.type === 'error'
-              ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
-              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+              ? 'border-rose-200 bg-rose-50 text-rose-700'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
           }`}
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -745,16 +738,16 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         <section className="space-y-8">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {[
-              { label: 'Donghua Series', value: stats?.totalDonghua ?? 0, accent: 'text-[#F5B942]' },
-              { label: 'Total Episodes', value: stats?.totalEpisodes ?? 0, accent: 'text-[#38BDF8]' },
-              { label: 'Donghua Movies', value: stats?.totalMovies ?? 0, accent: 'text-[#F5B942]' },
-              { label: 'Registered Users', value: stats?.totalUsers ?? 0, accent: 'text-[#38BDF8]' },
+              { label: 'Donghua Series', value: stats?.totalDonghua ?? 0, accent: 'text-[#2563EB]' },
+              { label: 'Total Episodes', value: stats?.totalEpisodes ?? 0, accent: 'text-[#0B1B3B]' },
+              { label: 'Donghua Movies', value: stats?.totalMovies ?? 0, accent: 'text-[#2563EB]' },
+              { label: 'Registered Users', value: stats?.totalUsers ?? 0, accent: 'text-[#0B1B3B]' },
             ].map((card) => (
               <div
                 key={card.label}
-                className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-5"
+                className="rounded-2xl border border-blue-100 bg-white p-5 shadow-cardBlue"
               >
-                <p className="text-xs font-semibold text-slate-400">{card.label}</p>
+                <p className="text-xs font-semibold text-slate-500">{card.label}</p>
                 <p className={`mt-2 font-display text-3xl font-extrabold ${card.accent}`}>
                   {card.value}
                 </p>
@@ -763,63 +756,63 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6">
-              <h2 className="font-display text-lg font-bold text-white">Quick Actions</h2>
+            <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue">
+              <h2 className="font-display text-lg font-bold text-slate-900">Quick Actions</h2>
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => setTab('donghua')}
-                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#050507] p-3 text-xs font-bold text-white hover:border-[#F5B942]"
+                  className="flex items-center gap-2 rounded-xl border border-blue-200 bg-[#F8FAFC] p-3 text-xs font-bold text-slate-800 hover:border-[#2563EB] hover:bg-blue-50"
                 >
-                  <PlusCircle className="h-4 w-4 text-[#F5B942]" />
+                  <PlusCircle className="h-4 w-4 text-[#2563EB]" />
                   Add Donghua
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab('episodes')}
-                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#050507] p-3 text-xs font-bold text-white hover:border-[#38BDF8]"
+                  className="flex items-center gap-2 rounded-xl border border-blue-200 bg-[#F8FAFC] p-3 text-xs font-bold text-slate-800 hover:border-[#2563EB] hover:bg-blue-50"
                 >
-                  <Video className="h-4 w-4 text-[#38BDF8]" />
+                  <Video className="h-4 w-4 text-[#2563EB]" />
                   Add Episode
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab('movies')}
-                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#050507] p-3 text-xs font-bold text-white hover:border-[#F5B942]"
+                  className="flex items-center gap-2 rounded-xl border border-blue-200 bg-[#F8FAFC] p-3 text-xs font-bold text-slate-800 hover:border-[#2563EB] hover:bg-blue-50"
                 >
-                  <Film className="h-4 w-4 text-[#F5B942]" />
+                  <Film className="h-4 w-4 text-[#2563EB]" />
                   Add Donghua Movie
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab('media')}
-                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#050507] p-3 text-xs font-bold text-white hover:border-[#38BDF8]"
+                  className="flex items-center gap-2 rounded-xl border border-blue-200 bg-[#F8FAFC] p-3 text-xs font-bold text-slate-800 hover:border-[#2563EB] hover:bg-blue-50"
                 >
-                  <ImagePlus className="h-4 w-4 text-[#38BDF8]" />
+                  <ImagePlus className="h-4 w-4 text-[#2563EB]" />
                   Manage Images
                 </button>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6">
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
-                <Cloud className="h-5 w-5 text-[#38BDF8]" />
+            <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue">
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                <Cloud className="h-5 w-5 text-[#2563EB]" />
                 Cloud Storage &amp; Providers
               </h2>
-              <div className="mt-4 space-y-2.5 text-xs text-slate-300">
-                <p className="flex items-center justify-between rounded-xl bg-[#050507] px-3.5 py-2.5">
+              <div className="mt-4 space-y-2.5 text-xs text-slate-700">
+                <p className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3.5 py-2.5">
                   <span>Cloudinary Image Upload</span>
                   <span
                     className={`font-bold ${
-                      cloudinaryConfigured ? 'text-emerald-400' : 'text-amber-400'
+                      cloudinaryConfigured ? 'text-emerald-600' : 'text-amber-600'
                     }`}
                   >
                     {cloudinaryConfigured ? 'Connected' : 'Use Env Vars or External URL'}
                   </span>
                 </p>
-                <p className="flex items-center justify-between rounded-xl bg-[#050507] px-3.5 py-2.5">
+                <p className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3.5 py-2.5">
                   <span>Supported Video Providers</span>
-                  <span className="font-bold text-[#F5B942]">Rumble &amp; YouTube</span>
+                  <span className="font-bold text-[#2563EB]">Rumble &amp; YouTube</span>
                 </p>
               </div>
             </div>
@@ -832,10 +825,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         <section className="grid gap-8 lg:grid-cols-12">
           <form
             onSubmit={handleDonghuaSubmit}
-            className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6 lg:col-span-5"
+            className="space-y-4 rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-5"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-white">
+              <h2 className="font-display text-lg font-bold text-slate-900">
                 {editingDonghuaId ? 'Edit Donghua' : 'Add Donghua Series'}
               </h2>
               {editingDonghuaId && (
@@ -845,7 +838,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     setEditingDonghuaId(null);
                     setDonghuaForm(EMPTY_DONGHUA_FORM);
                   }}
-                  className="text-xs font-semibold text-slate-400 hover:text-white"
+                  className="text-xs font-semibold text-slate-500 hover:text-[#2563EB]"
                 >
                   Cancel Edit
                 </button>
@@ -853,7 +846,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Donghua Title *
               </label>
               <div className="flex gap-2">
@@ -863,13 +856,13 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   value={donghuaForm.title}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, title: e.target.value })}
                   placeholder="e.g. Renegade Immortal"
-                  className="flex-1 rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:border-[#F5B942] focus:outline-none"
+                  className="flex-1 rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
                   disabled={fetchingDetails}
                   onClick={() => handleFetchDetails('donghua')}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/15 px-3 py-2 text-xs font-bold text-[#F5B942] transition hover:bg-[#F5B942]/25"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-[#1D4ED8] transition hover:bg-[#2563EB] hover:text-white"
                 >
                   <Wand2 className="h-3.5 w-3.5" />
                   {fetchingDetails ? 'Fetching...' : 'Fetch Details'}
@@ -879,7 +872,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Original / Alt Title
                 </label>
                 <input
@@ -887,15 +880,15 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   value={donghuaForm.altTitle}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, altTitle: e.target.value })}
                   placeholder="仙逆"
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">Status</label>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Status</label>
                 <select
                   value={donghuaForm.status}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, status: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 >
                   <option value="Ongoing">Ongoing</option>
                   <option value="Completed">Completed</option>
@@ -904,7 +897,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Description
               </label>
               <textarea
@@ -912,24 +905,24 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                 value={donghuaForm.description}
                 onChange={(e) => setDonghuaForm({ ...donghuaForm, description: e.target.value })}
                 placeholder="Synopsis / storyline..."
-                className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:border-[#38BDF8] focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">Year</label>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Year</label>
                 <input
                   type="number"
                   value={donghuaForm.releaseYear}
                   onChange={(e) =>
                     setDonghuaForm({ ...donghuaForm, releaseYear: e.target.value })
                   }
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Total EP
                 </label>
                 <input
@@ -938,40 +931,40 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   onChange={(e) =>
                     setDonghuaForm({ ...donghuaForm, totalEpisodes: e.target.value })
                   }
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">Rating</label>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Rating</label>
                 <input
                   type="number"
                   step="0.1"
                   value={donghuaForm.rating}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, rating: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">Genres</label>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Genres</label>
                 <input
                   type="text"
                   value={donghuaForm.genres}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, genres: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Languages
                 </label>
                 <input
                   type="text"
                   value={donghuaForm.languages}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, languages: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -998,13 +991,13 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               onUploadFile={handleCloudUploadHelper}
             />
 
-            <div className="flex flex-wrap gap-4 pt-1 text-xs text-slate-300">
+            <div className="flex flex-wrap gap-4 pt-1 text-xs text-slate-700">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
                   checked={donghuaForm.featured}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, featured: e.target.checked })}
-                  className="accent-[#F5B942]"
+                  className="accent-[#2563EB]"
                 />
                 Featured Hero
               </label>
@@ -1013,7 +1006,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   type="checkbox"
                   checked={donghuaForm.popular}
                   onChange={(e) => setDonghuaForm({ ...donghuaForm, popular: e.target.checked })}
-                  className="accent-[#38BDF8]"
+                  className="accent-[#2563EB]"
                 />
                 Popular Donghua
               </label>
@@ -1022,7 +1015,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] py-3 text-xs font-extrabold text-[#050507] shadow-goldGlow transition hover:brightness-110 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] py-3 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-50"
             >
               {editingDonghuaId ? 'Update Donghua' : 'Save Donghua Series'}
             </button>
@@ -1030,18 +1023,18 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
           {/* Existing Donghua List */}
           <div className="space-y-3 lg:col-span-7">
-            <h2 className="font-display text-lg font-bold text-white">
+            <h2 className="font-display text-lg font-bold text-slate-900">
               Published Donghua ({donghuaList.length})
             </h2>
             {donghuaList.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1016] p-10 text-center text-sm text-slate-400">
+              <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-10 text-center text-sm text-slate-500">
                 No Donghua available yet. Create one using the form on the left.
               </div>
             ) : (
               donghuaList.map((item) => (
                 <div
                   key={item.slug}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-4"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-cardBlue"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3.5">
                     <img
@@ -1053,10 +1046,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       className="h-16 w-12 shrink-0 rounded-lg object-cover"
                     />
                     <div className="min-w-0">
-                      <h3 className="truncate font-display text-sm font-bold text-white">
+                      <h3 className="truncate font-display text-sm font-bold text-slate-900">
                         {item.title}
                       </h3>
-                      <p className="mt-0.5 text-xs text-slate-400">
+                      <p className="mt-0.5 text-xs text-slate-500">
                         {item.status} • {item.episodeCount} EP • {item.releaseYear}
                       </p>
                     </div>
@@ -1068,21 +1061,21 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         setEpisodeForm((prev) => ({ ...prev, donghuaId: item._id }));
                         setTab('episodes');
                       }}
-                      className="rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2.5 py-1.5 text-xs font-semibold text-[#38BDF8]"
+                      className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#2563EB] hover:text-white"
                     >
                       Episodes
                     </button>
                     <button
                       type="button"
                       onClick={() => startEditDonghua(item)}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-[#F5B942]"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-[#2563EB]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteDonghua(item)}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-rose-400"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1099,10 +1092,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         <section className="grid gap-8 lg:grid-cols-12">
           <form
             onSubmit={handleEpisodeSubmit}
-            className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6 lg:col-span-5"
+            className="space-y-4 rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-5"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-white">
+              <h2 className="font-display text-lg font-bold text-slate-900">
                 {editingEpisodeId ? 'Edit Episode' : 'Add Donghua Episode'}
               </h2>
               {editingEpisodeId && (
@@ -1112,7 +1105,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     setEditingEpisodeId(null);
                     setEpisodeForm((prev) => ({ ...EMPTY_EPISODE_FORM, donghuaId: prev.donghuaId }));
                   }}
-                  className="text-xs font-semibold text-slate-400 hover:text-white"
+                  className="text-xs font-semibold text-slate-500 hover:text-[#2563EB]"
                 >
                   Cancel Edit
                 </button>
@@ -1120,14 +1113,14 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Select Donghua *
               </label>
               <select
                 required
                 value={episodeForm.donghuaId}
                 onChange={(e) => setEpisodeForm({ ...episodeForm, donghuaId: e.target.value })}
-                className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2.5 text-xs text-white focus:border-[#F5B942] focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2.5 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               >
                 <option value="">Choose a Donghua series...</option>
                 {donghuaList.map((d) => (
@@ -1140,7 +1133,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Episode #
                 </label>
                 <input
@@ -1155,11 +1148,11 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       title: editingEpisodeId ? episodeForm.title : `Episode ${e.target.value}`,
                     })
                   }
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Duration
                 </label>
                 <input
@@ -1167,13 +1160,13 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   value={episodeForm.duration}
                   onChange={(e) => setEpisodeForm({ ...episodeForm, duration: e.target.value })}
                   placeholder="24:00"
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Episode Title
               </label>
               <input
@@ -1181,12 +1174,12 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                 required
                 value={episodeForm.title}
                 onChange={(e) => setEpisodeForm({ ...episodeForm, title: e.target.value })}
-                className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Access Type
               </label>
               <div className="grid grid-cols-2 gap-2.5">
@@ -1198,9 +1191,9 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     className={`rounded-xl border py-2 text-xs font-bold capitalize transition ${
                       episodeForm.accessType === type
                         ? type === 'premium'
-                          ? 'border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]'
-                          : 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
-                        : 'border-white/10 bg-[#050507] text-slate-400'
+                          ? 'border-[#0B1B3B] bg-[#0B1B3B] text-white'
+                          : 'border-[#2563EB] bg-[#2563EB] text-white'
+                        : 'border-blue-200 bg-[#F8FAFC] text-slate-600'
                     }`}
                   >
                     {type}
@@ -1229,7 +1222,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             <button
               type="submit"
               disabled={submitting || !episodeForm.donghuaId}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] py-3 text-xs font-extrabold text-[#050507] shadow-goldGlow transition hover:brightness-110 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] py-3 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-50"
             >
               {editingEpisodeId ? 'Update Episode' : 'Publish Episode'}
             </button>
@@ -1237,58 +1230,60 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
           {/* Episodes List */}
           <div className="space-y-3 lg:col-span-7">
-            <h2 className="font-display text-lg font-bold text-white">
+            <h2 className="font-display text-lg font-bold text-slate-900">
               Episodes ({episodesList.length})
             </h2>
             {episodesList.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1016] p-10 text-center text-sm text-slate-400">
+              <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-10 text-center text-sm text-slate-500">
                 No episodes added for this Donghua yet.
               </div>
             ) : (
               episodesList.map((ep) => (
                 <div
                   key={ep.id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-4"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-white p-4 shadow-cardBlue"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-[#F5B942]/15 px-2 py-0.5 text-xs font-bold text-[#F5B942]">
+                      <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-[#1D4ED8]">
                         EP {ep.episodeNumber}
                       </span>
-                      <span className="rounded bg-[#38BDF8]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[#38BDF8]">
+                      <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#2563EB]">
                         {ep.videoProvider || 'youtube'}
                       </span>
                       <span
                         className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                           ep.accessType === 'premium'
-                            ? 'bg-[#F5B942] text-[#050507]'
-                            : 'bg-emerald-500/15 text-emerald-300'
+                            ? 'bg-[#0B1B3B] text-sky-300'
+                            : 'bg-emerald-100 text-emerald-700'
                         }`}
                       >
                         {ep.accessType}
                       </span>
                     </div>
-                    <h3 className="mt-1 font-display text-sm font-bold text-white">{ep.title}</h3>
+                    <h3 className="mt-1 font-display text-sm font-bold text-slate-900">
+                      {ep.title}
+                    </h3>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <Link
                       to={`/watch/${ep.donghuaSlug}/${ep.episodeNumber}`}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-[#38BDF8]"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-[#2563EB]"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
                     <button
                       type="button"
                       onClick={() => startEditEpisode(ep)}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-[#F5B942]"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-[#2563EB]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteEpisode(ep)}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-rose-400"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1305,10 +1300,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         <section className="grid gap-8 lg:grid-cols-12">
           <form
             onSubmit={handleMovieSubmit}
-            className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6 lg:col-span-5"
+            className="space-y-4 rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-5"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-white">
+              <h2 className="font-display text-lg font-bold text-slate-900">
                 {editingMovieId ? 'Edit Donghua Movie' : 'Add Donghua Movie'}
               </h2>
               {editingMovieId && (
@@ -1318,7 +1313,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     setEditingMovieId(null);
                     setMovieForm(EMPTY_MOVIE_FORM);
                   }}
-                  className="text-xs font-semibold text-slate-400 hover:text-white"
+                  className="text-xs font-semibold text-slate-500 hover:text-[#2563EB]"
                 >
                   Cancel Edit
                 </button>
@@ -1326,7 +1321,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Movie Title *
               </label>
               <div className="flex gap-2">
@@ -1336,13 +1331,13 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   value={movieForm.title}
                   onChange={(e) => setMovieForm({ ...movieForm, title: e.target.value })}
                   placeholder="e.g. Battle Through the Heavens Movie"
-                  className="flex-1 rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:border-[#F5B942] focus:outline-none"
+                  className="flex-1 rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
                   disabled={fetchingDetails}
                   onClick={() => handleFetchDetails('movie')}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/15 px-3 py-2 text-xs font-bold text-[#F5B942]"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-[#1D4ED8] hover:bg-[#2563EB] hover:text-white"
                 >
                   <Wand2 className="h-3.5 w-3.5" />
                   {fetchingDetails ? 'Fetching...' : 'Fetch Details'}
@@ -1351,46 +1346,46 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Description
               </label>
               <textarea
                 rows={3}
                 value={movieForm.description}
                 onChange={(e) => setMovieForm({ ...movieForm, description: e.target.value })}
-                className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">Year</label>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Year</label>
                 <input
                   type="number"
                   value={movieForm.releaseYear}
                   onChange={(e) => setMovieForm({ ...movieForm, releaseYear: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Duration
                 </label>
                 <input
                   type="text"
                   value={movieForm.duration}
                   onChange={(e) => setMovieForm({ ...movieForm, duration: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">Rating</label>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Rating</label>
                 <input
                   type="number"
                   step="0.1"
                   value={movieForm.rating}
                   onChange={(e) => setMovieForm({ ...movieForm, rating: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -1418,7 +1413,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             />
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Access Type
               </label>
               <div className="grid grid-cols-2 gap-2.5">
@@ -1430,9 +1425,9 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     className={`rounded-xl border py-2 text-xs font-bold capitalize transition ${
                       movieForm.accessType === type
                         ? type === 'premium'
-                          ? 'border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]'
-                          : 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
-                        : 'border-white/10 bg-[#050507] text-slate-400'
+                          ? 'border-[#0B1B3B] bg-[#0B1B3B] text-white'
+                          : 'border-[#2563EB] bg-[#2563EB] text-white'
+                        : 'border-blue-200 bg-[#F8FAFC] text-slate-600'
                     }`}
                   >
                     {type}
@@ -1451,7 +1446,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] py-3 text-xs font-extrabold text-[#050507] shadow-goldGlow transition hover:brightness-110 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] py-3 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-50"
             >
               {editingMovieId ? 'Update Donghua Movie' : 'Publish Donghua Movie'}
             </button>
@@ -1459,18 +1454,18 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
           {/* Movies List */}
           <div className="space-y-3 lg:col-span-7">
-            <h2 className="font-display text-lg font-bold text-white">
+            <h2 className="font-display text-lg font-bold text-slate-900">
               Donghua Movies ({moviesList.length})
             </h2>
             {moviesList.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1016] p-10 text-center text-sm text-slate-400">
+              <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-10 text-center text-sm text-slate-500">
                 No Donghua Movies available yet.
               </div>
             ) : (
               moviesList.map((movie) => (
                 <div
                   key={movie.slug}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-4"
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-cardBlue"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3.5">
                     <img
@@ -1482,10 +1477,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       className="h-16 w-12 shrink-0 rounded-lg object-cover"
                     />
                     <div className="min-w-0">
-                      <h3 className="truncate font-display text-sm font-bold text-white">
+                      <h3 className="truncate font-display text-sm font-bold text-slate-900">
                         {movie.title}
                       </h3>
-                      <p className="mt-0.5 text-xs text-slate-400">
+                      <p className="mt-0.5 text-xs text-slate-500">
                         {movie.videoProvider?.toUpperCase()} • {movie.accessType?.toUpperCase()} •{' '}
                         {movie.duration}
                       </p>
@@ -1494,21 +1489,21 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   <div className="flex items-center gap-2">
                     <Link
                       to={`/watch/movie/${movie.slug}`}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-[#38BDF8]"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-[#2563EB]"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
                     <button
                       type="button"
                       onClick={() => startEditMovie(movie)}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-[#F5B942]"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-[#2563EB]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteMovie(movie)}
-                      className="rounded-lg border border-white/10 bg-white/5 p-2 text-slate-300 hover:text-rose-400"
+                      className="rounded-lg border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1525,15 +1520,15 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         <section className="space-y-8">
           <div className="grid gap-6 md:grid-cols-2">
             {/* Upload Image to Cloud Storage */}
-            <div className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6">
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
-                <Cloud className="h-5 w-5 text-[#38BDF8]" />
+            <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue">
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                <Cloud className="h-5 w-5 text-[#2563EB]" />
                 Upload Image to Cloud Storage
               </h2>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-500">
                 Status:{' '}
                 <strong
-                  className={cloudinaryConfigured ? 'text-emerald-400' : 'text-amber-400'}
+                  className={cloudinaryConfigured ? 'text-emerald-600' : 'text-amber-600'}
                 >
                   {cloudinaryConfigured
                     ? 'Cloudinary Configured & Ready'
@@ -1549,20 +1544,20 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     setCloudMediaForm({ ...cloudMediaForm, label: e.target.value })
                   }
                   placeholder="Optional label (e.g. Renegade Immortal Banner)"
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
                 <select
                   value={cloudMediaForm.kind}
                   onChange={(e) =>
                     setCloudMediaForm({ ...cloudMediaForm, kind: e.target.value })
                   }
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 >
                   <option value="poster">Poster</option>
                   <option value="cover">Cover</option>
                   <option value="banner">Banner</option>
                   <option value="thumbnail">Thumbnail</option>
-                  <option value="logo">Logo</option>
+                  <option value="logo">Site &amp; Player Logo</option>
                 </select>
 
                 <input
@@ -1576,7 +1571,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   type="button"
                   disabled={submitting}
                   onClick={() => cloudMediaFileRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] py-2.5 text-xs font-extrabold text-[#050507]"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2563EB] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1D4ED8]"
                 >
                   <Upload className="h-4 w-4" />
                   Select &amp; Upload Image
@@ -1587,13 +1582,13 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             {/* Save External Image URL */}
             <form
               onSubmit={handleSaveExternalMedia}
-              className="rounded-2xl border border-white/[0.08] bg-[#0E1016] p-6"
+              className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue"
             >
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
-                <Link2 className="h-5 w-5 text-[#F5B942]" />
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                <Link2 className="h-5 w-5 text-[#2563EB]" />
                 Add External Image URL
               </h2>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-500">
                 Save authorized external HTTPS image links (posters, banners, covers) without
                 storing files on Vercel local disk.
               </p>
@@ -1606,14 +1601,14 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     setExternalMediaForm({ ...externalMediaForm, label: e.target.value })
                   }
                   placeholder="Label (e.g. Soul Land Cover or Brand Logo)"
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
                 <select
                   value={externalMediaForm.kind}
                   onChange={(e) =>
                     setExternalMediaForm({ ...externalMediaForm, kind: e.target.value })
                   }
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 >
                   <option value="poster">Poster</option>
                   <option value="cover">Cover</option>
@@ -1629,12 +1624,12 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     setExternalMediaForm({ ...externalMediaForm, url: e.target.value })
                   }
                   placeholder="https://..."
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#F5B942]/50 bg-[#F5B942]/15 py-2.5 text-xs font-extrabold text-[#F5B942] hover:bg-[#F5B942]/25"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 py-2.5 text-xs font-extrabold text-[#1D4ED8] hover:bg-[#2563EB] hover:text-white"
                 >
                   Save External URL
                 </button>
@@ -1644,11 +1639,11 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
           {/* Saved Media Grid */}
           <div>
-            <h2 className="mb-4 font-display text-lg font-bold text-white">
+            <h2 className="mb-4 font-display text-lg font-bold text-slate-900">
               Saved Media Library ({mediaAssets.length})
             </h2>
             {mediaAssets.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1016] p-10 text-center text-sm text-slate-400">
+              <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-10 text-center text-sm text-slate-500">
                 No uploaded or external media assets yet.
               </div>
             ) : (
@@ -1656,7 +1651,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                 {mediaAssets.map((asset) => (
                   <div
                     key={asset.id}
-                    className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0E1016]"
+                    className="overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue"
                   >
                     <img
                       src={asset.url}
@@ -1667,8 +1662,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       className="aspect-[3/4] w-full object-cover"
                     />
                     <div className="p-3">
-                      <p className="truncate text-xs font-bold text-white">{asset.label}</p>
-                      <p className="mt-0.5 text-[10px] uppercase text-[#38BDF8]">
+                      <p className="truncate text-xs font-bold text-slate-900">{asset.label}</p>
+                      <p className="mt-0.5 text-[10px] font-semibold uppercase text-[#2563EB]">
                         {asset.kind} • {asset.provider}
                       </p>
                       <div className="mt-2.5 flex gap-2">
@@ -1678,7 +1673,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                             navigator.clipboard?.writeText(asset.url);
                             showNotice('success', 'Copied image URL to clipboard.');
                           }}
-                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-[#050507] py-1.5 text-[11px] font-semibold text-slate-200 hover:border-[#F5B942]"
+                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-blue-200 bg-[#F8FAFC] py-1.5 text-[11px] font-semibold text-slate-700 hover:border-[#2563EB] hover:text-[#2563EB]"
                         >
                           <Copy className="h-3 w-3" />
                           Copy URL
@@ -1686,7 +1681,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         <button
                           type="button"
                           onClick={() => handleDeleteMedia(asset)}
-                          className="rounded-lg border border-white/10 bg-[#050507] px-2 py-1.5 text-slate-400 hover:text-rose-400"
+                          className="rounded-lg border border-blue-100 bg-[#F8FAFC] px-2 py-1.5 text-slate-500 hover:text-rose-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1703,11 +1698,11 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       {/* TAB: USERS */}
       {tab === 'users' && (
         <section className="space-y-4">
-          <h2 className="font-display text-lg font-bold text-white">
+          <h2 className="font-display text-lg font-bold text-slate-900">
             Registered Users ({usersList.length})
           </h2>
           {usersList.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/15 bg-[#0E1016] p-10 text-center text-sm text-slate-400">
+            <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-10 text-center text-sm text-slate-500">
               No registered users yet.
             </div>
           ) : (
@@ -1715,25 +1710,25 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               {usersList.map((user) => (
                 <div
                   key={user.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0E1016] p-4"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-cardBlue"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-display text-sm font-bold text-white">
+                      <span className="font-display text-sm font-bold text-slate-900">
                         {user.displayName}
                       </span>
                       {user.premiumStatus ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F5B942] px-2.5 py-0.5 text-[10px] font-extrabold text-[#050507]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1B3B] px-2.5 py-0.5 text-[10px] font-extrabold text-sky-300">
                           <Crown className="h-2.5 w-2.5" />
                           PREMIUM
                         </span>
                       ) : (
-                        <span className="rounded-full border border-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-slate-400">
+                        <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700">
                           FREE PLAN
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-slate-400">Mobile: {user.mobileNumber}</p>
+                    <p className="mt-1 text-xs text-slate-500">Mobile: {user.mobileNumber}</p>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -1742,8 +1737,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       onClick={() => handleToggleUserPremium(user)}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                         user.premiumStatus
-                          ? 'border border-white/15 bg-white/5 text-slate-200 hover:border-rose-400'
-                          : 'bg-gradient-to-r from-[#F5B942] to-[#38BDF8] text-[#050507]'
+                          ? 'border border-blue-200 bg-[#F8FAFC] text-slate-700 hover:border-rose-400 hover:text-rose-600'
+                          : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
                       }`}
                     >
                       <Sparkles className="h-3.5 w-3.5" />
@@ -1752,7 +1747,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     <button
                       type="button"
                       onClick={() => handleDeleteUser(user)}
-                      className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-400 hover:text-rose-400"
+                      className="rounded-xl border border-blue-100 bg-[#F8FAFC] p-2 text-slate-500 hover:text-rose-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

@@ -12,7 +12,7 @@ const userSchema = new mongoose.Schema(
       enum: ['Tamil', 'English', 'Chinese'],
       default: 'Tamil',
     },
-    avatarColor: { type: String, default: 'from-[#F5B942] to-[#38BDF8]' },
+    avatarColor: { type: String, default: 'from-[#1D4ED8] to-[#38BDF8]' },
     role: { type: String, default: 'user', enum: ['user'], immutable: true },
     premiumStatus: { type: Boolean, default: false },
     subscriptionStart: { type: Date, default: null },
@@ -52,12 +52,42 @@ const subscriptionSchema = new mongoose.Schema(
   { timestamps: true, collection: 'subscriptions' }
 );
 
+const commentSchema = new mongoose.Schema(
+  {
+    targetType: {
+      type: String,
+      enum: ['episode', 'movie'],
+      required: true,
+      index: true,
+    },
+    targetId: { type: String, required: true, trim: true, index: true },
+    parentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Comment',
+      default: null,
+      index: true,
+    },
+    userId: { type: String, required: true, index: true },
+    authorName: { type: String, required: true, trim: true },
+    authorRole: { type: String, enum: ['user', 'admin'], default: 'user' },
+    authorLanguage: { type: String, default: 'Tamil' },
+    authorPremium: { type: Boolean, default: false },
+    authorAvatarColor: { type: String, default: 'from-[#1D4ED8] to-[#38BDF8]' },
+    content: { type: String, required: true, maxlength: 1000 },
+    editedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'comments' }
+);
+
+commentSchema.index({ targetType: 1, targetId: 1, createdAt: -1 });
+
 function getUserModels() {
   const db = getUserDb();
   return {
     User: db.models.User || db.model('User', userSchema),
     WatchHistory: db.models.WatchHistory || db.model('WatchHistory', watchHistorySchema),
     Subscription: db.models.Subscription || db.model('Subscription', subscriptionSchema),
+    Comment: db.models.Comment || db.model('Comment', commentSchema),
   };
 }
 

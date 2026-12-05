@@ -108,6 +108,33 @@ export const api = {
     return { ok: res.ok, status: res.status, data };
   },
 
+  /* -------- Comments -------- */
+  getComments(targetType, targetId) {
+    return request(
+      `/comments/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`
+    );
+  },
+
+  createComment(payload) {
+    return request('/comments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateComment(commentId, payload) {
+    return request(`/comments/${encodeURIComponent(commentId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteComment(commentId) {
+    return request(`/comments/${encodeURIComponent(commentId)}`, {
+      method: 'DELETE',
+    });
+  },
+
   /* -------- Authenticated User -------- */
   getUserProfile() {
     return request('/user/profile');

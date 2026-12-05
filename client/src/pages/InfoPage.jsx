@@ -7,7 +7,7 @@ const INFO_CONTENT = {
     icon: Tv,
     paragraphs: [
       'DONGHUA TAMIL is a dedicated streaming portal focused exclusively on Chinese 3D and 2D Donghua series and Donghua Movies.',
-      'Videos are embedded via official supported platforms such as YouTube and Rumble directly inside our unified Watch page, while authenticated Premium access is securely verified on our backend.',
+      'Videos are embedded via official supported platforms directly inside our unified Watch page, while authenticated Premium access is securely verified on our backend.',
     ],
   },
   contact: {
@@ -22,7 +22,7 @@ const INFO_CONTENT = {
     title: 'Privacy Policy',
     icon: ShieldCheck,
     paragraphs: [
-      'DONGHUA TAMIL stores only essential account credentials (mobile number and salted password hash), watch history, watchlist items, and subscription records needed to operate the service.',
+      'DONGHUA TAMIL stores only essential account credentials (mobile number and salted password hash), watch history, watchlist items, comments, and subscription records needed to operate the service.',
       'Authentication tokens are transmitted via HTTP-only cookies and are never sold or shared with unrelated parties.',
     ],
   },
@@ -30,7 +30,7 @@ const INFO_CONTENT = {
     title: 'DMCA & Copyright Policy',
     icon: Scale,
     paragraphs: [
-      'DONGHUA TAMIL respects intellectual property rights. This platform does not store or host third-party platform video files on its server; supported external videos are loaded through official third-party embeds (YouTube / Rumble) subject to each platform’s embedding permissions.',
+      'DONGHUA TAMIL respects intellectual property rights. This platform does not store or host third-party platform video files on its server; external streams are loaded through official third-party embeds subject to each platform’s embedding permissions.',
       'If you are a copyright owner and believe an embedded link should be removed, contact our team with the exact page URL and proof of ownership for prompt review.',
     ],
   },
@@ -50,12 +50,12 @@ export default function InfoPage({ type = 'about' }) {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <div className="rounded-3xl border border-white/[0.08] bg-[#0E1016] p-8 sm:p-10">
-        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942]">
+      <div className="rounded-3xl border border-blue-100 bg-white p-8 shadow-cardBlue sm:p-10">
+        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]">
           <Icon className="h-6 w-6" />
         </div>
-        <h1 className="font-display text-3xl font-extrabold text-white">{info.title}</h1>
-        <div className="mt-5 space-y-4 text-sm leading-relaxed text-slate-300">
+        <h1 className="font-display text-3xl font-extrabold text-slate-900">{info.title}</h1>
+        <div className="mt-5 space-y-4 text-sm leading-relaxed text-slate-600">
           {info.paragraphs.map((text, idx) => (
             <p key={idx}>{text}</p>
           ))}
@@ -63,7 +63,7 @@ export default function InfoPage({ type = 'about' }) {
         <div className="mt-8">
           <Link
             to="/"
-            className="inline-flex items-center rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8] px-6 py-2.5 text-xs font-bold text-[#050507]"
+            className="inline-flex items-center rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#1D4ED8]"
           >
             Back to Home
           </Link>

@@ -1,0 +1,460 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertCircle,
+  Check,
+  CornerDownRight,
+  Crown,
+  Edit3,
+  LogIn,
+  MessageSquare,
+  Send,
+  ShieldCheck,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
+import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+
+function formatCommentDate(isoString) {
+  if (!isoString) return '';
+  try {
+    return new Date(isoString).toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function CommentCard({
+  comment,
+  account,
+  isReply = false,
+  onReplySubmit,
+  onEditSubmit,
+  onDelete,
+  busyId,
+}) {
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState(comment.content);
+
+  const isOwner = Boolean(account && String(account.id) === String(comment.userId));
+  const isBusy = busyId === comment.id;
+
+  async function handleSaveEdit(e) {
+    e.preventDefault();
+    const ok = await onEditSubmit(comment.id, editText);
+    if (ok) setEditing(false);
+  }
+
+  async function handleSendReply(e) {
+    e.preventDefault();
+    const ok = await onReplySubmit(comment.id, replyText);
+    if (ok) {
+      setReplyText('');
+      setReplyOpen(false);
+    }
+  }
+
+  return (
+    <div
+      className={
+        isReply
+          ? 'rounded-xl border border-blue-100 bg-[#F8FAFC] p-3.5'
+          : 'rounded-xl border border-blue-100 bg-white p-4 shadow-sm'
+      }
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr ${
+              comment.authorAvatarColor || 'from-[#1D4ED8] to-[#38BDF8]'
+            } text-white shadow-sm`}
+          >
+            <User className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate font-display text-sm font-bold text-slate-900">
+                {comment.authorName}
+              </span>
+              {comment.authorRole === 'admin' ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-bold text-white">
+                  <ShieldCheck className="h-2.5 w-2.5 text-sky-300" />
+                  Admin
+                </span>
+              ) : comment.authorPremium ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  <Crown className="h-2.5 w-2.5" />
+                  VIP
+                </span>
+              ) : null}
+              {comment.authorLanguage && (
+                <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                  {comment.authorLanguage}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              {formatCommentDate(comment.createdAt)}
+              {comment.editedAt && <span className="ml-1.5 text-blue-600">(edited)</span>}
+            </p>
+          </div>
+        </div>
+
+        {/* Owner Actions */}
+        {isOwner && !editing && (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setEditText(comment.content);
+                setEditing(true);
+              }}
+              title="Edit comment"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600 disabled:opacity-50"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onDelete(comment.id)}
+              title="Delete comment"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Content or Edit Box */}
+      {editing ? (
+        <form onSubmit={handleSaveEdit} className="mt-3 space-y-2">
+          <textarea
+            rows={2}
+            required
+            maxLength={1000}
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+            className="w-full rounded-xl border border-blue-300 bg-[#F8FAFC] p-2.5 text-sm text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isBusy || !editText.trim()}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-50"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Save
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
+          {comment.content}
+        </p>
+      )}
+
+      {/* Reply Button (Top-level comments only) */}
+      {!isReply && account && !editing && (
+        <div className="mt-2.5 flex items-center">
+          <button
+            type="button"
+            onClick={() => setReplyOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 transition hover:text-blue-800"
+          >
+            <CornerDownRight className="h-3.5 w-3.5" />
+            {replyOpen ? 'Cancel Reply' : 'Reply'}
+          </button>
+        </div>
+      )}
+
+      {/* Reply Composer */}
+      {!isReply && replyOpen && (
+        <form onSubmit={handleSendReply} className="mt-3 space-y-2 border-t border-blue-50 pt-3">
+          <textarea
+            rows={2}
+            required
+            maxLength={1000}
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            placeholder={`Reply to ${comment.authorName}...`}
+            className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] p-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReplyOpen(false)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isBusy || !replyText.trim()}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-50"
+            >
+              <Send className="h-3 w-3" />
+              Post Reply
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Nested Replies */}
+      {!isReply && Array.isArray(comment.replies) && comment.replies.length > 0 && (
+        <div className="mt-3 space-y-2.5 border-l-2 border-blue-200 pl-3.5 sm:pl-4">
+          {comment.replies.map((reply) => (
+            <CommentCard
+              key={reply.id}
+              comment={reply}
+              account={account}
+              isReply
+              onReplySubmit={onReplySubmit}
+              onEditSubmit={onEditSubmit}
+              onDelete={onDelete}
+              busyId={busyId}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function CommentsSection({ targetType, targetId, returnPath }) {
+  const { account } = useAuth();
+  const [comments, setComments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [newComment, setNewComment] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState('');
+
+  const loadComments = useCallback(async () => {
+    if (!targetType || !targetId) {
+      setComments([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const list = await api.getComments(targetType, targetId);
+      setComments(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setError(err.message || 'Unable to load comments.');
+    } finally {
+      setLoading(false);
+    }
+  }, [targetType, targetId]);
+
+  useEffect(() => {
+    loadComments();
+  }, [loadComments]);
+
+  async function handlePostComment(e) {
+    e.preventDefault();
+    if (!newComment.trim()) return;
+    setPosting(true);
+    setError('');
+    try {
+      await api.createComment({
+        targetType,
+        targetId,
+        content: newComment,
+      });
+      setNewComment('');
+      await loadComments();
+    } catch (err) {
+      setError(err.message || 'Unable to post comment.');
+    } finally {
+      setPosting(false);
+    }
+  }
+
+  async function handleReplySubmit(parentId, content) {
+    setBusyId(parentId);
+    setError('');
+    try {
+      await api.createComment({
+        targetType,
+        targetId,
+        parentId,
+        content,
+      });
+      await loadComments();
+      return true;
+    } catch (err) {
+      setError(err.message || 'Unable to post reply.');
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleEditSubmit(commentId, content) {
+    setBusyId(commentId);
+    setError('');
+    try {
+      await api.updateComment(commentId, { content });
+      await loadComments();
+      return true;
+    } catch (err) {
+      setError(err.message || 'Unable to update comment.');
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDelete(commentId) {
+    if (!window.confirm('Delete this comment?')) return;
+    setBusyId(commentId);
+    setError('');
+    try {
+      await api.deleteComment(commentId);
+      await loadComments();
+    } catch (err) {
+      setError(err.message || 'Unable to delete comment.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const totalCount = comments.reduce(
+    (sum, item) => sum + 1 + (Array.isArray(item.replies) ? item.replies.length : 0),
+    0
+  );
+
+  return (
+    <section className="mt-6 rounded-2xl border border-blue-100 bg-white p-5 shadow-cardBlue sm:p-6">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
+            <MessageSquare className="h-4.5 w-4.5" />
+          </span>
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Comments ({totalCount})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Share your thoughts and discuss this episode with the community
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
+          {error}
+        </div>
+      )}
+
+      {/* Composer */}
+      {account ? (
+        <form
+          onSubmit={handlePostComment}
+          className="mb-6 rounded-xl border border-blue-100 bg-[#F8FAFC] p-4"
+        >
+          <div className="mb-2.5 flex items-center gap-2">
+            <div
+              className={`flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-tr ${
+                account.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]'
+              } text-white`}
+            >
+              <User className="h-3.5 w-3.5" />
+            </div>
+            <span className="text-xs font-bold text-slate-800">{account.displayName}</span>
+          </div>
+
+          <textarea
+            rows={3}
+            required
+            maxLength={1000}
+            value={newComment}
+            onChange={(e) => setNewComment(e.target.value)}
+            placeholder="Write your comment here..."
+            className="w-full rounded-xl border border-blue-200 bg-white p-3 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+          />
+
+          <div className="mt-2.5 flex items-center justify-between">
+            <span className="text-[11px] text-slate-400">{newComment.length} / 1000</span>
+            <button
+              type="submit"
+              disabled={posting || !newComment.trim()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:from-[#1E40AF] hover:to-[#1D4ED8] disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {posting ? 'Posting...' : 'Post Comment'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+          <p className="text-xs font-medium text-slate-700 sm:text-sm">
+            Please log in to write comments or reply to other viewers.
+          </p>
+          <Link
+            to="/login"
+            state={{ from: returnPath }}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            Login to Comment
+          </Link>
+        </div>
+      )}
+
+      {/* Comments List */}
+      {loading ? (
+        <div className="space-y-3">
+          <div className="h-20 rounded-xl skeleton-shimmer" />
+          <div className="h-20 rounded-xl skeleton-shimmer" />
+        </div>
+      ) : comments.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-blue-200 bg-[#F8FAFC] px-4 py-8 text-center">
+          <MessageSquare className="mx-auto h-7 w-7 text-blue-300" />
+          <p className="mt-2 text-sm font-semibold text-slate-700">No comments yet.</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Be the first to share your thoughts on this video!
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3.5">
+          {comments.map((comment) => (
+            <CommentCard
+              key={comment.id}
+              comment={comment}
+              account={account}
+              onReplySubmit={handleReplySubmit}
+              onEditSubmit={handleEditSubmit}
+              onDelete={handleDelete}
+              busyId={busyId}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

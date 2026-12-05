@@ -7,7 +7,7 @@ const DEFAULT_PROFILE = {
   displayName: 'Donghua Fan',
   bio: 'Watching the best Chinese Donghua & Donghua Movies in Tamil Dub and Subtitles.',
   preferredLanguage: 'Tamil',
-  avatarColor: 'from-[#F5B942] to-[#38BDF8]',
+  avatarColor: 'from-[#1D4ED8] to-[#38BDF8]',
 };
 
 /**

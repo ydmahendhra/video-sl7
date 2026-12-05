@@ -1,18 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#111218"/>
-      <stop offset="100%" stop-color="#050507"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EFF6FF" />
+      <stop offset="100%" stop-color="#DBEAFE" />
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="40%" r="50%">
-      <stop offset="0%" stop-color="#F5B942" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#050507" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="accent" x1="120" y1="220" x2="280" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
   </defs>
-  <rect width="400" height="560" fill="url(#bg)"/>
-  <rect width="400" height="560" fill="url(#glow)"/>
-  <circle cx="200" cy="220" r="76" fill="#F5B942" fill-opacity="0.08" stroke="#F5B942" stroke-width="2" stroke-opacity="0.65"/>
-  <polygon points="184,190 184,250 232,220" fill="#38BDF8"/>
-  <text x="200" y="345" text-anchor="middle" fill="#F5B942" font-family="sans-serif" font-size="18" font-weight="800" letter-spacing="2">DONGHUA TAMIL</text>
-  <text x="200" y="376" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="13" letter-spacing="1.5">IMAGE UNAVAILABLE</text>
+  <rect width="400" height="600" fill="url(#bg)" />
+  <rect x="18" y="18" width="364" height="564" rx="18" stroke="#2563EB" stroke-opacity="0.22" stroke-width="2" />
+  <circle cx="200" cy="255" r="54" fill="#FFFFFF" stroke="url(#accent)" stroke-width="3" />
+  <polygon points="188,233 224,255 188,277" fill="#1D4ED8" />
+  <text x="200" y="348" text-anchor="middle" fill="#0B1B3B" font-family="Outfit, Inter, sans-serif" font-size="22" font-weight="800" letter-spacing="2">DONGHUA TAMIL</text>
+  <text x="200" y="376" text-anchor="middle" fill="#2563EB" font-family="Inter, sans-serif" font-size="13" font-weight="600" letter-spacing="1.5">IMAGE UNAVAILABLE</text>
 </svg>

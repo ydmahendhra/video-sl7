@@ -54,29 +54,31 @@ export default function LoginPage() {
 
   return (
     <main className="mx-auto flex max-w-md flex-col justify-center px-4 py-12 sm:py-16">
-      <div className="rounded-3xl border border-white/[0.08] bg-[#0E1016] p-7 shadow-2xl sm:p-8">
-        {/* Custom Logo */}
+      <div className="rounded-3xl border border-blue-100 bg-white p-7 shadow-blueGlow sm:p-8">
+        {/* Custom Logo framed cleanly for Blue + White card */}
         <div className="mb-6 text-center">
-          <img
-            src={brandLogo || '/logo.png'}
-            alt="DONGHUA TAMIL"
-            onError={(e) => {
-              e.currentTarget.src = '/logo.png';
-            }}
-            className="mx-auto h-10 w-auto object-contain"
-          />
-          <h1 className="mt-4 font-display text-2xl font-extrabold text-white">
+          <div className="mx-auto inline-flex items-center rounded-xl border border-blue-900/20 bg-[#050814] px-3.5 py-2 shadow-sm">
+            <img
+              src={brandLogo || '/logo.png'}
+              alt="DONGHUA TAMIL"
+              onError={(e) => {
+                e.currentTarget.src = '/logo.png';
+              }}
+              className="h-8 w-auto object-contain"
+            />
+          </div>
+          <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-900">
             {mode === 'login' ? 'Sign in to Donghua Tamil' : 'Create User Account'}
           </h1>
-          <p className="mt-1.5 text-xs text-slate-400">
+          <p className="mt-1.5 text-xs text-slate-500">
             {mode === 'login'
               ? 'Sign in with your mobile number and password'
-              : 'Register for watch history, saved watchlist, and Premium Donghua access'}
+              : 'Register for comments, watch history, watchlist, and Premium Donghua access'}
           </p>
         </div>
 
         {/* Mode Tabs */}
-        <div className="mb-6 grid grid-cols-2 rounded-xl border border-white/10 bg-[#050507] p-1">
+        <div className="mb-6 grid grid-cols-2 rounded-xl border border-blue-100 bg-[#F8FAFC] p-1">
           <button
             type="button"
             onClick={() => {
@@ -85,8 +87,8 @@ export default function LoginPage() {
             }}
             className={`rounded-lg py-2 text-xs font-bold transition ${
               mode === 'login'
-                ? 'bg-gradient-to-r from-[#F5B942] to-[#38BDF8] text-[#050507]'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#2563EB] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#1D4ED8]'
             }`}
           >
             Login
@@ -99,8 +101,8 @@ export default function LoginPage() {
             }}
             className={`rounded-lg py-2 text-xs font-bold transition ${
               mode === 'register'
-                ? 'bg-gradient-to-r from-[#F5B942] to-[#38BDF8] text-[#050507]'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#2563EB] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#1D4ED8]'
             }`}
           >
             Register
@@ -108,8 +110,8 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div className="mb-5 flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <div className="mb-5 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
             <span>{error}</span>
           </div>
         )}
@@ -117,68 +119,68 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && (
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Display Name
               </label>
               <div className="relative">
-                <UserPlus className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <UserPlus className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Optional display name"
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#38BDF8] focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
               Mobile Number
             </label>
             <div className="relative">
-              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
               <input
                 type="tel"
                 required
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
                 placeholder="Enter your mobile number"
-                className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#38BDF8] focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-300">Password</label>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">Password</label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
               <input
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#F5B942] focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           {mode === 'register' && (
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 Confirm Password
               </label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
                 <input
                   type="password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
-                  className="w-full rounded-xl border border-white/10 bg-[#050507] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-[#F5B942] focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -187,7 +189,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#38BDF8] py-3 text-sm font-extrabold text-[#050507] shadow-goldGlow transition hover:brightness-110 disabled:opacity-60"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] py-3 text-sm font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-60"
           >
             <span>
               {submitting

@@ -29,7 +29,7 @@ function sanitizeAccount(doc) {
     displayName: obj.displayName || (obj.role === 'admin' ? 'Administrator' : 'Donghua Fan'),
     bio: obj.bio || '',
     preferredLanguage: obj.preferredLanguage || 'Tamil',
-    avatarColor: obj.avatarColor || 'from-[#F5B942] to-[#38BDF8]',
+    avatarColor: obj.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]',
     premiumStatus: obj.role === 'admin' ? true : hasActivePremium(obj),
     subscriptionStart: obj.subscriptionStart || null,
     subscriptionEnd: obj.subscriptionEnd || null,

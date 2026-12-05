@@ -58,7 +58,7 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
 
   if (embedError || !resolvedEmbedUrl || iframeFailed) {
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-rose-500/30 bg-[#050507] p-6 text-center shadow-2xl">
+      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-[#0B1B3B] p-6 text-center shadow-cardBlue">
         <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
           <AlertCircle className="h-7 w-7" />
         </div>
@@ -75,9 +75,9 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
   return (
     <div className="relative aspect-video w-full overflow-hidden bg-black">
       {!iframeLoaded && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#050507]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#F5B942] border-t-transparent" />
-          <p className="mt-3 text-xs font-semibold text-slate-300">Loading Player...</p>
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0B1B3B]">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#38BDF8] border-t-transparent" />
+          <p className="mt-3 text-xs font-semibold text-blue-100">Loading Player...</p>
         </div>
       )}
 

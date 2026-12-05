@@ -12,19 +12,19 @@ function SectionHeader({ icon: Icon, title, subtitle, linkTo, linkLabel = 'View 
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F5B942]/30 bg-[#F5B942]/10 text-[#F5B942]">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-[#2563EB] shadow-sm">
           <Icon className="h-5 w-5" />
         </span>
         <div>
-          <h2 className="font-display text-xl font-bold text-white sm:text-2xl">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-400 sm:text-sm">{subtitle}</p>}
+          <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">{title}</h2>
+          {subtitle && <p className="text-xs text-slate-500 sm:text-sm">{subtitle}</p>}
         </div>
       </div>
 
       {linkTo && (
         <Link
           to={linkTo}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#0E1016] px-4 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-[#F5B942] hover:text-[#F5B942]"
+          className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-1.5 text-xs font-bold text-[#1D4ED8] shadow-sm transition hover:border-[#2563EB] hover:bg-[#2563EB] hover:text-white"
         >
           {linkLabel}
           <ArrowRight className="h-3.5 w-3.5" />
@@ -106,7 +106,7 @@ export default function HomePage() {
   const displayMovies = movieList.slice(0, 6);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-14 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl space-y-12 px-4 pb-12 pt-6 sm:px-6 lg:px-8">
       {/* Hero Banner */}
       {loading ? (
         <div className="h-[430px] rounded-2xl skeleton-shimmer sm:h-[490px]" />
@@ -115,7 +115,7 @@ export default function HomePage() {
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           {error}
         </div>
       )}
@@ -140,7 +140,7 @@ export default function HomePage() {
                 <Link
                   key={`${entry.contentId}-${entry.episodeNumber}`}
                   to={targetUrl}
-                  className="group overflow-hidden rounded-xl border border-white/[0.08] bg-[#0E1016] transition hover:border-[#F5B942]/60"
+                  className="group overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue transition hover:border-[#2563EB] hover:shadow-blueGlow"
                 >
                   <div className="flex items-center gap-3 p-3">
                     <img
@@ -152,20 +152,20 @@ export default function HomePage() {
                       className="h-20 w-14 shrink-0 rounded-lg object-cover"
                     />
                     <div className="min-w-0 flex-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
                         {entry.contentType === 'movie'
                           ? 'Donghua Movie'
                           : `Episode ${entry.episodeNumber}`}
                       </span>
-                      <h3 className="mt-0.5 truncate font-display text-sm font-bold text-white group-hover:text-[#F5B942]">
+                      <h3 className="mt-0.5 truncate font-display text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8]">
                         {entry.contentTitle}
                       </h3>
-                      <p className="mt-1 truncate text-xs text-slate-400">
+                      <p className="mt-1 truncate text-xs text-slate-500">
                         {entry.episodeTitle}
                       </p>
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#F5B942] to-[#38BDF8]"
+                          className="h-full rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#38BDF8]"
                           style={{ width: `${Math.max(8, entry.progressPercent || 15)}%` }}
                         />
                       </div>
@@ -192,7 +192,7 @@ export default function HomePage() {
               <Link
                 key={ep.id}
                 to={`/watch/${ep.donghuaSlug}/${ep.episodeNumber}`}
-                className="group flex items-center gap-3.5 rounded-xl border border-white/[0.08] bg-[#0E1016] p-3 transition hover:border-[#38BDF8]/60 hover:bg-[#141720]"
+                className="group flex items-center gap-3.5 rounded-xl border border-blue-100 bg-white p-3 shadow-cardBlue transition hover:border-[#2563EB] hover:bg-blue-50/40"
               >
                 <img
                   src={ep.thumbnail || ep.donghuaPoster || '/posters/placeholder.svg'}
@@ -204,24 +204,24 @@ export default function HomePage() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="rounded bg-[#38BDF8]/15 px-2 py-0.5 text-[10px] font-bold text-[#38BDF8]">
+                    <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
                       EP {ep.episodeNumber}
                     </span>
                     {ep.accessType === 'premium' ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-[#F5B942]/15 px-2 py-0.5 text-[10px] font-bold text-[#F5B942]">
+                      <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-bold text-sky-300">
                         <Crown className="h-2.5 w-2.5" />
                         VIP
                       </span>
                     ) : (
-                      <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                         FREE
                       </span>
                     )}
                   </div>
-                  <h3 className="mt-1 truncate font-display text-sm font-bold text-white group-hover:text-[#F5B942]">
+                  <h3 className="mt-1 truncate font-display text-sm font-bold text-slate-900 group-hover:text-[#2563EB]">
                     {ep.donghuaTitle}
                   </h3>
-                  <p className="truncate text-xs text-slate-400">{ep.title}</p>
+                  <p className="truncate text-xs text-slate-500">{ep.title}</p>
                 </div>
               </Link>
             ))}

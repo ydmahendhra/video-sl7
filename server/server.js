@@ -13,6 +13,7 @@ const { router: publicRoutes } = require('./routes/publicRoutes');
 const watchRoutes = require('./routes/watchRoutes');
 const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const commentRoutes = require('./routes/commentRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -80,6 +81,9 @@ app.use('/api/watch', watchRoutes);
 
 // Authenticated User profile, subscription, history, watchlist
 app.use('/api/user', userRoutes);
+
+// Comments API (public read, authenticated write with ownership enforcement)
+app.use('/api/comments', commentRoutes);
 
 // Protected Admin-only APIs
 app.use('/api/admin', adminRoutes);
