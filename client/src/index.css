@@ -48,3 +48,22 @@
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
 }
+
+/* Force Rumble embedJS injected containers and video to respect our 16:9 stage on mobile & desktop */
+.rumble-embed-stage,
+.rumble-embed-stage > div,
+.rumble-embed-stage > div > div,
+.rumble-embed-stage iframe {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+}
+
+.rumble-embed-stage video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+}

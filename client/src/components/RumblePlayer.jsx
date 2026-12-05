@@ -189,6 +189,16 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
 
   function handleReplay() {
     setHasEnded(false);
+    const api = playerApiRef.current;
+    if (api && (typeof api.seek === 'function' || typeof api.play === 'function')) {
+      try {
+        api.seek?.(0);
+        api.play?.();
+        return;
+      } catch {
+        // Fallback to remount if direct seek/play fails
+      }
+    }
     setReplayKey((prev) => prev + 1);
   }
 
@@ -241,7 +251,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
         <div
           id={containerId}
           ref={containerRef}
-          className="isolate relative z-0 h-full w-full [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0"
+          className="rumble-embed-stage isolate relative z-0 h-full w-full"
         />
       )}
 

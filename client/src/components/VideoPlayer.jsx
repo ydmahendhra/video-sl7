@@ -39,8 +39,8 @@ function detectFallbackProvider(url) {
 
 /**
  * Unified VideoPlayer component selecting the right provider player internally,
- * keeping overlays locked to the 16:9 video stage in both normal and fullscreen
- * desktop/mobile views, and masking external Rumble title/branding edges.
+ * maintaining 16:9 proportions across desktop, mobile vertical, and mobile horizontal
+ * fullscreen without covering the player timeline or controls.
  */
 export default function VideoPlayer({
   provider,
@@ -62,6 +62,10 @@ export default function VideoPlayer({
   const wrapperRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
 
   const resolvedError = embedError || playbackError || null;
   const resolvedOnProgress = onProgress || onProgressUpdate;
@@ -80,10 +84,17 @@ export default function VideoPlayer({
         : Array.isArray(sources) && sources.length > 0;
 
   useEffect(() => {
+    function syncViewport() {
+      setViewport({
+        w: window.innerWidth,
+        h: window.innerHeight,
+      });
+    }
     function handleFsChange() {
       setIsFullscreen(
         Boolean(document.fullscreenElement || document.webkitFullscreenElement)
       );
+      syncViewport();
     }
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
@@ -93,10 +104,14 @@ export default function VideoPlayer({
     document.addEventListener('fullscreenchange', handleFsChange);
     document.addEventListener('webkitfullscreenchange', handleFsChange);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
     return () => {
       document.removeEventListener('fullscreenchange', handleFsChange);
       document.removeEventListener('webkitfullscreenchange', handleFsChange);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
     };
   }, []);
 
@@ -106,12 +121,42 @@ export default function VideoPlayer({
 
     const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
     if (!fsElement && !isFallbackFullscreen) {
-      if (el.requestFullscreen) {
-        el.requestFullscreen().catch(() => setIsFallbackFullscreen(true));
-      } else if (el.webkitRequestFullscreen) {
-        el.webkitRequestFullscreen();
-      } else {
+      const canNativeFs =
+        Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+        (typeof el.requestFullscreen === 'function' ||
+          typeof el.webkitRequestFullscreen === 'function');
+
+      if (!canNativeFs) {
         setIsFallbackFullscreen(true);
+        return;
+      }
+
+      if (el.requestFullscreen) {
+        try {
+          const maybePromise = el.requestFullscreen();
+          if (maybePromise && typeof maybePromise.catch === 'function') {
+            maybePromise.catch(() => setIsFallbackFullscreen(true));
+          }
+          // Ensure pseudo-fullscreen activates if native requestFullscreen is silently ignored
+          setTimeout(() => {
+            if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
+              setIsFallbackFullscreen(true);
+            }
+          }, 180);
+        } catch {
+          setIsFallbackFullscreen(true);
+        }
+      } else if (el.webkitRequestFullscreen) {
+        try {
+          el.webkitRequestFullscreen();
+          setTimeout(() => {
+            if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
+              setIsFallbackFullscreen(true);
+            }
+          }, 180);
+        } catch {
+          setIsFallbackFullscreen(true);
+        }
       }
     } else if (isFallbackFullscreen) {
       setIsFallbackFullscreen(false);
@@ -163,27 +208,40 @@ export default function VideoPlayer({
   const activeFullscreen = isFullscreen || isFallbackFullscreen;
   const isPlayable = !resolvedError && hasPlayableTarget;
 
+  // Compute exact 16:9 stage box during fullscreen for both portrait and landscape orientations
+  const fullscreenStageStyle = (() => {
+    if (!activeFullscreen) return undefined;
+    const vw = viewport.w || 1280;
+    const vh = viewport.h || 720;
+    const maxWByHeight = (vh * 16) / 9;
+    const width = Math.min(vw, maxWByHeight);
+    const height = (width * 9) / 16;
+    return {
+      width: `${Math.floor(width)}px`,
+      height: `${Math.floor(height)}px`,
+    };
+  })();
+
   return (
     <div
       ref={wrapperRef}
+      onClick={(e) => {
+        if (activeFullscreen) e.stopPropagation();
+      }}
       className={
         activeFullscreen
           ? 'fixed inset-0 z-[100] flex items-center justify-center bg-black'
-          : 'relative overflow-hidden rounded-2xl border border-blue-200 bg-black shadow-blueGlow'
+          : 'relative w-full overflow-hidden rounded-2xl border border-blue-200 bg-black shadow-blueGlow'
       }
     >
-      {/* 16:9 Stage ensures top mask, fullscreen button, and bottom-right badge stay pinned to the video edges in portrait & landscape fullscreen */}
+      {/* 16:9 Stage ensures overlays and fullscreen button stay pinned to exact video bounds */}
       <div
         className={
           activeFullscreen
-            ? 'relative aspect-video w-full max-h-screen overflow-hidden bg-black'
+            ? 'relative aspect-video overflow-hidden bg-black'
             : 'relative w-full'
         }
-        style={
-          activeFullscreen
-            ? { maxHeight: '100dvh', maxWidth: 'calc(100dvh * 16 / 9)' }
-            : undefined
-        }
+        style={fullscreenStageStyle}
       >
         {playerElement}
 
@@ -193,11 +251,11 @@ export default function VideoPlayer({
             <div
               aria-hidden="true"
               onClick={(e) => e.stopPropagation()}
-              className="pointer-events-auto absolute inset-x-0 top-0 z-[990] h-10 cursor-default select-none bg-black sm:h-12"
+              className="pointer-events-auto absolute inset-x-0 top-0 z-[990] h-7 cursor-default select-none bg-black sm:h-10"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-10 z-[990] h-2.5 select-none bg-gradient-to-b from-black to-transparent sm:top-12"
+              className="pointer-events-none absolute inset-x-0 top-7 z-[990] h-2 select-none bg-gradient-to-b from-black to-transparent sm:top-10"
             />
           </>
         )}
@@ -209,7 +267,7 @@ export default function VideoPlayer({
             onClick={toggleFullscreen}
             title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="absolute right-2.5 top-1.5 z-[1010] flex h-7 w-7 items-center justify-center rounded-full border border-blue-300/40 bg-[#0B1B3B]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#2563EB] sm:right-3.5 sm:top-2 sm:h-8 sm:w-8"
+            className="absolute right-2 top-1 z-[1010] flex h-6 w-6 items-center justify-center rounded-full border border-blue-300/40 bg-[#0B1B3B]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#2563EB] sm:right-3 sm:top-2 sm:h-8 sm:w-8"
           >
             {activeFullscreen ? (
               <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -219,7 +277,7 @@ export default function VideoPlayer({
           </button>
         )}
 
-        {/* Single Bottom-Right Donghua Tamil Logo Overlay */}
+        {/* Compact Bottom-Right Donghua Tamil Logo Overlay */}
         {showBrandOverlay && isPlayable && <PlayerBrandOverlay />}
       </div>
     </div>
