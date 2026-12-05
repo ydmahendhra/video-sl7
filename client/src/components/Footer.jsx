@@ -11,17 +11,14 @@ export default function Footer() {
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand Column */}
           <div>
-            <Link
-              to="/"
-              className="inline-flex items-center rounded-xl border border-blue-400/25 bg-[#050814] px-3 py-1.5"
-            >
+            <Link to="/" className="inline-flex items-center transition-opacity hover:opacity-90">
               <img
                 src={brandLogo || '/logo.png'}
                 alt="DONGHUA TAMIL"
                 onError={(e) => {
                   e.currentTarget.src = '/logo.png';
                 }}
-                className="h-7 w-auto object-contain"
+                className="h-8 w-auto object-contain mix-blend-screen"
               />
             </Link>
             <p className="mt-4 text-xs leading-relaxed text-blue-100/80">

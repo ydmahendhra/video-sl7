@@ -38,11 +38,11 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-blue-900/50 bg-[#0B1B3B] text-white shadow-md shadow-blue-950/15">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        {/* Custom User Logo — balanced container preserving exact 377x52 proportions */}
+        {/* Custom User Logo — blends naturally into the Deep Blue navbar */}
         <Link
           to="/"
           onClick={() => setMobileMenuOpen(false)}
-          className="flex shrink-0 items-center rounded-xl border border-blue-400/25 bg-[#050814] px-2.5 py-1.5 transition hover:border-sky-300/60"
+          className="flex shrink-0 items-center transition-opacity hover:opacity-90"
         >
           <img
             src={brandLogo || '/logo.png'}
@@ -50,7 +50,7 @@ export default function Navbar() {
             onError={(e) => {
               e.currentTarget.src = '/logo.png';
             }}
-            className="h-6 w-auto object-contain sm:h-7"
+            className="h-7 w-auto object-contain mix-blend-screen sm:h-8"
           />
         </Link>
 

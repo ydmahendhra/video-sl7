@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, RotateCcw } from 'lucide-react';
 
 function extractYouTubeId(url) {
   try {
@@ -24,17 +24,28 @@ function extractYouTubeId(url) {
 }
 
 export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedError, title }) {
+  const iframeRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [iframeFailed, setIframeFailed] = useState(false);
+  const [hasEnded, setHasEnded] = useState(false);
+  const [replayKey, setReplayKey] = useState(0);
 
   const resolvedId = videoId || extractYouTubeId(originalUrl);
   const rawEmbedUrl =
-    embedUrl || (resolvedId ? `https://www.youtube.com/embed/${resolvedId}?rel=0` : '');
+    embedUrl || (resolvedId ? `https://www.youtube.com/embed/${resolvedId}` : '');
+
   const resolvedEmbedUrl = (() => {
     if (!rawEmbedUrl) return '';
     try {
       const parsed = new URL(rawEmbedUrl);
+      parsed.searchParams.set('rel', '0');
+      parsed.searchParams.set('autoplay', replayKey > 0 ? '1' : '0');
+      parsed.searchParams.set('playsinline', '1');
       parsed.searchParams.set('fs', '0');
+      parsed.searchParams.set('enablejsapi', '1');
+      if (typeof window !== 'undefined' && window.location?.origin) {
+        parsed.searchParams.set('origin', window.location.origin);
+      }
       return parsed.toString();
     } catch {
       return rawEmbedUrl;
@@ -44,6 +55,7 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
   useEffect(() => {
     setIframeLoaded(false);
     setIframeFailed(false);
+    setHasEnded(false);
 
     if (embedError || !resolvedEmbedUrl) {
       console.error('[YouTubePlayer] Playback Error', {
@@ -55,6 +67,67 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
       });
     }
   }, [embedError, originalUrl, resolvedEmbedUrl, resolvedId]);
+
+  useEffect(() => {
+    function handleMessage(event) {
+      if (
+        !event.origin ||
+        (!event.origin.includes('youtube.com') && !event.origin.includes('youtube-nocookie.com'))
+      ) {
+        return;
+      }
+      let payload = event.data;
+      if (typeof payload === 'string') {
+        try {
+          payload = JSON.parse(payload);
+        } catch {
+          return;
+        }
+      }
+      const state =
+        payload?.event === 'onStateChange'
+          ? payload.info
+          : payload?.event === 'infoDelivery'
+            ? payload?.info?.playerState
+            : null;
+
+      if (state === 0) {
+        // Video ended: stop playback immediately and prevent end-screen recommendations
+        try {
+          iframeRef.current?.contentWindow?.postMessage(
+            JSON.stringify({ event: 'command', func: 'stopVideo', args: [] }),
+            '*'
+          );
+        } catch {
+          // Ignore postMessage failure cleanly
+        }
+        setHasEnded(true);
+      } else if (state === 1) {
+        setHasEnded(false);
+      }
+    }
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
+  function handleIframeLoad() {
+    setIframeLoaded(true);
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'listening', id: 'donghua-yt-player' }),
+        '*'
+      );
+    } catch {
+      // Ignore
+    }
+  }
+
+  function handleReplay() {
+    setHasEnded(false);
+    setIframeLoaded(false);
+    setReplayKey((prev) => prev + 1);
+  }
 
   if (embedError || !resolvedEmbedUrl || iframeFailed) {
     return (
@@ -82,14 +155,15 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
       )}
 
       <iframe
-        key={resolvedEmbedUrl}
+        ref={iframeRef}
+        key={`${resolvedEmbedUrl}-${replayKey}`}
         src={resolvedEmbedUrl}
         title={title || 'Video Player'}
         className="h-full w-full border-0"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin"
-        onLoad={() => setIframeLoaded(true)}
+        onLoad={handleIframeLoad}
         onError={() => {
           console.error('[YouTubePlayer] Iframe load error', {
             videoProvider: 'youtube',
@@ -101,6 +175,26 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
           setIframeFailed(true);
         }}
       />
+
+      {/* Stopped-at-end overlay so no related videos grid or next video plays */}
+      {hasEnded && (
+        <div className="absolute inset-0 z-[980] flex flex-col items-center justify-center bg-[#050814]/95 p-6 text-center">
+          <p className="font-display text-lg font-bold text-white sm:text-xl">
+            Playback Finished
+          </p>
+          <p className="mt-1 text-xs text-blue-200 sm:text-sm">
+            {title || 'This video has ended.'}
+          </p>
+          <button
+            type="button"
+            onClick={handleReplay}
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#2563EB] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Watch Again
+          </button>
+        </div>
+      )}
     </div>
   );
 }
