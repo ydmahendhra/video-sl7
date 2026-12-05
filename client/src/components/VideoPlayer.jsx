@@ -63,7 +63,10 @@ export default function VideoPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
   const [viewport, setViewport] = useState(() => ({
-    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    w:
+      typeof document !== 'undefined'
+        ? document.documentElement.clientWidth || window.innerWidth
+        : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 720,
   }));
 
@@ -86,7 +89,7 @@ export default function VideoPlayer({
   useEffect(() => {
     function syncViewport() {
       setViewport({
-        w: window.innerWidth,
+        w: document.documentElement.clientWidth || window.innerWidth,
         h: window.innerHeight,
       });
     }
@@ -215,10 +218,10 @@ export default function VideoPlayer({
     const vh = viewport.h || 720;
     const maxWByHeight = (vh * 16) / 9;
     const width = Math.min(vw, maxWByHeight);
-    const height = (width * 9) / 16;
+    const height = Math.round((width * 9) / 16);
     return {
-      width: `${Math.floor(width)}px`,
-      height: `${Math.floor(height)}px`,
+      width: `${Math.round(width)}px`,
+      height: `${height}px`,
     };
   })();
 
