@@ -7,12 +7,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Crown,
+  Coins,
   Film,
   ListVideo,
   Lock,
-  Sparkles,
   Tv,
+  Unlock,
 } from 'lucide-react';
 import VideoPlayer from '../components/VideoPlayer';
 import DonghuaCard from '../components/DonghuaCard';
@@ -35,7 +35,8 @@ export default function WatchPage({ isMovieMode = false }) {
   const [playablePayload, setPlayablePayload] = useState(null);
   const [verifyingAccess, setVerifyingAccess] = useState(false);
   const [accessGate, setAccessGate] = useState(null);
-  const [activatingPremium, setActivatingPremium] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
   const [savedInWatchlist, setSavedInWatchlist] = useState(false);
 
   const lastSavedRef = useRef(0);
@@ -107,6 +108,7 @@ export default function WatchPage({ isMovieMode = false }) {
     if (isMovieMode) {
       setVerifyingAccess(true);
       setAccessGate(null);
+      setUnlockError('');
       setPlayablePayload(null);
       try {
         const res = await api.watchMovie(movieId);
@@ -117,7 +119,10 @@ export default function WatchPage({ isMovieMode = false }) {
             status: res.status,
             error: res.data?.error || 'Unable to verify access for this movie.',
             requiresAuth: Boolean(res.data?.requiresAuth),
-            requiresPremium: Boolean(res.data?.requiresPremium),
+            requiresCoins: Boolean(res.data?.requiresCoins),
+            requiredCoins: Number(res.data?.requiredCoins || res.data?.coinPrice || 0),
+            coinBalance: Number(res.data?.coinBalance || 0),
+            canAfford: Boolean(res.data?.canAfford),
           });
         }
       } catch {
@@ -138,6 +143,7 @@ export default function WatchPage({ isMovieMode = false }) {
 
     setVerifyingAccess(true);
     setAccessGate(null);
+    setUnlockError('');
     setPlayablePayload(null);
     try {
       const res = await api.watchEpisode(activeEpisodeMeta.id);
@@ -148,7 +154,10 @@ export default function WatchPage({ isMovieMode = false }) {
           status: res.status,
           error: res.data?.error || 'Access restricted.',
           requiresAuth: Boolean(res.data?.requiresAuth),
-          requiresPremium: Boolean(res.data?.requiresPremium),
+          requiresCoins: Boolean(res.data?.requiresCoins),
+          requiredCoins: Number(res.data?.requiredCoins || res.data?.coinPrice || 0),
+          coinBalance: Number(res.data?.coinBalance || 0),
+          canAfford: Boolean(res.data?.canAfford),
         });
       }
     } catch {
@@ -163,7 +172,7 @@ export default function WatchPage({ isMovieMode = false }) {
 
   useEffect(() => {
     verifyPlaybackAccess();
-  }, [verifyPlaybackAccess, account?.id, account?.premiumStatus]);
+  }, [verifyPlaybackAccess, account?.id, account?.coinBalance]);
 
   useEffect(() => {
     if (!account?.id || !item?.slug || !playablePayload || playablePayload.playbackError) return;
@@ -207,14 +216,42 @@ export default function WatchPage({ isMovieMode = false }) {
     [account?.id, item?.slug, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.title]
   );
 
-  async function handleQuickActivatePremium() {
-    setActivatingPremium(true);
+  async function handleUnlockWithCoins() {
+    const targetType = isMovieMode ? 'movie' : 'episode';
+    const targetId = isMovieMode ? item?._id || movieId : activeEpisodeMeta?.id;
+    if (!targetId) return;
+
+    setUnlocking(true);
+    setUnlockError('');
     try {
-      await api.activateSubscription({ days: 30, planName: 'Monthly Donghua Tamil VIP' });
-      await refreshAuth();
+      const res = await api.unlockPremiumContent({ targetType, targetId });
+      if (res?.coinBalance !== undefined) {
+        setAccount((prev) =>
+          prev
+            ? {
+                ...prev,
+                coinBalance: res.coinBalance,
+                totalCoinsSpent: res.totalCoinsSpent ?? prev.totalCoinsSpent,
+              }
+            : prev
+        );
+      }
       await verifyPlaybackAccess();
+    } catch (err) {
+      setUnlockError(err.message || 'Unable to unlock this episode.');
+      if (err?.data?.insufficientBalance) {
+        setAccessGate((prev) =>
+          prev
+            ? {
+                ...prev,
+                coinBalance: err.data.coinBalance ?? prev.coinBalance,
+                canAfford: false,
+              }
+            : prev
+        );
+      }
     } finally {
-      setActivatingPremium(false);
+      setUnlocking(false);
     }
   }
 
@@ -309,44 +346,88 @@ export default function WatchPage({ isMovieMode = false }) {
             </div>
           ) : accessGate ? (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-white p-6 text-center shadow-cardBlue">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]">
+              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]">
                 {accessGate.requiresAuth ? (
                   <Lock className="h-7 w-7" />
                 ) : (
-                  <Crown className="h-7 w-7" />
+                  <Coins className="h-7 w-7 text-amber-500" />
                 )}
               </div>
               <h2 className="font-display text-xl font-extrabold text-slate-900 sm:text-2xl">
-                {accessGate.requiresAuth ? 'Login Required' : 'Premium Membership Required'}
+                {accessGate.requiresAuth ? 'Login Required' : 'Premium Episode Locked'}
               </h2>
-              <p className="mt-2 max-w-md text-sm text-slate-600">{accessGate.error}</p>
+              <p className="mt-1.5 max-w-md text-xs text-slate-600 sm:text-sm">
+                {accessGate.error}
+              </p>
 
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              {accessGate.requiredCoins > 0 && (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 font-extrabold text-[#1D4ED8]">
+                    <Coins className="h-4 w-4 text-amber-500" />
+                    Required: {accessGate.requiredCoins} Coins
+                  </span>
+                  {account && (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2 font-bold text-slate-700">
+                      Your Balance: {account.coinBalance ?? accessGate.coinBalance ?? 0} Coins
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {unlockError && (
+                <p className="mt-3 text-xs font-semibold text-rose-600">{unlockError}</p>
+              )}
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                 {accessGate.requiresAuth ? (
                   <Link
                     to="/login"
                     state={{ from: currentWatchPath }}
                     className="rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1D4ED8]"
                   >
-                    Sign In to Watch
+                    Sign In to Unlock
                   </Link>
-                ) : (
+                ) : (account?.coinBalance ?? accessGate.coinBalance ?? 0) >=
+                  (accessGate.requiredCoins || 0) ? (
                   <button
                     type="button"
-                    disabled={activatingPremium}
-                    onClick={handleQuickActivatePremium}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1D4ED8]"
+                    disabled={unlocking}
+                    onClick={handleUnlockWithCoins}
+                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] px-6 py-2.5 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-60"
                   >
-                    <Sparkles className="h-4 w-4" />
-                    {activatingPremium ? 'Activating...' : 'Activate Premium (30 Days)'}
+                    <Unlock className="h-4 w-4" />
+                    {unlocking
+                      ? 'Unlocking...'
+                      : `Unlock Episode (${accessGate.requiredCoins} Coins)`}
                   </button>
+                ) : (
+                  <div className="flex flex-col items-center gap-2">
+                    <p className="text-xs font-semibold text-rose-600">
+                      Insufficient Coin Balance — Need{' '}
+                      {Math.max(
+                        1,
+                        (accessGate.requiredCoins || 0) -
+                          (account?.coinBalance ?? accessGate.coinBalance ?? 0)
+                      )}{' '}
+                      more Coins.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Link
+                        to="/coins"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1D4ED8]"
+                      >
+                        <Coins className="h-4 w-4 text-amber-300" />
+                        Buy Coins
+                      </Link>
+                      <Link
+                        to="/wallet"
+                        className="rounded-full border border-blue-200 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-blue-50"
+                      >
+                        My Wallet
+                      </Link>
+                    </div>
+                  </div>
                 )}
-                <Link
-                  to={detailPath}
-                  className="rounded-full border border-blue-200 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-blue-50"
-                >
-                  Back to Details
-                </Link>
               </div>
             </div>
           ) : activePlaybackDoc ? (
@@ -386,9 +467,9 @@ export default function WatchPage({ isMovieMode = false }) {
                   {isMovieMode ? 'MOVIE' : `EPISODE ${activeEpisodeMeta?.episodeNumber || 1}`}
                 </span>
                 {(isMovieMode ? item.accessType : activeEpisodeMeta?.accessType) === 'premium' ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-sky-300">
-                    <Crown className="h-2.5 w-2.5" />
-                    PREMIUM
+                  <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
+                    <Coins className="h-2.5 w-2.5" />
+                    {(isMovieMode ? item.coinPrice : activeEpisodeMeta?.coinPrice) || 10} COINS
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
@@ -543,11 +624,14 @@ export default function WatchPage({ isMovieMode = false }) {
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {ep.accessType === 'premium' && (
-                            <Crown
-                              className={`h-3.5 w-3.5 ${
-                                isActive ? 'text-sky-200' : 'text-[#0B1B3B]'
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                isActive ? 'bg-white/15 text-amber-200' : 'bg-amber-50 text-amber-700'
                               }`}
-                            />
+                            >
+                              <Coins className="h-3 w-3" />
+                              {ep.coinPrice || 10}
+                            </span>
                           )}
                         </div>
                       </Link>

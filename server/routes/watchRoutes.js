@@ -1,8 +1,10 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
-const { hasActivePremium, optionalAuth } = require('../middleware/auth');
+const { getUserModels } = require('../models/userModels');
+const { optionalAuth } = require('../middleware/auth');
 const { serializeDonghua, serializeMovie } = require('./publicRoutes');
+const { resolveItemCoinPrice } = require('./coinRoutes');
 const {
   resolveYouTubeEmbed,
   resolveRumbleEmbed,
@@ -15,25 +17,50 @@ function isValidObjectId(value) {
   return mongoose.Types.ObjectId.isValid(String(value || ''));
 }
 
-function checkAccess(accessType, account) {
-  if (accessType !== 'premium') {
-    return { allowed: true };
+async function checkAccess(doc, targetType, account) {
+  const accessType = doc?.accessType === 'premium' ? 'premium' : 'free';
+  const requiredCoins = resolveItemCoinPrice(doc);
+
+  if (accessType !== 'premium' || requiredCoins <= 0) {
+    return { allowed: true, unlocked: true, requiredCoins: 0 };
   }
   if (!account) {
     return {
       allowed: false,
       status: 401,
-      error: 'Premium access required. Please login with a Premium account.',
+      requiredCoins,
+      coinBalance: 0,
+      canAfford: false,
+      error: `This ${targetType} requires ${requiredCoins} Coins. Please log in to unlock or watch.`,
     };
   }
-  if (!hasActivePremium(account)) {
-    return {
-      allowed: false,
-      status: 403,
-      error: 'This video is locked for Premium members. Please activate Premium to watch.',
-    };
+  if (account.role === 'admin') {
+    return { allowed: true, unlocked: true, requiredCoins };
   }
-  return { allowed: true };
+
+  const { EpisodeUnlock } = getUserModels();
+  const unlocked = Boolean(
+    await EpisodeUnlock.exists({
+      userId: account.id,
+      targetType,
+      targetId: String(doc._id),
+    })
+  );
+
+  if (unlocked) {
+    return { allowed: true, unlocked: true, requiredCoins };
+  }
+
+  const coinBalance = Math.max(0, Number(account.coinBalance) || 0);
+  return {
+    allowed: false,
+    status: 402,
+    requiresCoins: true,
+    requiredCoins,
+    coinBalance,
+    canAfford: coinBalance >= requiredCoins,
+    error: `Unlock this ${targetType} permanently using ${requiredCoins} Coins.`,
+  };
 }
 
 /**
@@ -138,13 +165,17 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
 
     res.set('Cache-Control', 'private, no-store');
 
-    const accessCheck = checkAccess(movie.accessType || 'free', req.account);
+    const accessCheck = await checkAccess(movie, 'movie', req.account);
     if (!accessCheck.allowed) {
       return res.status(accessCheck.status).json({
         error: accessCheck.error,
         accessType: movie.accessType || 'free',
+        coinPrice: accessCheck.requiredCoins,
         requiresAuth: !req.account,
-        requiresPremium: Boolean(req.account),
+        requiresCoins: Boolean(accessCheck.requiresCoins),
+        requiredCoins: accessCheck.requiredCoins,
+        coinBalance: accessCheck.coinBalance,
+        canAfford: accessCheck.canAfford,
         movie: serializeMovie(movie),
       });
     }
@@ -152,7 +183,9 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
     const playback = await buildPlaybackPayload(movie, DonghuaMovie);
     res.json({
       allowed: true,
+      unlocked: Boolean(accessCheck.unlocked),
       accessType: movie.accessType || 'free',
+      coinPrice: accessCheck.requiredCoins,
       movie: serializeMovie(movie),
       ...playback,
     });
@@ -187,13 +220,17 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
 
     res.set('Cache-Control', 'private, no-store');
 
-    const accessCheck = checkAccess(episode.accessType, req.account);
+    const accessCheck = await checkAccess(episode, 'episode', req.account);
     if (!accessCheck.allowed) {
       return res.status(accessCheck.status).json({
         error: accessCheck.error,
         accessType: episode.accessType,
+        coinPrice: accessCheck.requiredCoins,
         requiresAuth: !req.account,
-        requiresPremium: Boolean(req.account),
+        requiresCoins: Boolean(accessCheck.requiresCoins),
+        requiredCoins: accessCheck.requiredCoins,
+        coinBalance: accessCheck.coinBalance,
+        canAfford: accessCheck.canAfford,
         donghua: serializeDonghua(donghua),
         episode: {
           id: String(episode._id),
@@ -201,6 +238,7 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
           title: episode.title,
           duration: episode.duration,
           accessType: episode.accessType,
+          coinPrice: accessCheck.requiredCoins,
           videoProvider: episode.videoProvider || 'youtube',
         },
       });
@@ -209,7 +247,9 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
     const playback = await buildPlaybackPayload(episode, Episode);
     res.json({
       allowed: true,
+      unlocked: Boolean(accessCheck.unlocked),
       accessType: episode.accessType,
+      coinPrice: accessCheck.requiredCoins,
       donghua: serializeDonghua(donghua),
       episode: {
         id: String(episode._id),
@@ -221,6 +261,7 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
         thumbnail: episode.thumbnail || '',
         duration: episode.duration,
         accessType: episode.accessType,
+        coinPrice: accessCheck.requiredCoins,
         ...playback,
       },
     });

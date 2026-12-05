@@ -8,16 +8,6 @@ function getJwtSecret() {
   return process.env.JWT_SECRET || 'donghua-tamil-dev-secret-change-in-production';
 }
 
-function hasActivePremium(account) {
-  if (!account) return false;
-  if (account.role === 'admin') return true;
-  if (!account.premiumStatus) return false;
-  if (account.subscriptionEnd && new Date(account.subscriptionEnd) < new Date()) {
-    return false;
-  }
-  return true;
-}
-
 function sanitizeAccount(doc) {
   if (!doc) return null;
   const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
@@ -30,9 +20,9 @@ function sanitizeAccount(doc) {
     bio: obj.bio || '',
     preferredLanguage: obj.preferredLanguage || 'Tamil',
     avatarColor: obj.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]',
-    premiumStatus: obj.role === 'admin' ? true : hasActivePremium(obj),
-    subscriptionStart: obj.subscriptionStart || null,
-    subscriptionEnd: obj.subscriptionEnd || null,
+    coinBalance: Math.max(0, Number(obj.coinBalance) || 0),
+    totalCoinsPurchased: Math.max(0, Number(obj.totalCoinsPurchased) || 0),
+    totalCoinsSpent: Math.max(0, Number(obj.totalCoinsSpent) || 0),
     watchlist: Array.isArray(obj.watchlist) ? obj.watchlist : [],
     createdAt: obj.createdAt,
   };
@@ -136,7 +126,6 @@ async function requireAdmin(req, res, next) {
 
 module.exports = {
   COOKIE_NAME,
-  hasActivePremium,
   sanitizeAccount,
   signAuthToken,
   setAuthCookie,

@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Link } from 'react-router-dom';
-import { Crown, Film, Play, Star } from 'lucide-react';
+import { Coins, Film, Play, Star } from 'lucide-react';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 
 function DonghuaCard({ item, badgeText }) {
@@ -50,9 +50,9 @@ function DonghuaCard({ item, badgeText }) {
 
         {/* Top Right Badge */}
         {isMovie && data.accessType === 'premium' ? (
-          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-sky-300 shadow">
-            <Crown className="h-2.5 w-2.5" />
-            VIP
+          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-amber-300 shadow">
+            <Coins className="h-2.5 w-2.5" />
+            {data.coinPrice || 10}
           </span>
         ) : (
           <span className="absolute right-2.5 top-2.5 rounded-md border border-white/25 bg-[#0B1B3B]/85 px-2 py-0.5 text-[10px] font-medium text-white">
@@ -97,7 +97,7 @@ function DonghuaCard({ item, badgeText }) {
               data.status === 'Ongoing' ? 'text-[#2563EB]' : 'text-emerald-600'
             }`}
           >
-            {isMovie ? (data.accessType === 'premium' ? 'Premium' : 'Free') : data.status}
+            {isMovie ? (data.accessType === 'premium' ? `${data.coinPrice || 10} Coins` : 'Free') : data.status}
           </span>
         </div>
       </div>

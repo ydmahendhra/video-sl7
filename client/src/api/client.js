@@ -188,12 +188,24 @@ export const api = {
     });
   },
 
-  getSubscription() {
-    return request('/user/subscription');
+  /* -------- Coin Packages, Wallet & Unlocking -------- */
+  getCoinPackages() {
+    return cachedGet('/coins/packages', { ttlMs: 60 * 1000 });
   },
 
-  activateSubscription(payload = {}) {
-    return request('/user/subscription/activate', {
+  getCoinWallet() {
+    return request('/coins/wallet');
+  },
+
+  createCoinOrder(payload) {
+    return request('/coins/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  unlockPremiumContent(payload) {
+    return request('/coins/unlock', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -362,9 +374,9 @@ export const api = {
     return request('/admin/users');
   },
 
-  updateUserSubscription(userId, payload) {
-    return request(`/admin/users/${encodeURIComponent(userId)}/subscription`, {
-      method: 'PUT',
+  grantAdminUserCoins(userId, payload) {
+    return request(`/admin/users/${encodeURIComponent(userId)}/coins`, {
+      method: 'POST',
       body: JSON.stringify(payload),
     });
   },
@@ -372,6 +384,18 @@ export const api = {
   deleteAdminUser(userId) {
     return request(`/admin/users/${encodeURIComponent(userId)}`, {
       method: 'DELETE',
+    });
+  },
+
+  getAdminCoinPackages() {
+    return request('/admin/coins/packages');
+  },
+
+  updateAdminCoinPackage(id, payload) {
+    invalidatePublicCache('/coins');
+    return request(`/admin/coins/packages/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     });
   },
 };

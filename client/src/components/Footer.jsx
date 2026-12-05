@@ -82,8 +82,13 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/coins" className="text-blue-200 transition hover:text-white">
+                  Coin Packages
+                </Link>
+              </li>
+              <li>
                 <Link to="/user" className="text-blue-200 transition hover:text-white">
-                  My Watchlist &amp; Premium
+                  My Wallet &amp; Watchlist
                 </Link>
               </li>
             </ul>

@@ -11,6 +11,8 @@ const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const UserPage = lazy(() => import('./pages/UserPage'));
+const CoinWalletPage = lazy(() => import('./pages/CoinWalletPage'));
+const CoinPurchasePage = lazy(() => import('./pages/CoinPurchasePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const InfoPage = lazy(() => import('./pages/InfoPage'));
 
@@ -120,6 +122,16 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/wallet"
+              element={
+                <ProtectedRoute>
+                  <CoinWalletPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/coins" element={<CoinPurchasePage />} />
+            <Route path="/buy-coins" element={<CoinPurchasePage />} />
 
             {/* Protected Admin Routes */}
             <Route

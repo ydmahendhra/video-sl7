@@ -77,6 +77,8 @@ function serializeMovie(doc) {
     banner,
     duration: obj.duration || '1h 45m',
     accessType: obj.accessType === 'premium' ? 'premium' : 'free',
+    coinPrice:
+      obj.accessType === 'premium' ? Math.max(1, Math.floor(Number(obj.coinPrice) || 10)) : 0,
     videoProvider: obj.videoProvider || 'youtube',
     videoId: obj.videoId || '',
     hasVideo: Boolean(obj.videoUrl || obj.embedUrl || obj.videoId),
@@ -98,6 +100,8 @@ function serializeEpisodeMeta(ep) {
     thumbnail: obj.thumbnail || '',
     duration: obj.duration || '24:00',
     accessType: obj.accessType === 'premium' ? 'premium' : 'free',
+    coinPrice:
+      obj.accessType === 'premium' ? Math.max(1, Math.floor(Number(obj.coinPrice) || 10)) : 0,
     videoProvider: obj.videoProvider || 'youtube',
     createdAt: obj.createdAt,
   };

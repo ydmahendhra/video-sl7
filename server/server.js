@@ -14,6 +14,7 @@ const watchRoutes = require('./routes/watchRoutes');
 const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const commentRoutes = require('./routes/commentRoutes');
+const coinRoutes = require('./routes/coinRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -89,8 +90,11 @@ app.use('/api', publicRoutes);
 // Protected Watch verification API
 app.use('/api/watch', watchRoutes);
 
-// Authenticated User profile, subscription, history, watchlist
+// Authenticated User profile, history, watchlist
 app.use('/api/user', userRoutes);
+
+// Coin packages, wallet, purchase orders, and episode unlocks
+app.use('/api/coins', coinRoutes);
 
 // Comments API (public read, authenticated write with ownership enforcement)
 app.use('/api/comments', commentRoutes);

@@ -63,6 +63,7 @@ const donghuaMovieSchema = new mongoose.Schema(
     rating: { type: Number, default: 8.5, min: 0, max: 10 },
     subDub: { type: String, default: 'TAMIL DUB • SUB', trim: true },
     accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
+    coinPrice: { type: Number, default: 0, min: 0 },
     videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'youtube' },
     videoId: { type: String, default: '', trim: true },
     videoUrl: { type: String, required: true, trim: true },
@@ -88,6 +89,7 @@ const episodeSchema = new mongoose.Schema(
     thumbnail: { type: String, default: '', trim: true },
     duration: { type: String, default: '21:00', trim: true },
     accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
+    coinPrice: { type: Number, default: 0, min: 0 },
     videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'rumble' },
     videoId: { type: String, default: '', trim: true },
     videoUrl: { type: String, default: '', trim: true },
@@ -118,6 +120,21 @@ const mediaAssetSchema = new mongoose.Schema(
 
 mediaAssetSchema.index({ kind: 1, createdAt: -1 });
 
+const coinPackageSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    coins: { type: Number, required: true, min: 1 },
+    priceInr: { type: Number, required: true, min: 1 },
+    currency: { type: String, default: 'INR', trim: true },
+    badge: { type: String, default: '', trim: true },
+    active: { type: Boolean, default: true },
+    sortOrder: { type: Number, default: 0 },
+  },
+  { timestamps: true, collection: 'coinPackages' }
+);
+
+coinPackageSchema.index({ active: 1, sortOrder: 1 });
+
 function getAdminModels() {
   const db = getAdminDb();
   return {
@@ -126,6 +143,7 @@ function getAdminModels() {
     DonghuaMovie: db.models.DonghuaMovie || db.model('DonghuaMovie', donghuaMovieSchema),
     Episode: db.models.Episode || db.model('Episode', episodeSchema),
     MediaAsset: db.models.MediaAsset || db.model('MediaAsset', mediaAssetSchema),
+    CoinPackage: db.models.CoinPackage || db.model('CoinPackage', coinPackageSchema),
   };
 }
 

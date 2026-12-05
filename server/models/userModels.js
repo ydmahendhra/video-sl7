@@ -14,9 +14,9 @@ const userSchema = new mongoose.Schema(
     },
     avatarColor: { type: String, default: 'from-[#1D4ED8] to-[#38BDF8]' },
     role: { type: String, default: 'user', enum: ['user'], immutable: true },
-    premiumStatus: { type: Boolean, default: false },
-    subscriptionStart: { type: Date, default: null },
-    subscriptionEnd: { type: Date, default: null },
+    coinBalance: { type: Number, default: 0, min: 0 },
+    totalCoinsPurchased: { type: Number, default: 0, min: 0 },
+    totalCoinsSpent: { type: Number, default: 0, min: 0 },
     watchlist: { type: [String], default: [] },
   },
   { timestamps: true, collection: 'users' }
@@ -42,18 +42,66 @@ const watchHistorySchema = new mongoose.Schema(
 watchHistorySchema.index({ userId: 1, contentId: 1 }, { unique: true });
 watchHistorySchema.index({ userId: 1, watchedAt: -1 });
 
-const subscriptionSchema = new mongoose.Schema(
+const episodeUnlockSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    planName: { type: String, default: 'Monthly Premium', trim: true },
-    status: { type: String, enum: ['active', 'expired', 'cancelled'], default: 'active' },
-    startDate: { type: Date, required: true },
-    endDate: { type: Date, required: true },
+    targetType: { type: String, enum: ['episode', 'movie'], default: 'episode', required: true },
+    targetId: { type: String, required: true, trim: true },
+    contentSlug: { type: String, default: '', trim: true },
+    episodeNumber: { type: Number, default: 1 },
+    title: { type: String, required: true, trim: true },
+    coinsSpent: { type: Number, required: true, min: 0 },
+    unlockedAt: { type: Date, default: Date.now },
   },
-  { timestamps: true, collection: 'subscriptions' }
+  { collection: 'episodeUnlocks' }
 );
 
-subscriptionSchema.index({ userId: 1, createdAt: -1 });
+episodeUnlockSchema.index({ userId: 1, targetType: 1, targetId: 1 }, { unique: true });
+episodeUnlockSchema.index({ userId: 1, unlockedAt: -1 });
+
+const coinPurchaseSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    packageId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    packageName: { type: String, required: true, trim: true },
+    coins: { type: Number, required: true, min: 1 },
+    amount: { type: Number, required: true, min: 1 },
+    currency: { type: String, default: 'INR', trim: true },
+    status: {
+      type: String,
+      enum: ['pending', 'completed', 'failed', 'cancelled'],
+      default: 'pending',
+    },
+    gatewayProvider: { type: String, default: 'pending_integration', trim: true },
+    gatewayOrderId: { type: String, default: '', trim: true },
+    gatewayPaymentId: { type: String, default: '', trim: true },
+  },
+  { timestamps: true, collection: 'coinPurchases' }
+);
+
+coinPurchaseSchema.index({ userId: 1, createdAt: -1 });
+
+const coinTransactionSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    type: {
+      type: String,
+      enum: ['purchase', 'spend', 'admin_grant', 'refund'],
+      required: true,
+    },
+    coins: { type: Number, required: true, min: 1 },
+    direction: { type: String, enum: ['credit', 'debit'], required: true },
+    description: { type: String, required: true, trim: true },
+    episodeName: { type: String, default: '', trim: true },
+    targetType: { type: String, default: '', trim: true },
+    targetId: { type: String, default: '', trim: true },
+    purchaseId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    balanceAfter: { type: Number, required: true, min: 0 },
+  },
+  { timestamps: true, collection: 'coinTransactions' }
+);
+
+coinTransactionSchema.index({ userId: 1, createdAt: -1 });
 
 const commentSchema = new mongoose.Schema(
   {
@@ -89,7 +137,9 @@ function getUserModels() {
   return {
     User: db.models.User || db.model('User', userSchema),
     WatchHistory: db.models.WatchHistory || db.model('WatchHistory', watchHistorySchema),
-    Subscription: db.models.Subscription || db.model('Subscription', subscriptionSchema),
+    EpisodeUnlock: db.models.EpisodeUnlock || db.model('EpisodeUnlock', episodeUnlockSchema),
+    CoinPurchase: db.models.CoinPurchase || db.model('CoinPurchase', coinPurchaseSchema),
+    CoinTransaction: db.models.CoinTransaction || db.model('CoinTransaction', coinTransactionSchema),
     Comment: db.models.Comment || db.model('Comment', commentSchema),
   };
 }

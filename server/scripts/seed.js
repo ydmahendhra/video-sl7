@@ -10,7 +10,7 @@ const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProvi
  * only the user's own uploaded test content (Renegade Immortal) when empty.
  */
 async function ensureSeedData() {
-  const { Admin, Donghua, DonghuaMovie, Episode } = getAdminModels();
+  const { Admin, Donghua, DonghuaMovie, Episode, CoinPackage } = getAdminModels();
 
   const adminMobile = String(process.env.ADMIN_MOBILE || '').trim();
   const adminPassword = String(process.env.ADMIN_PASSWORD || '');
@@ -29,10 +29,22 @@ async function ensureSeedData() {
     }
   }
 
-  const [donghuaCount, movieCount] = await Promise.all([
+  const [donghuaCount, movieCount, coinPackageCount] = await Promise.all([
     Donghua.estimatedDocumentCount(),
     DonghuaMovie.estimatedDocumentCount(),
+    CoinPackage.estimatedDocumentCount(),
   ]);
+
+  if (coinPackageCount === 0) {
+    await CoinPackage.insertMany([
+      { name: 'Starter Pack', coins: 30, priceInr: 60, currency: 'INR', badge: '', sortOrder: 1 },
+      { name: 'Viewer Pack', coins: 60, priceInr: 110, currency: 'INR', badge: '', sortOrder: 2 },
+      { name: 'Popular Pack', coins: 100, priceInr: 180, currency: 'INR', badge: 'Popular', sortOrder: 3 },
+      { name: 'Supporter Pack', coins: 200, priceInr: 350, currency: 'INR', badge: '', sortOrder: 4 },
+      { name: 'Mega Vault', coins: 500, priceInr: 800, currency: 'INR', badge: 'Best Value', sortOrder: 5 },
+    ]);
+    console.log('[Seed] Seeded default coin packages');
+  }
 
   // Migrate any legacy Donghua records only if both new collections are still empty
   if (donghuaCount === 0 && movieCount === 0) {

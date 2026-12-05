@@ -4,18 +4,19 @@ import {
   Bookmark,
   CheckCircle2,
   Clock,
-  Crown,
+  Coins,
   Play,
   Save,
   ShieldCheck,
-  Sparkles,
   Trash2,
   User,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import DonghuaCard from '../components/DonghuaCard';
+import CoinTransactionHistory from '../components/CoinTransactionHistory';
 
 const AVATAR_THEMES = [
   'from-[#1D4ED8] to-[#38BDF8]',
@@ -25,7 +26,7 @@ const AVATAR_THEMES = [
 ];
 
 export default function UserPage() {
-  const { account, setAccount, refreshAuth } = useAuth();
+  const { account, setAccount } = useAuth();
 
   const [displayName, setDisplayName] = useState(account?.displayName || '');
   const [bio, setBio] = useState(account?.bio || '');
@@ -36,11 +37,11 @@ export default function UserPage() {
     account?.avatarColor || AVATAR_THEMES[0]
   );
 
-  const [subscription, setSubscription] = useState(null);
+  const [wallet, setWallet] = useState(null);
+  const [walletLoading, setWalletLoading] = useState(true);
   const [history, setHistory] = useState([]);
   const [watchlist, setWatchlist] = useState([]);
   const [saving, setSaving] = useState(false);
-  const [activating, setActivating] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -55,18 +56,20 @@ export default function UserPage() {
     let ignore = false;
     async function loadUserData() {
       try {
-        const [subRes, histRes, watchRes] = await Promise.all([
-          api.getSubscription(),
+        const [walletRes, histRes, watchRes] = await Promise.all([
+          api.getCoinWallet(),
           api.getWatchHistory(),
           api.getWatchlist(),
         ]);
         if (!ignore) {
-          setSubscription(subRes);
+          setWallet(walletRes);
           setHistory(Array.isArray(histRes) ? histRes : []);
           setWatchlist(Array.isArray(watchRes) ? watchRes : []);
         }
       } catch {
         // Non-critical user tab fetch failure handled smoothly
+      } finally {
+        if (!ignore) setWalletLoading(false);
       }
     }
     loadUserData();
@@ -95,26 +98,6 @@ export default function UserPage() {
     }
   }
 
-  async function handleActivatePremium(days = 30) {
-    setActivating(true);
-    setMessage('');
-    try {
-      const res = await api.activateSubscription({
-        days,
-        planName: days >= 365 ? 'Annual Donghua Tamil VIP' : 'Monthly Donghua Tamil VIP',
-      });
-      if (res.user) setAccount(res.user);
-      const subRes = await api.getSubscription();
-      setSubscription(subRes);
-      await refreshAuth();
-      setMessage('Premium membership activated!');
-    } catch (err) {
-      setMessage(err.message || 'Failed to activate Premium');
-    } finally {
-      setActivating(false);
-    }
-  }
-
   async function handleRemoveHistory(contentId) {
     try {
       const updated = await api.removeWatchHistory(contentId);
@@ -133,7 +116,9 @@ export default function UserPage() {
     }
   }
 
-  const isPremium = Boolean(account?.premiumStatus);
+  const coinBalance = wallet?.coinBalance ?? account?.coinBalance ?? 0;
+  const totalPurchased = wallet?.totalCoinsPurchased ?? account?.totalCoinsPurchased ?? 0;
+  const totalSpent = wallet?.totalCoinsSpent ?? account?.totalCoinsSpent ?? 0;
 
   return (
     <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
@@ -156,15 +141,14 @@ export default function UserPage() {
                     <ShieldCheck className="h-3.5 w-3.5 text-[#2563EB]" />
                     Admin
                   </span>
-                ) : isPremium ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-[#1D4ED8]">
-                    <Crown className="h-3.5 w-3.5" />
-                    Premium VIP
-                  </span>
                 ) : (
-                  <span className="rounded-full border border-white/30 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-blue-100">
-                    Free Plan
-                  </span>
+                  <Link
+                    to="/wallet"
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-0.5 text-xs font-extrabold text-amber-200 transition hover:bg-amber-400/30"
+                  >
+                    <Coins className="h-3.5 w-3.5 text-amber-300" />
+                    {coinBalance} Coins
+                  </Link>
                 )}
               </div>
               <p className="mt-1 text-xs text-blue-200">Mobile: {account?.mobileNumber}</p>
@@ -172,29 +156,48 @@ export default function UserPage() {
           </div>
 
           {account?.role === 'user' && (
-            <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-sm sm:min-w-[280px]">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-blue-100">Membership Status</span>
-                <span className="text-xs font-bold text-white">
-                  {subscription?.planName || (isPremium ? 'Donghua Tamil Premium' : 'Free Plan')}
+            <div className="flex flex-col gap-3 rounded-2xl border border-white/20 bg-white/10 p-4 sm:min-w-[300px]">
+              <Link
+                to="/wallet"
+                className="group flex items-center justify-between gap-3 rounded-xl bg-white/10 p-2.5 transition hover:bg-white/20"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-[#0B1B3B] shadow">
+                    <Coins className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-200">
+                      Coin Wallet
+                    </p>
+                    <p className="font-display text-lg font-extrabold text-white">
+                      {coinBalance} Coins
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white group-hover:bg-white group-hover:text-[#0B1B3B]">
+                  <Wallet className="h-3 w-3" />
+                  Open
                 </span>
+              </Link>
+
+              <div className="grid grid-cols-2 gap-2 text-center text-[11px]">
+                <div className="rounded-lg bg-white/10 px-2.5 py-1.5">
+                  <span className="block text-blue-200">Purchased</span>
+                  <strong className="text-white">{totalPurchased}</strong>
+                </div>
+                <div className="rounded-lg bg-white/10 px-2.5 py-1.5">
+                  <span className="block text-blue-200">Spent</span>
+                  <strong className="text-white">{totalSpent}</strong>
+                </div>
               </div>
-              {subscription?.subscriptionEnd && isPremium && (
-                <p className="mt-1 text-[11px] text-blue-200">
-                  Valid until {new Date(subscription.subscriptionEnd).toLocaleDateString()}
-                </p>
-              )}
-              {!isPremium && (
-                <button
-                  type="button"
-                  disabled={activating}
-                  onClick={() => handleActivatePremium(30)}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2 text-xs font-extrabold text-[#1D4ED8] shadow-sm transition hover:bg-blue-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {activating ? 'Activating...' : 'Upgrade to Premium (30 Days)'}
-                </button>
-              )}
+
+              <Link
+                to="/coins"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2 text-xs font-extrabold text-[#1D4ED8] shadow-sm transition hover:bg-blue-50"
+              >
+                <Coins className="h-3.5 w-3.5 text-amber-500" />
+                Buy Coins
+              </Link>
             </div>
           )}
         </div>
@@ -360,6 +363,11 @@ export default function UserPage() {
           )}
         </section>
       </div>
+
+      {/* Coin Wallet & Transaction History Section inside Profile */}
+      {account?.role === 'user' && (
+        <CoinTransactionHistory wallet={wallet} loading={walletLoading} />
+      )}
 
       {/* Watchlist */}
       <section>

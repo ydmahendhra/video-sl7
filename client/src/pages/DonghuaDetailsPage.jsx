@@ -5,7 +5,7 @@ import {
   BookmarkPlus,
   Calendar,
   Clock,
-  Crown,
+  Coins,
   Film,
   Languages,
   Play,
@@ -136,9 +136,9 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                   {item.status || 'Ongoing'}
                 </span>
                 {isMovieMode && item.accessType === 'premium' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#0B1B3B]">
-                    <Crown className="h-3.5 w-3.5 text-[#2563EB]" />
-                    Premium Movie
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#0B1B3B]">
+                    <Coins className="h-3.5 w-3.5 text-amber-500" />
+                    {item.coinPrice || 10} Coins
                   </span>
                 )}
               </div>
@@ -285,9 +285,9 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                         EP {ep.episodeNumber}
                       </span>
                       {ep.accessType === 'premium' ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-sky-300">
-                          <Crown className="h-2.5 w-2.5" />
-                          PREMIUM
+                        <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
+                          <Coins className="h-2.5 w-2.5" />
+                          {ep.coinPrice || 10} COINS
                         </span>
                       ) : (
                         <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">

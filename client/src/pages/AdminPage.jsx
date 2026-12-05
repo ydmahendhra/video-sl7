@@ -4,8 +4,8 @@ import {
   BarChart3,
   CheckCircle2,
   Cloud,
+  Coins,
   Copy,
-  Crown,
   Edit3,
   ExternalLink,
   Film,
@@ -14,7 +14,6 @@ import {
   ListVideo,
   PlusCircle,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Tv,
   Upload,
@@ -67,6 +66,7 @@ const EMPTY_MOVIE_FORM = {
   cover: '',
   banner: '',
   accessType: 'free',
+  coinPrice: 10,
   videoProvider: 'rumble',
   videoUrl: '',
   featured: false,
@@ -79,6 +79,7 @@ const EMPTY_EPISODE_FORM = {
   duration: '24:00',
   thumbnail: '',
   accessType: 'free',
+  coinPrice: 10,
   videoProvider: 'rumble',
   videoUrl: '',
 };
@@ -298,6 +299,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
   const [fetchingDetails, setFetchingDetails] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [coinGrantAmount, setCoinGrantAmount] = useState({});
   const [notice, setNotice] = useState({ type: '', text: '' });
 
   useEffect(() => {
@@ -497,6 +499,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         duration: episodeForm.duration,
         thumbnail: episodeForm.thumbnail,
         accessType: episodeForm.accessType,
+        coinPrice:
+          episodeForm.accessType === 'premium'
+            ? Math.max(1, Math.floor(Number(episodeForm.coinPrice) || 10))
+            : 0,
         videoProvider: episodeForm.videoProvider,
         videoUrl: episodeForm.videoUrl,
       };
@@ -536,6 +542,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       duration: ep.duration || '24:00',
       thumbnail: ep.thumbnail || '',
       accessType: ep.accessType || 'free',
+      coinPrice: ep.coinPrice || 10,
       videoProvider: ep.videoProvider || 'rumble',
       videoUrl: ep.videoUrl || '',
     });
@@ -563,6 +570,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         ...movieForm,
         releaseYear: Number(movieForm.releaseYear) || new Date().getFullYear(),
         rating: Number(movieForm.rating) || 8.0,
+        coinPrice:
+          movieForm.accessType === 'premium'
+            ? Math.max(1, Math.floor(Number(movieForm.coinPrice) || 10))
+            : 0,
       };
       if (editingMovieId) {
         await api.updateMovie(editingMovieId, payload);
@@ -597,6 +608,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       cover: movie.cover || '',
       banner: movie.banner || '',
       accessType: movie.accessType || 'free',
+      coinPrice: movie.coinPrice || 10,
       videoProvider: movie.videoProvider || 'rumble',
       videoUrl: movie.videoUrl || '',
       featured: Boolean(movie.featured),
@@ -657,19 +669,22 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
-  async function handleToggleUserPremium(user) {
+  async function handleGrantUserCoins(user) {
+    const coins = Math.floor(Number(coinGrantAmount[user.id] ?? 30));
+    if (!Number.isFinite(coins) || coins < 1) {
+      showNotice('error', 'Enter a valid coin amount (>= 1).');
+      return;
+    }
     try {
-      await api.updateUserSubscription(user.id, {
-        premiumStatus: !user.premiumStatus,
-        days: 30,
+      await api.grantAdminUserCoins(user.id, {
+        coins,
+        note: `Admin Credited ${coins} Coins`,
       });
-      showNotice(
-        'success',
-        `${user.displayName} is now ${!user.premiumStatus ? 'Premium' : 'Free Plan'}.`
-      );
+      showNotice('success', `Added ${coins} Coins to ${user.displayName}'s wallet.`);
+      setCoinGrantAmount((prev) => ({ ...prev, [user.id]: '' }));
       await refreshCoreData();
     } catch (err) {
-      showNotice('error', err.message || 'Failed to update user subscription');
+      showNotice('error', err.message || 'Failed to add coins');
     }
   }
 
@@ -1180,14 +1195,20 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Access Type
+                Episode Access Type
               </label>
               <div className="grid grid-cols-2 gap-2.5">
                 {['free', 'premium'].map((type) => (
                   <button
                     key={type}
                     type="button"
-                    onClick={() => setEpisodeForm({ ...episodeForm, accessType: type })}
+                    onClick={() =>
+                      setEpisodeForm((prev) => ({
+                        ...prev,
+                        accessType: type,
+                        coinPrice: type === 'premium' ? prev.coinPrice || 10 : 0,
+                      }))
+                    }
                     className={`rounded-xl border py-2 text-xs font-bold capitalize transition ${
                       episodeForm.accessType === type
                         ? type === 'premium'
@@ -1196,11 +1217,34 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         : 'border-blue-200 bg-[#F8FAFC] text-slate-600'
                     }`}
                   >
-                    {type}
+                    {type === 'free' ? 'Free Episode' : 'Premium Episode'}
                   </button>
                 ))}
               </div>
             </div>
+
+            {episodeForm.accessType === 'premium' && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <Coins className="h-3.5 w-3.5 text-amber-500" />
+                  Required Coin Price *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={episodeForm.coinPrice}
+                  onChange={(e) =>
+                    setEpisodeForm({ ...episodeForm, coinPrice: e.target.value })
+                  }
+                  placeholder="e.g. 10, 20, or 30"
+                  className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-slate-600">
+                  Users will spend this coin amount to unlock this episode permanently.
+                </p>
+              </div>
+            )}
 
             <ImageUrlField
               label="Episode Thumbnail URL (optional)"
@@ -1252,13 +1296,13 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         {ep.videoProvider || 'youtube'}
                       </span>
                       <span
-                        className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                           ep.accessType === 'premium'
-                            ? 'bg-[#0B1B3B] text-sky-300'
+                            ? 'bg-[#0B1B3B] text-amber-300'
                             : 'bg-emerald-100 text-emerald-700'
                         }`}
                       >
-                        {ep.accessType}
+                        {ep.accessType === 'premium' ? `${ep.coinPrice || 10} COINS` : 'FREE'}
                       </span>
                     </div>
                     <h3 className="mt-1 font-display text-sm font-bold text-slate-900">
@@ -1414,14 +1458,20 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Access Type
+                Movie Access Type
               </label>
               <div className="grid grid-cols-2 gap-2.5">
                 {['free', 'premium'].map((type) => (
                   <button
                     key={type}
                     type="button"
-                    onClick={() => setMovieForm({ ...movieForm, accessType: type })}
+                    onClick={() =>
+                      setMovieForm((prev) => ({
+                        ...prev,
+                        accessType: type,
+                        coinPrice: type === 'premium' ? prev.coinPrice || 10 : 0,
+                      }))
+                    }
                     className={`rounded-xl border py-2 text-xs font-bold capitalize transition ${
                       movieForm.accessType === type
                         ? type === 'premium'
@@ -1430,11 +1480,29 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         : 'border-blue-200 bg-[#F8FAFC] text-slate-600'
                     }`}
                   >
-                    {type}
+                    {type === 'free' ? 'Free Movie' : 'Premium Movie'}
                   </button>
                 ))}
               </div>
             </div>
+
+            {movieForm.accessType === 'premium' && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <Coins className="h-3.5 w-3.5 text-amber-500" />
+                  Required Coin Price *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={movieForm.coinPrice}
+                  onChange={(e) => setMovieForm({ ...movieForm, coinPrice: e.target.value })}
+                  placeholder="e.g. 20 or 30"
+                  className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                />
+              </div>
+            )}
 
             <VideoProviderField
               provider={movieForm.videoProvider}
@@ -1481,8 +1549,11 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         {movie.title}
                       </h3>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        {movie.videoProvider?.toUpperCase()} • {movie.accessType?.toUpperCase()} •{' '}
-                        {movie.duration}
+                        {movie.videoProvider?.toUpperCase()} •{' '}
+                        {movie.accessType === 'premium'
+                          ? `${movie.coinPrice || 10} COINS`
+                          : 'FREE'}{' '}
+                        • {movie.duration}
                       </p>
                     </div>
                   </div>
@@ -1713,36 +1784,40 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-cardBlue"
                 >
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-display text-sm font-bold text-slate-900">
                         {user.displayName}
                       </span>
-                      {user.premiumStatus ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1B3B] px-2.5 py-0.5 text-[10px] font-extrabold text-sky-300">
-                          <Crown className="h-2.5 w-2.5" />
-                          PREMIUM
-                        </span>
-                      ) : (
-                        <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                          FREE PLAN
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1B3B] px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                        <Coins className="h-2.5 w-2.5" />
+                        {user.coinBalance ?? 0} Coins
+                      </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">Mobile: {user.mobileNumber}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Mobile: {user.mobileNumber} • Purchased: {user.totalCoinsPurchased ?? 0} •
+                      Spent: {user.totalCoinsSpent ?? 0}
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      placeholder="30"
+                      value={coinGrantAmount[user.id] ?? ''}
+                      onChange={(e) =>
+                        setCoinGrantAmount((prev) => ({ ...prev, [user.id]: e.target.value }))
+                      }
+                      aria-label={`Coins to add for ${user.displayName}`}
+                      className="w-20 rounded-xl border border-blue-200 bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                    />
                     <button
                       type="button"
-                      onClick={() => handleToggleUserPremium(user)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                        user.premiumStatus
-                          ? 'border border-blue-200 bg-[#F8FAFC] text-slate-700 hover:border-rose-400 hover:text-rose-600'
-                          : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
-                      }`}
+                      onClick={() => handleGrantUserCoins(user)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#1D4ED8]"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {user.premiumStatus ? 'Revoke Premium' : 'Grant 30d Premium'}
+                      <Coins className="h-3.5 w-3.5 text-amber-300" />
+                      Add Coins
                     </button>
                     <button
                       type="button"

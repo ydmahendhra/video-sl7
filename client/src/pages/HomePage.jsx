@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Clock, Crown, Flame, Film, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, Coins, Flame, Film, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
@@ -220,9 +220,9 @@ export default function HomePage() {
                       EP {ep.episodeNumber}
                     </span>
                     {ep.accessType === 'premium' ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-bold text-sky-300">
-                        <Crown className="h-2.5 w-2.5" />
-                        VIP
+                      <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                        <Coins className="h-2.5 w-2.5" />
+                        {ep.coinPrice || 10} COINS
                       </span>
                     ) : (
                       <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">

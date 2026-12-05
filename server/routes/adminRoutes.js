@@ -112,13 +112,25 @@ function sanitizeImageField(value, fallback = '') {
   return fallback;
 }
 
+function normalizeCoinPriceInput(accessType, rawCoinPrice) {
+  if (accessType !== 'premium') return { ok: true, coinPrice: 0 };
+  const num = Number(rawCoinPrice);
+  if (!Number.isFinite(num) || num < 1) {
+    return {
+      ok: false,
+      error: 'Please enter a valid Coin Price (at least 1 Coin) for Premium content.',
+    };
+  }
+  return { ok: true, coinPrice: Math.floor(num) };
+}
+
 /**
  * GET /api/admin/stats
  */
 router.get('/stats', async (req, res) => {
   try {
-    const { Donghua, DonghuaMovie, Episode, MediaAsset } = getAdminModels();
-    const { User } = getUserModels();
+    const { Donghua, DonghuaMovie, Episode, MediaAsset, CoinPackage } = getAdminModels();
+    const { User, EpisodeUnlock } = getUserModels();
 
     const [
       totalDonghua,
@@ -128,7 +140,8 @@ router.get('/stats', async (req, res) => {
       totalEpisodes,
       totalMedia,
       totalUsers,
-      premiumUsers,
+      totalUnlocks,
+      coinPackages,
     ] = await Promise.all([
       Donghua.countDocuments(),
       Donghua.countDocuments({ status: 'Ongoing' }),
@@ -137,7 +150,8 @@ router.get('/stats', async (req, res) => {
       Episode.countDocuments(),
       MediaAsset.countDocuments(),
       User.countDocuments(),
-      User.countDocuments({ premiumStatus: true }),
+      EpisodeUnlock.countDocuments(),
+      CoinPackage.countDocuments({ active: true }),
     ]);
 
     res.json({
@@ -148,8 +162,8 @@ router.get('/stats', async (req, res) => {
       totalEpisodes,
       totalMedia,
       totalUsers,
-      premiumUsers,
-      freeUsers: Math.max(0, totalUsers - premiumUsers),
+      totalUnlocks,
+      coinPackages,
       cloudinaryConfigured: isCloudinaryConfigured(),
     });
   } catch (err) {
@@ -407,6 +421,12 @@ router.post('/movies', async (req, res) => {
       slug = `${slug}-${Date.now().toString().slice(-4)}`;
     }
 
+    const movieAccessType = body.accessType === 'premium' ? 'premium' : 'free';
+    const coinPriceCheck = normalizeCoinPriceInput(movieAccessType, body.coinPrice ?? 10);
+    if (!coinPriceCheck.ok) {
+      return res.status(400).json({ error: coinPriceCheck.error });
+    }
+
     const poster = sanitizeImageField(body.poster, '');
     const cover = sanitizeImageField(body.cover, poster);
     const banner = sanitizeImageField(body.banner, cover || poster);
@@ -425,7 +445,8 @@ router.post('/movies', async (req, res) => {
       poster,
       cover,
       banner,
-      accessType: body.accessType === 'premium' ? 'premium' : 'free',
+      accessType: movieAccessType,
+      coinPrice: coinPriceCheck.coinPrice,
       videoProvider: videoResult.videoProvider,
       videoId: videoResult.videoId,
       videoUrl: videoResult.videoUrl,
@@ -470,8 +491,22 @@ router.put('/movies/:id', async (req, res) => {
     if (body.poster !== undefined) updates.poster = sanitizeImageField(body.poster, '');
     if (body.cover !== undefined) updates.cover = sanitizeImageField(body.cover, '');
     if (body.banner !== undefined) updates.banner = sanitizeImageField(body.banner, '');
-    if (body.accessType !== undefined) {
-      updates.accessType = body.accessType === 'premium' ? 'premium' : 'free';
+    if (body.accessType !== undefined || body.coinPrice !== undefined) {
+      const nextAccess =
+        body.accessType !== undefined
+          ? body.accessType === 'premium'
+            ? 'premium'
+            : 'free'
+          : existing.accessType;
+      const coinPriceCheck = normalizeCoinPriceInput(
+        nextAccess,
+        body.coinPrice !== undefined ? body.coinPrice : existing.coinPrice || 10
+      );
+      if (!coinPriceCheck.ok) {
+        return res.status(400).json({ error: coinPriceCheck.error });
+      }
+      updates.accessType = nextAccess;
+      updates.coinPrice = coinPriceCheck.coinPrice;
     }
     if (body.featured !== undefined) updates.featured = Boolean(body.featured);
 
@@ -540,7 +575,8 @@ router.get('/episodes/:donghuaId', async (req, res) => {
 
 router.post('/episodes', async (req, res) => {
   try {
-    const { donghuaId, episodeNumber, title, thumbnail, duration, accessType } = req.body || {};
+    const { donghuaId, episodeNumber, title, thumbnail, duration, accessType, coinPrice } =
+      req.body || {};
 
     if (!donghuaId) {
       return res.status(400).json({ error: 'Donghua selection is required.' });
@@ -554,6 +590,12 @@ router.post('/episodes', async (req, res) => {
     const epNum = Number(episodeNumber);
     if (!Number.isFinite(epNum) || epNum < 1) {
       return res.status(400).json({ error: 'Valid episode number is required.' });
+    }
+
+    const resolvedAccessType = accessType === 'premium' ? 'premium' : 'free';
+    const coinPriceCheck = normalizeCoinPriceInput(resolvedAccessType, coinPrice);
+    if (!coinPriceCheck.ok) {
+      return res.status(400).json({ error: coinPriceCheck.error });
     }
 
     const videoResult = await processVideoInput({
@@ -581,7 +623,8 @@ router.post('/episodes', async (req, res) => {
       title: String(title || `Episode ${epNum}`).trim(),
       thumbnail: sanitizeImageField(thumbnail, ''),
       duration: String(duration || '24:00').trim(),
-      accessType: accessType === 'premium' ? 'premium' : 'free',
+      accessType: resolvedAccessType,
+      coinPrice: coinPriceCheck.coinPrice,
       videoProvider: videoResult.videoProvider,
       videoId: videoResult.videoId,
       videoUrl: videoResult.videoUrl,
@@ -622,8 +665,22 @@ router.put('/episodes/:id', async (req, res) => {
     if (body.title !== undefined) updates.title = String(body.title).trim();
     if (body.thumbnail !== undefined) updates.thumbnail = sanitizeImageField(body.thumbnail, '');
     if (body.duration !== undefined) updates.duration = String(body.duration).trim();
-    if (body.accessType !== undefined) {
-      updates.accessType = body.accessType === 'premium' ? 'premium' : 'free';
+    if (body.accessType !== undefined || body.coinPrice !== undefined) {
+      const nextAccess =
+        body.accessType !== undefined
+          ? body.accessType === 'premium'
+            ? 'premium'
+            : 'free'
+          : existing.accessType;
+      const coinPriceCheck = normalizeCoinPriceInput(
+        nextAccess,
+        body.coinPrice !== undefined ? body.coinPrice : existing.coinPrice || 10
+      );
+      if (!coinPriceCheck.ok) {
+        return res.status(400).json({ error: coinPriceCheck.error });
+      }
+      updates.accessType = nextAccess;
+      updates.coinPrice = coinPriceCheck.coinPrice;
     }
 
     if (
@@ -811,7 +868,7 @@ router.delete('/media/:id', async (req, res) => {
 
 /**
  * =========================
- * USER SUBSCRIPTION & ACCOUNT MANAGEMENT
+ * USER WALLET & ACCOUNT MANAGEMENT
  * =========================
  */
 router.get('/users', async (req, res) => {
@@ -824,40 +881,28 @@ router.get('/users', async (req, res) => {
   }
 });
 
-router.put('/users/:id/subscription', async (req, res) => {
+router.post('/users/:id/coins', async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid user ID' });
     }
 
-    const { User, Subscription } = getUserModels();
-    const activate = Boolean(req.body?.premiumStatus);
-    const days = Math.max(1, Number(req.body?.days) || 30);
-
-    const startDate = activate ? new Date() : null;
-    const endDate = activate ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
-
-    if (activate) {
-      await Subscription.create({
-        userId: req.params.id,
-        planName: req.body?.planName || 'Admin Granted Premium',
-        status: 'active',
-        startDate,
-        endDate,
-      });
-    } else {
-      await Subscription.updateMany(
-        { userId: req.params.id, status: 'active' },
-        { status: 'cancelled' }
-      );
+    const coins = Math.floor(Number(req.body?.coins));
+    if (!Number.isFinite(coins) || coins < 1 || coins > 100000) {
+      return res.status(400).json({ error: 'Enter a valid coin amount (1 - 100,000).' });
     }
+
+    const note =
+      String(req.body?.note || 'Admin Coin Grant').trim().slice(0, 120) || 'Admin Coin Grant';
+    const { User, CoinTransaction } = getUserModels();
 
     const updated = await User.findByIdAndUpdate(
       req.params.id,
       {
-        premiumStatus: activate,
-        subscriptionStart: startDate,
-        subscriptionEnd: endDate,
+        $inc: {
+          coinBalance: coins,
+          totalCoinsPurchased: coins,
+        },
       },
       { new: true }
     );
@@ -866,10 +911,19 @@ router.put('/users/:id/subscription', async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    await CoinTransaction.create({
+      userId: updated._id,
+      type: 'admin_grant',
+      direction: 'credit',
+      coins,
+      description: note,
+      balanceAfter: updated.coinBalance,
+    });
+
     res.json(sanitizeAccount(updated));
   } catch (err) {
-    console.error('Update user subscription error:', err);
-    res.status(500).json({ error: 'Failed to update user subscription' });
+    console.error('Admin grant coins error:', err);
+    res.status(500).json({ error: 'Failed to update user coin balance' });
   }
 });
 
@@ -878,15 +932,86 @@ router.delete('/users/:id', async (req, res) => {
     if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid user ID' });
     }
-    const { User, WatchHistory, Subscription } = getUserModels();
+    const { User, WatchHistory, EpisodeUnlock, CoinPurchase, CoinTransaction } = getUserModels();
     await Promise.all([
       User.deleteOne({ _id: req.params.id }),
       WatchHistory.deleteMany({ userId: req.params.id }),
-      Subscription.deleteMany({ userId: req.params.id }),
+      EpisodeUnlock.deleteMany({ userId: req.params.id }),
+      CoinPurchase.deleteMany({ userId: req.params.id }),
+      CoinTransaction.deleteMany({ userId: req.params.id }),
     ]);
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete user' });
+  }
+});
+
+/**
+ * =========================
+ * COIN PACKAGES MANAGEMENT
+ * =========================
+ */
+router.get('/coins/packages', async (req, res) => {
+  try {
+    const { CoinPackage } = getAdminModels();
+    const list = await CoinPackage.find().sort({ sortOrder: 1, coins: 1 }).lean();
+    res.json(
+      list.map((pkg) => ({
+        id: String(pkg._id),
+        name: pkg.name,
+        coins: pkg.coins,
+        priceInr: pkg.priceInr,
+        currency: pkg.currency || 'INR',
+        badge: pkg.badge || '',
+        active: Boolean(pkg.active),
+        sortOrder: pkg.sortOrder || 0,
+      }))
+    );
+  } catch {
+    res.status(500).json({ error: 'Failed to load coin packages' });
+  }
+});
+
+router.put('/coins/packages/:id', async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid package ID' });
+    }
+    const { CoinPackage } = getAdminModels();
+    const updates = {};
+    if (req.body?.name !== undefined) updates.name = String(req.body.name).trim();
+    if (req.body?.coins !== undefined) {
+      const c = Math.floor(Number(req.body.coins));
+      if (!Number.isFinite(c) || c < 1) {
+        return res.status(400).json({ error: 'Coins must be >= 1' });
+      }
+      updates.coins = c;
+    }
+    if (req.body?.priceInr !== undefined) {
+      const p = Math.floor(Number(req.body.priceInr));
+      if (!Number.isFinite(p) || p < 1) {
+        return res.status(400).json({ error: 'Price must be >= 1' });
+      }
+      updates.priceInr = p;
+    }
+    if (req.body?.badge !== undefined) updates.badge = String(req.body.badge).trim();
+    if (req.body?.active !== undefined) updates.active = Boolean(req.body.active);
+
+    const updated = await CoinPackage.findByIdAndUpdate(req.params.id, updates, { new: true }).lean();
+    if (!updated) return res.status(404).json({ error: 'Package not found' });
+    invalidateCatalogCache();
+    res.json({
+      id: String(updated._id),
+      name: updated.name,
+      coins: updated.coins,
+      priceInr: updated.priceInr,
+      currency: updated.currency || 'INR',
+      badge: updated.badge || '',
+      active: Boolean(updated.active),
+      sortOrder: updated.sortOrder || 0,
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to update coin package' });
   }
 });
 

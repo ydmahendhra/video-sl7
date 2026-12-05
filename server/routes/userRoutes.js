@@ -1,7 +1,7 @@
 const express = require('express');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
-const { hasActivePremium, requireAuth, sanitizeAccount } = require('../middleware/auth');
+const { requireAuth, sanitizeAccount } = require('../middleware/auth');
 const { serializeDonghua, serializeMovie } = require('./publicRoutes');
 
 const router = express.Router();
@@ -52,86 +52,6 @@ router.put('/profile', async (req, res) => {
   } catch (err) {
     console.error('Update profile error:', err);
     res.status(500).json({ error: 'Failed to update profile' });
-  }
-});
-
-/**
- * GET /api/user/subscription
- */
-router.get('/subscription', async (req, res) => {
-  try {
-    if (req.account.role === 'admin') {
-      return res.json({
-        premiumStatus: true,
-        active: true,
-        planName: 'Administrator Access',
-        subscriptionStart: null,
-        subscriptionEnd: null,
-        subscriptions: [],
-      });
-    }
-
-    const { User, Subscription } = getUserModels();
-    const [user, subscriptions] = await Promise.all([
-      User.findById(req.account.id).select('subscriptionStart subscriptionEnd premiumStatus role').lean(),
-      Subscription.find({ userId: req.account.id }).sort({ createdAt: -1 }).limit(10).lean(),
-    ]);
-
-    const active = hasActivePremium(user);
-    res.json({
-      premiumStatus: active,
-      active,
-      planName: active ? 'Donghua Tamil Premium' : 'Free Plan',
-      subscriptionStart: user?.subscriptionStart || null,
-      subscriptionEnd: user?.subscriptionEnd || null,
-      subscriptions,
-    });
-  } catch {
-    res.status(500).json({ error: 'Failed to load subscription status' });
-  }
-});
-
-/**
- * POST /api/user/subscription/activate
- */
-router.post('/subscription/activate', async (req, res) => {
-  try {
-    if (req.account.role === 'admin') {
-      return res.json({ user: req.account, message: 'Admin already has full access.' });
-    }
-
-    const { User, Subscription } = getUserModels();
-    const days = Math.min(365, Math.max(1, Number(req.body?.days) || 30));
-    const planName = String(req.body?.planName || 'Monthly Premium').trim();
-
-    const startDate = new Date();
-    const endDate = new Date(startDate.getTime() + days * 24 * 60 * 60 * 1000);
-
-    await Subscription.create({
-      userId: req.account.id,
-      planName,
-      status: 'active',
-      startDate,
-      endDate,
-    });
-
-    const updatedUser = await User.findByIdAndUpdate(
-      req.account.id,
-      {
-        premiumStatus: true,
-        subscriptionStart: startDate,
-        subscriptionEnd: endDate,
-      },
-      { new: true }
-    );
-
-    res.json({
-      message: 'Premium subscription activated!',
-      user: sanitizeAccount(updatedUser),
-    });
-  } catch (err) {
-    console.error('Activate subscription error:', err);
-    res.status(500).json({ error: 'Failed to activate subscription' });
   }
 });
 

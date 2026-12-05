@@ -157,7 +157,7 @@ router.post('/', requireAuth, commentWriteLimiter, async (req, res) => {
       authorName: req.account.displayName || 'Donghua Fan',
       authorRole: req.account.role === 'admin' ? 'admin' : 'user',
       authorLanguage: req.account.preferredLanguage || 'Tamil',
-      authorPremium: Boolean(req.account.premiumStatus),
+      authorPremium: false,
       authorAvatarColor: req.account.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]',
       content,
     });

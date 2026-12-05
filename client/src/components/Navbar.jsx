@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Crown, LogIn, LogOut, Menu, Search, ShieldCheck, User, X } from 'lucide-react';
+import { Coins, LogIn, LogOut, Menu, Search, ShieldCheck, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
@@ -99,22 +99,29 @@ export default function Navbar() {
                   Admin Panel
                 </Link>
               ) : (
-                <Link
-                  to="/user"
-                  className="hidden items-center gap-2 rounded-full border border-blue-400/35 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white sm:inline-flex"
-                >
-                  <span
-                    className={`flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-tr ${
-                      account.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]'
-                    } text-white`}
+                <>
+                  <Link
+                    to="/wallet"
+                    title="Coin Wallet"
+                    className="hidden items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/15 px-3 py-1.5 text-xs font-extrabold text-amber-200 transition hover:border-amber-300 hover:bg-amber-400/25 sm:inline-flex"
                   >
-                    <User className="h-3 w-3" />
-                  </span>
-                  <span className="max-w-[90px] truncate">{account.displayName}</span>
-                  {account.premiumStatus && (
-                    <Crown className="h-3.5 w-3.5 text-sky-300" title="Premium Member" />
-                  )}
-                </Link>
+                    <Coins className="h-3.5 w-3.5 text-amber-300" />
+                    <span>{account.coinBalance ?? 0}</span>
+                  </Link>
+                  <Link
+                    to="/user"
+                    className="hidden items-center gap-2 rounded-full border border-blue-400/35 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white sm:inline-flex"
+                  >
+                    <span
+                      className={`flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-tr ${
+                        account.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]'
+                      } text-white`}
+                    >
+                      <User className="h-3 w-3" />
+                    </span>
+                    <span className="max-w-[90px] truncate">{account.displayName}</span>
+                  </Link>
+                </>
               )}
 
               <button
@@ -195,14 +202,24 @@ export default function Navbar() {
                     Admin Panel
                   </Link>
                 ) : (
-                  <Link
-                    to="/user"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-xs font-semibold text-white"
-                  >
-                    <User className="h-4 w-4 text-sky-300" />
-                    {account.displayName}
-                  </Link>
+                  <>
+                    <Link
+                      to="/wallet"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-400/15 px-3 py-2 text-xs font-extrabold text-amber-200"
+                    >
+                      <Coins className="h-4 w-4 text-amber-300" />
+                      {account.coinBalance ?? 0}
+                    </Link>
+                    <Link
+                      to="/user"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-xs font-semibold text-white"
+                    >
+                      <User className="h-4 w-4 text-sky-300" />
+                      {account.displayName}
+                    </Link>
+                  </>
                 )}
                 <button
                   type="button"

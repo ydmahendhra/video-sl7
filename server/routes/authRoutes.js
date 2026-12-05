@@ -111,7 +111,9 @@ router.post('/register', authLimiter, async (req, res) => {
       passwordHash,
       displayName: displayName || `User ${mobileNumber.slice(-4)}`,
       role: 'user',
-      premiumStatus: false,
+      coinBalance: 0,
+      totalCoinsPurchased: 0,
+      totalCoinsSpent: 0,
     });
 
     const token = signAuthToken(createdUser);
