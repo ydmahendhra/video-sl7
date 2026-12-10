@@ -111,6 +111,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
 
     let cancelled = false;
     let observer = null;
+    let endTimer = null;
     const containerEl = containerRef.current;
     if (containerEl) {
       containerEl.innerHTML = '';
@@ -133,37 +134,57 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
           autoplay: 0,
           api: (api) => {
             if (cancelled) return;
+            clearTimeout(fallbackTimer);
             playerApiRef.current = api;
             setPlayerReady(true);
 
-            const handleEnded = () => {
-              if (cancelled) return;
-              try {
-                api?.pause?.();
-                api?.stop?.();
-              } catch {
-                // Ignore
+            const cancelPendingEnd = () => {
+              if (endTimer) {
+                clearTimeout(endTimer);
+                endTimer = null;
               }
-              setHasEnded(true);
+              if (!cancelled) setHasEnded(false);
+            };
+
+            const handleEnded = (isExplicitVideoEnd = false) => {
+              if (cancelled) return;
+
+              // Guard against pre-roll ad completion events stopping the main video
+              try {
+                const dur = Number(api?.getDuration?.() || 0);
+                const cur = Number(api?.getCurrentTime?.() || 0);
+                if (!isExplicitVideoEnd && dur > 0 && cur < dur - 2) {
+                  return;
+                }
+              } catch {
+                // Ignore metric read errors cleanly
+              }
+
+              if (endTimer) clearTimeout(endTimer);
+              endTimer = setTimeout(() => {
+                if (cancelled) return;
+                try {
+                  api?.pause?.();
+                } catch {
+                  // Ignore
+                }
+                setHasEnded(true);
+              }, isExplicitVideoEnd ? 50 : 300);
             };
 
             if (typeof api?.on === 'function') {
-              api.on('videoEnd', handleEnded);
-              api.on('ended', handleEnded);
-              api.on('complete', handleEnded);
-              api.on('pause', () => {
-                // Keep state synced cleanly when user pauses
-              });
-              api.on('play', () => {
-                if (!cancelled) setHasEnded(false);
-              });
+              api.on('videoEnd', () => handleEnded(true));
+              api.on('ended', () => handleEnded(false));
+              api.on('complete', () => handleEnded(false));
+              api.on('play', cancelPendingEnd);
+              api.on('playing', cancelPendingEnd);
             }
           },
         });
 
-        // Mark ready once Rumble injects its iframe inside our container
+        // Mark ready once Rumble injects its video or iframe inside our container
         observer = new MutationObserver(() => {
-          if (containerEl && containerEl.querySelector('iframe')) {
+          if (containerEl && containerEl.querySelector('video, iframe')) {
             setPlayerReady(true);
             clearTimeout(fallbackTimer);
             observer.disconnect();
@@ -182,6 +203,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
     return () => {
       cancelled = true;
       clearTimeout(fallbackTimer);
+      if (endTimer) clearTimeout(endTimer);
       observer?.disconnect();
       if (containerEl) {
         containerEl.innerHTML = '';
