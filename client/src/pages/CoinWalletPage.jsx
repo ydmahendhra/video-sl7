@@ -1,30 +1,57 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Coins, ShoppingBag, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, Coins, ShoppingBag, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 
 export default function CoinWalletPage() {
-  const { account } = useAuth();
+  const { account, setAccount } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [wallet, setWallet] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [paymentNotice, setPaymentNotice] = useState('');
 
   useEffect(() => {
     let ignore = false;
-    api
-      .getCoinWallet()
-      .then((res) => {
+    const orderId = searchParams.get('order_id');
+
+    async function load() {
+      if (orderId) {
+        try {
+          const statusRes = await api.getCoinOrderStatus(orderId);
+          if (!ignore && statusRes?.order?.status === 'completed') {
+            setPaymentNotice(
+              `Payment verified! +${statusRes.order.coins} Coins credited to your wallet.`
+            );
+            setAccount((prev) =>
+              prev ? { ...prev, coinBalance: statusRes.coinBalance } : prev
+            );
+          }
+        } catch {
+          // Proceed to load wallet anyway
+        } finally {
+          if (!ignore) {
+            setSearchParams({}, { replace: true });
+          }
+        }
+      }
+
+      try {
+        const res = await api.getCoinWallet();
         if (!ignore) setWallet(res);
-      })
-      .catch(() => {})
-      .finally(() => {
+      } catch {
+        // ignore
+      } finally {
         if (!ignore) setLoading(false);
-      });
+      }
+    }
+
+    load();
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [searchParams, setSearchParams, setAccount]);
 
   const currentBalance = wallet?.coinBalance ?? account?.coinBalance ?? 0;
   const totalPurchased = wallet?.totalCoinsPurchased ?? account?.totalCoinsPurchased ?? 0;
@@ -48,6 +75,13 @@ export default function CoinWalletPage() {
           Buy Coin Packages
         </Link>
       </div>
+
+      {paymentNotice && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          {paymentNotice}
+        </div>
+      )}
 
       {/* Wallet Hero */}
       <section className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] via-[#0B2C66] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">

@@ -5,40 +5,44 @@ const { getUserModels } = require('../models/userModels');
 const { requireAuth } = require('../middleware/auth');
 const { publicApiCache } = require('../utils/cache');
 const {
-  generateAirpayOrderIdentifiers,
-  getAirpayEnvStatus,
+  generateCashfreeOrderIdentifiers,
+  getCashfreeEnvStatus,
   getCurrencyMeta,
-  buildAirpayHostedCheckout,
-  createAirpayV4Order,
-  verifyAirpaySecureHash,
-  checkAirpayTransactionStatus,
-} = require('../utils/airpay');
+  createCashfreeOrder,
+  verifyCashfreeWebhookSignature,
+  checkCashfreeOrderStatus,
+} = require('../utils/cashfree');
 
 const router = express.Router();
 
 async function getEffectivePaymentConfig() {
   const { PaymentConfig } = getAdminModels();
   const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
-  const envStatus = getAirpayEnvStatus();
-  const airpayMode = doc?.airpayMode === 'sandbox' ? 'sandbox' : 'production';
+  const envStatus = getCashfreeEnvStatus();
+  const envOverride =
+    process.env.CASHFREE_ENV === 'sandbox'
+      ? 'sandbox'
+      : process.env.CASHFREE_ENV === 'production'
+        ? 'production'
+        : null;
+  const cashfreeMode = envOverride || (doc?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production');
   const indiaEnabled = doc?.indiaEnabled !== undefined ? Boolean(doc.indiaEnabled) : true;
   const sriLankaEnabled = doc?.sriLankaEnabled !== undefined ? Boolean(doc.sriLankaEnabled) : true;
-  const sriLankaCurrency = doc?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR';
+  const sriLankaCurrency = doc?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
   const lkrExchangeRate = Math.max(0.1, Number(doc?.lkrExchangeRate) || 3.55);
   const usdExchangeRate = Math.max(1, Number(doc?.usdExchangeRate) || 84);
   const orderExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.orderExpiryMinutes) || 15));
 
   return {
-    gateway: 'airpay',
-    airpayMode,
+    gateway: 'cashfree',
+    cashfreeMode,
     indiaEnabled,
     sriLankaEnabled,
     sriLankaCurrency,
     lkrExchangeRate,
     usdExchangeRate,
     orderExpiryMinutes,
-    airpayConfigured: envStatus.airpayConfigured,
-    v4OAuthConfigured: envStatus.v4OAuthConfigured,
+    cashfreeConfigured: envStatus.cashfreeConfigured,
   };
 }
 
@@ -87,10 +91,11 @@ function serializePurchase(doc) {
     currency: doc.currency || 'INR',
     currencyCode: doc.currencyCode || '356',
     paymentCountry: doc.paymentCountry || 'IN',
-    paymentMethod: doc.paymentMethod || 'airpay_checkout',
+    paymentMethod: doc.paymentMethod || 'cashfree_checkout',
+    paymentSessionId: doc.paymentSessionId || '',
     checkoutUrl: doc.checkoutUrl || '',
     status: doc.status,
-    gatewayProvider: doc.gatewayProvider || 'airpay',
+    gatewayProvider: doc.gatewayProvider || 'cashfree',
     gatewayOrderId: doc.gatewayOrderId || '',
     gatewayPaymentId: doc.gatewayPaymentId || '',
     failureReason: doc.failureReason || '',
@@ -157,7 +162,7 @@ async function verifyAndCompleteCoinPurchase(
       type: 'purchase',
       direction: 'credit',
       coins: completedOrder.coins,
-      description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Coins via Airpay)`,
+      description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Coins via Cashfree)`,
       purchaseId: completedOrder._id,
       balanceAfter: updatedUser.coinBalance,
     });
@@ -168,16 +173,15 @@ async function verifyAndCompleteCoinPurchase(
 
 /**
  * GET /api/coins/payment-config
- * Public Airpay configuration (never exposes secret keys).
+ * Public Cashfree configuration (never exposes secret keys).
  */
 router.get('/payment-config', async (req, res) => {
   try {
     const config = await getEffectivePaymentConfig();
     res.json({
-      gateway: 'airpay',
-      airpayConfigured: config.airpayConfigured,
-      v4OAuthConfigured: config.v4OAuthConfigured,
-      airpayMode: config.airpayMode,
+      gateway: 'cashfree',
+      cashfreeConfigured: config.cashfreeConfigured,
+      cashfreeMode: config.cashfreeMode,
       indiaEnabled: config.indiaEnabled,
       sriLankaEnabled: config.sriLankaEnabled,
       sriLankaCurrency: config.sriLankaCurrency,
@@ -186,7 +190,7 @@ router.get('/payment-config', async (req, res) => {
       orderExpiryMinutes: config.orderExpiryMinutes,
     });
   } catch {
-    res.status(500).json({ error: 'Failed to load Airpay configuration' });
+    res.status(500).json({ error: 'Failed to load Cashfree configuration' });
   }
 });
 
@@ -197,7 +201,7 @@ router.get('/payment-config', async (req, res) => {
 router.get('/packages', async (req, res) => {
   try {
     const config = await getEffectivePaymentConfig();
-    const cacheKey = `coin_packages_airpay_${config.lkrExchangeRate}_${config.usdExchangeRate}`;
+    const cacheKey = `coin_packages_cf_${config.lkrExchangeRate}_${config.usdExchangeRate}`;
     const cached = publicApiCache.get(cacheKey);
     if (cached) {
       res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
@@ -275,8 +279,8 @@ router.get('/wallet', requireAuth, async (req, res) => {
 
 /**
  * POST /api/coins/orders
- * Creates an Airpay payment order for India (INR) or Sri Lanka (LKR/USD).
- * Never credits coins upfront; awaits verified Airpay callback, webhook, or status verification.
+ * Creates a Cashfree PG order for India (INR) or Sri Lanka (USD/LKR).
+ * Never credits coins upfront; awaits verified Cashfree webhook or Order Fetch API confirmation.
  */
 router.post('/orders', requireAuth, async (req, res) => {
   try {
@@ -315,41 +319,43 @@ router.post('/orders', requireAuth, async (req, res) => {
           ? resolvePackageUsdPrice(pkg, config.usdExchangeRate)
           : Number(pkg.priceInr);
 
-    const { orderId, transactionRef } = generateAirpayOrderIdentifiers();
+    const { orderId, transactionRef } = generateCashfreeOrderIdentifiers();
     const expiresAt = new Date(Date.now() + config.orderExpiryMinutes * 60 * 1000);
 
-    const nameParts = String(req.account.displayName || 'Donghua User').trim().split(/\s+/);
-    const buyerFirstName = nameParts[0] || 'Donghua';
-    const buyerLastName = nameParts.slice(1).join(' ') || 'User';
+    const clientBase = (
+      req.headers.origin ||
+      (process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',')[0] : '') ||
+      ''
+    ).replace(/\/$/, '');
+    const returnUrl = clientBase ? `${clientBase}/wallet?order_id={order_id}` : '';
+    const hostProto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const hostHeader = req.headers.host || '';
+    const notifyUrl = hostHeader ? `${hostProto}://${hostHeader}/api/coins/cashfree/webhook` : '';
 
-    let checkoutUrl = '';
+    let paymentSessionId = '';
     let gatewayOrderId = '';
-    if (config.airpayConfigured && config.v4OAuthConfigured) {
-      const v4 = await createAirpayV4Order({
+    let gatewayError = '';
+
+    if (config.cashfreeConfigured) {
+      const cf = await createCashfreeOrder({
         orderId,
         amount: orderAmount,
         currency: currencyMeta.currency,
-        currencyCode: currencyMeta.currencyCode,
-        buyerEmail: req.account.email,
-        buyerPhone: req.account.mobileNumber,
+        mode: config.cashfreeMode,
+        customerId: req.account.id,
+        customerName: req.account.displayName,
+        customerEmail: req.account.email,
+        customerPhone: req.account.mobileNumber,
+        returnUrl,
+        notifyUrl,
       });
-      if (v4?.checkoutUrl) checkoutUrl = v4.checkoutUrl;
-      if (v4?.gatewayOrderId) gatewayOrderId = v4.gatewayOrderId;
+      if (cf.ok) {
+        paymentSessionId = cf.paymentSessionId;
+        gatewayOrderId = cf.cfOrderId;
+      } else {
+        gatewayError = cf.error || 'Cashfree order creation failed.';
+      }
     }
-
-    const checkoutForm = config.airpayConfigured
-      ? buildAirpayHostedCheckout({
-          orderId,
-          amount: orderAmount,
-          currency: currencyMeta.currency,
-          currencyCode: currencyMeta.currencyCode,
-          paymentCountry,
-          buyerEmail: req.account.email,
-          buyerPhone: req.account.mobileNumber,
-          buyerFirstName,
-          buyerLastName,
-        })
-      : null;
 
     const { CoinPurchase } = getUserModels();
     const order = await CoinPurchase.create({
@@ -363,33 +369,37 @@ router.post('/orders', requireAuth, async (req, res) => {
       currency: currencyMeta.currency,
       currencyCode: currencyMeta.currencyCode,
       paymentCountry,
-      paymentMethod: 'airpay_checkout',
-      checkoutUrl,
+      paymentMethod: 'cashfree_checkout',
+      paymentSessionId,
       status: 'pending',
-      gatewayProvider: 'airpay',
+      gatewayProvider: 'cashfree',
       gatewayOrderId,
+      failureReason: gatewayError,
       expiresAt,
     });
 
     const serialized = serializePurchase(order);
     res.status(201).json({
       order: serialized,
-      airpayConfigured: config.airpayConfigured,
-      checkoutUrl,
-      checkoutForm,
-      message: config.airpayConfigured
-        ? 'Airpay order created. Proceed to Airpay checkout to complete your payment.'
-        : 'Airpay credentials are not configured in backend environment variables yet.',
+      cashfreeConfigured: config.cashfreeConfigured,
+      cashfreeMode: config.cashfreeMode,
+      paymentSessionId,
+      gatewayError,
+      message: config.cashfreeConfigured
+        ? paymentSessionId
+          ? 'Cashfree order created. Proceed to Cashfree checkout to complete payment.'
+          : gatewayError || 'Could not initialize Cashfree payment session.'
+        : 'Cashfree credentials (CASHFREE_CLIENT_ID & CASHFREE_CLIENT_SECRET) are not configured in backend environment variables yet.',
     });
   } catch (err) {
     console.error('Create coin order error:', err);
-    res.status(500).json({ error: 'Unable to prepare Airpay payment order.' });
+    res.status(500).json({ error: 'Unable to prepare Cashfree payment order.' });
   }
 });
 
 /**
  * GET /api/coins/orders/:orderId/status
- * Checks live Airpay payment status, expires stale orders, and reconciles verified payments.
+ * Checks live Cashfree order status, expires stale orders, and reconciles verified payments.
  */
 router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
   try {
@@ -413,44 +423,56 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
       order.expiresAt &&
       Date.now() > new Date(order.expiresAt).getTime()
     ) {
-      const finalCheck = await checkAirpayTransactionStatus(order);
+      const finalCheck = await checkCashfreeOrderStatus(order, config.cashfreeMode);
       if (finalCheck.verified) {
         const result = await verifyAndCompleteCoinPurchase(order._id, {
-          gatewayProvider: 'airpay',
+          gatewayProvider: 'cashfree',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: finalCheck.gatewayPaymentId,
         });
+        if (result?.order && finalCheck.paymentMethod) {
+          await CoinPurchase.updateOne(
+            { _id: order._id },
+            { $set: { paymentMethod: finalCheck.paymentMethod } }
+          );
+        }
         const freshUser =
           result?.user ||
           (await User.findById(req.account.id).select('coinBalance').lean());
         return res.json({
           order: serializePurchase(result?.order || order),
           coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
-          airpayConfigured: config.airpayConfigured,
+          cashfreeConfigured: config.cashfreeConfigured,
         });
       }
 
       order.status = 'expired';
       await order.save();
-    } else if (['pending', 'processing'].includes(order.status) && config.airpayConfigured) {
-      const check = await checkAirpayTransactionStatus(order);
+    } else if (['pending', 'processing'].includes(order.status) && config.cashfreeConfigured) {
+      const check = await checkCashfreeOrderStatus(order, config.cashfreeMode);
       if (check.verified) {
         const result = await verifyAndCompleteCoinPurchase(order._id, {
-          gatewayProvider: 'airpay',
+          gatewayProvider: 'cashfree',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: check.gatewayPaymentId,
         });
+        if (result?.order && check.paymentMethod) {
+          await CoinPurchase.updateOne(
+            { _id: order._id },
+            { $set: { paymentMethod: check.paymentMethod } }
+          );
+        }
         const freshUser =
           result?.user ||
           (await User.findById(req.account.id).select('coinBalance').lean());
         return res.json({
           order: serializePurchase(result?.order || order),
           coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
-          airpayConfigured: config.airpayConfigured,
+          cashfreeConfigured: config.cashfreeConfigured,
         });
       }
-      if (check.status === 'failed') {
-        order.status = 'failed';
+      if (check.status === 'failed' || check.status === 'expired') {
+        order.status = check.status;
         order.failureReason = check.failureReason || 'Payment failed.';
         await order.save();
       }
@@ -460,11 +482,11 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
     res.json({
       order: serializePurchase(order),
       coinBalance: Math.max(0, Number(userDoc?.coinBalance) || 0),
-      airpayConfigured: config.airpayConfigured,
+      cashfreeConfigured: config.cashfreeConfigured,
     });
   } catch (err) {
     console.error('Check order status error:', err);
-    res.status(500).json({ error: 'Unable to verify Airpay payment status right now.' });
+    res.status(500).json({ error: 'Unable to verify Cashfree payment status right now.' });
   }
 });
 
@@ -497,120 +519,84 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
   }
 });
 
-async function processAirpayNotification(body = {}) {
-  if (!verifyAirpaySecureHash(body)) {
-    return { ok: false, status: 401, error: 'Invalid Airpay signature.' };
-  }
-
-  const orderId = String(body.TRANSACTIONID || body.orderid || '').trim();
-  const gatewayPaymentId = String(body.APTRANSACTIONID || body.ap_transactionid || '').trim();
-  const paidAmount = Number(body.AMOUNT ?? body.amount);
-  const txStatus = String(body.TRANSACTIONSTATUS ?? body.status ?? '').trim();
-  const channel = String(body.CHMOD || body.chmod || 'airpay_checkout').trim();
-
-  const { CoinPurchase } = getUserModels();
-  const order = await CoinPurchase.findOne({
-    $or: [
-      ...(orderId ? [{ orderId }] : []),
-      ...(gatewayPaymentId ? [{ gatewayOrderId: gatewayPaymentId }] : []),
-    ],
-  });
-
-  if (!order) {
-    return { ok: false, status: 404, error: 'Matching order not found.' };
-  }
-
-  if (['400', '401', '402', '403', '502'].includes(txStatus)) {
-    await CoinPurchase.updateOne(
-      { _id: order._id, status: { $in: ['pending', 'processing'] } },
-      {
-        $set: {
-          status: 'failed',
-          paymentMethod: channel || order.paymentMethod,
-          failureReason: String(body.MESSAGE || 'Payment failed or cancelled at Airpay'),
-        },
-      }
-    );
-    return { ok: true, status: 200, state: 'failed', orderId: order.orderId };
-  }
-
-  if (txStatus !== '200') {
-    return { ok: true, status: 200, state: 'ignored', orderId: order.orderId };
-  }
-
-  if (
-    !Number.isFinite(paidAmount) ||
-    Math.round(paidAmount * 100) !== Math.round(Number(order.amount) * 100)
-  ) {
-    return { ok: false, status: 400, error: 'Payment amount mismatch.' };
-  }
-
-  const result = await verifyAndCompleteCoinPurchase(order._id, {
-    gatewayProvider: 'airpay',
-    gatewayOrderId: gatewayPaymentId || order.gatewayOrderId,
-    gatewayPaymentId,
-  });
-
-  if (result?.order && channel) {
-    await CoinPurchase.updateOne({ _id: order._id }, { $set: { paymentMethod: channel } });
-  }
-
-  return {
-    ok: true,
-    status: 200,
-    state: 'completed',
-    completed: Boolean(result),
-    orderId: order.orderId,
-    coins: order.coins,
-  };
-}
-
 /**
- * POST /api/coins/airpay/callback
- * Official Airpay browser return URL: verifies ap_SecureHash, credits coins atomically, and redirects to Wallet/Coins.
+ * POST /api/coins/cashfree/webhook
+ * Official Cashfree PG webhook (v2023-08-01):
+ * Verifies x-webhook-signature + x-webhook-timestamp, checks order & exact amount, and credits coins once.
  */
-router.post('/airpay/callback', async (req, res) => {
-  const clientBase = (process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',')[0] : '').replace(/\/$/, '');
+router.post('/cashfree/webhook', async (req, res) => {
   try {
-    const outcome = await processAirpayNotification(req.body || {});
-    if (!outcome.ok) {
-      return res.redirect(
-        `${clientBase}/coins?payment=failed&reason=${encodeURIComponent(outcome.error || 'Verification failed')}`
-      );
-    }
-    if (outcome.state === 'completed') {
-      return res.redirect(
-        `${clientBase}/wallet?payment=success&orderId=${encodeURIComponent(outcome.orderId)}`
-      );
-    }
-    return res.redirect(
-      `${clientBase}/coins?payment=${encodeURIComponent(outcome.state)}&orderId=${encodeURIComponent(outcome.orderId || '')}`
-    );
-  } catch (err) {
-    console.error('Airpay callback error:', err);
-    return res.redirect(`${clientBase}/coins?payment=failed&reason=Callback%20error`);
-  }
-});
+    const signature = req.headers['x-webhook-signature'] || '';
+    const timestamp = req.headers['x-webhook-timestamp'] || '';
+    const rawBody = req.rawBody || JSON.stringify(req.body || {});
 
-/**
- * POST /api/coins/airpay/webhook
- * Official Airpay server-to-server IPN webhook: verifies ap_SecureHash and credits coins once.
- */
-router.post('/airpay/webhook', async (req, res) => {
-  try {
-    const outcome = await processAirpayNotification(req.body || {});
-    if (!outcome.ok) {
-      return res.status(outcome.status).json({ error: outcome.error });
+    if (!verifyCashfreeWebhookSignature(rawBody, signature, timestamp)) {
+      return res.status(401).json({ error: 'Invalid Cashfree webhook signature.' });
     }
-    return res.json({
+
+    const body = req.body || {};
+    const eventType = String(body.type || '').toUpperCase();
+    const orderInfo = body.data?.order || {};
+    const paymentInfo = body.data?.payment || {};
+
+    const orderId = String(orderInfo.order_id || '').trim();
+    const gatewayPaymentId = String(paymentInfo.cf_payment_id || '').trim();
+    const paymentStatus = String(paymentInfo.payment_status || '').toUpperCase();
+    const paidAmount = Number(paymentInfo.payment_amount ?? orderInfo.order_amount);
+    const paymentMethod = String(paymentInfo.payment_group || 'cashfree_checkout').trim();
+
+    const { CoinPurchase } = getUserModels();
+    const order = await CoinPurchase.findOne({ orderId });
+    if (!order) {
+      return res.status(404).json({ error: 'Matching order not found.' });
+    }
+
+    if (
+      ['PAYMENT_FAILED_WEBHOOK', 'PAYMENT_USER_DROPPED_WEBHOOK'].includes(eventType) ||
+      ['FAILED', 'USER_DROPPED', 'CANCELLED'].includes(paymentStatus)
+    ) {
+      await CoinPurchase.updateOne(
+        { _id: order._id, status: { $in: ['pending', 'processing'] } },
+        {
+          $set: {
+            status: 'failed',
+            paymentMethod,
+            failureReason: String(paymentInfo.payment_message || 'Payment failed or dropped at Cashfree'),
+          },
+        }
+      );
+      return res.json({ received: true, status: 'failed' });
+    }
+
+    if (eventType !== 'PAYMENT_SUCCESS_WEBHOOK' && paymentStatus !== 'SUCCESS') {
+      return res.json({ received: true, ignored: true });
+    }
+
+    if (
+      !Number.isFinite(paidAmount) ||
+      Math.round(paidAmount * 100) !== Math.round(Number(order.amount) * 100)
+    ) {
+      return res.status(400).json({ error: 'Payment amount mismatch.' });
+    }
+
+    const result = await verifyAndCompleteCoinPurchase(order._id, {
+      gatewayProvider: 'cashfree',
+      gatewayOrderId: order.gatewayOrderId || orderId,
+      gatewayPaymentId,
+    });
+
+    if (result?.order && paymentMethod) {
+      await CoinPurchase.updateOne({ _id: order._id }, { $set: { paymentMethod } });
+    }
+
+    res.json({
       received: true,
-      status: outcome.state,
-      completed: Boolean(outcome.completed),
-      orderId: outcome.orderId,
+      completed: Boolean(result),
+      orderId: order.orderId,
     });
   } catch (err) {
-    console.error('Airpay webhook error:', err);
-    res.status(500).json({ error: 'Airpay webhook processing failed' });
+    console.error('Cashfree webhook error:', err);
+    res.status(500).json({ error: 'Cashfree webhook processing failed' });
   }
 });
 

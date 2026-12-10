@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import AirpayCheckoutModal from '../components/AirpayCheckoutModal';
+import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 
 function detectDefaultCountry() {
   try {
@@ -40,7 +40,7 @@ export default function CoinPurchasePage() {
   const [successBanner, setSuccessBanner] = useState('');
   const [error, setError] = useState(() => {
     if (searchParams.get('payment') === 'failed') {
-      return searchParams.get('reason') || 'Airpay payment was not completed. No coins were credited.';
+      return searchParams.get('reason') || 'Cashfree payment was not completed. No coins were credited.';
     }
     return '';
   });
@@ -74,7 +74,7 @@ export default function CoinPurchasePage() {
     };
   }, []);
 
-  const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR';
+  const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
 
   function formatPkgPrice(pkg) {
     if (!pkg) return '';
@@ -115,7 +115,7 @@ export default function CoinPurchasePage() {
       const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
       setCheckoutData(res);
     } catch (err) {
-      setError(err.message || 'Unable to create Airpay checkout order.');
+      setError(err.message || 'Unable to create Cashfree checkout order.');
     } finally {
       setSubmitting(false);
     }
@@ -133,7 +133,7 @@ export default function CoinPurchasePage() {
           : prev
       );
       setSuccessBanner(
-        `Airpay payment verified! +${completedOrder.coins} Coins credited to your wallet.`
+        `Cashfree payment verified! +${completedOrder.coins} Coins credited to your wallet.`
       );
       setTimeout(() => {
         setCheckoutData(null);
@@ -160,13 +160,13 @@ export default function CoinPurchasePage() {
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D4FF24]/15 px-3 py-1 text-xs font-bold text-[#D4FF24]">
               <Sparkles className="h-3.5 w-3.5" />
-              Donghua Tamil Coin Store · Powered by Airpay
+              Donghua Tamil Coin Store · Powered by Cashfree
             </span>
             <h1 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
               Buy Coins for Premium Episodes
             </h1>
             <p className="mt-2 max-w-xl text-sm text-blue-100">
-              Select a coin package, pay securely through Airpay (India &amp; Sri Lanka), and
+              Select a coin package, pay securely through Cashfree (India &amp; Sri Lanka), and
               unlock Premium Donghua episodes automatically.
             </p>
           </div>
@@ -225,8 +225,8 @@ export default function CoinPurchasePage() {
             </h2>
             <p className="mt-0.5 text-xs text-[#8496B8]">
               {paymentCountry === 'LK'
-                ? `Sri Lanka — Airpay International Checkout (${sriLankaCurrency})`
-                : 'India — Airpay Checkout (INR ₹)'}
+                ? `Sri Lanka — Cashfree International Checkout (${sriLankaCurrency})`
+                : 'India — Cashfree Checkout (INR ₹)'}
             </p>
           </div>
 
@@ -318,7 +318,7 @@ export default function CoinPurchasePage() {
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
                       }`}
                     >
-                      {submitting && isSelected ? 'Preparing...' : 'Pay with Airpay'}
+                      {submitting && isSelected ? 'Preparing...' : 'Pay with Cashfree'}
                     </button>
                   </div>
                 </div>
@@ -339,11 +339,11 @@ export default function CoinPurchasePage() {
                 </span>
                 <div>
                   <h2 className="font-display text-xl font-bold text-white">
-                    Airpay Official Checkout (
+                    Cashfree Official Checkout (
                     {paymentCountry === 'LK' ? 'Sri Lanka' : 'India'})
                   </h2>
                   <p className="text-xs text-[#8496B8]">
-                    Server-verified payment processing exclusively via Airpay
+                    Server-verified payment processing exclusively via Cashfree
                   </p>
                 </div>
               </div>
@@ -381,7 +381,7 @@ export default function CoinPurchasePage() {
               <div className="flex items-start gap-2.5 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 p-4 text-xs text-[#CBD5E8]">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24]" />
                 <p>
-                  All payments are processed exclusively through Airpay and verified on the backend
+                  All payments are processed exclusively through Cashfree and verified on the backend
                   before coins are credited to your wallet.
                 </p>
               </div>
@@ -392,18 +392,18 @@ export default function CoinPurchasePage() {
                 <h3 className="font-display text-sm font-bold text-white">Payment Gateway</h3>
                 <p className="mt-1 text-xs text-[#8496B8]">
                   {paymentCountry === 'LK'
-                    ? 'International payments for Sri Lanka via Airpay'
-                    : 'Indian payments via Airpay (UPI, Cards, NetBanking)'}
+                    ? 'International payments for Sri Lanka via Cashfree'
+                    : 'Indian payments via Cashfree (GPay / UPI, Cards, NetBanking)'}
                 </p>
 
                 <div className="mt-4 space-y-2.5">
                   <div className="flex items-center justify-between rounded-xl border border-[#1558C9] bg-[#0B0E17] px-4 py-3 text-xs font-bold text-[#E8EEFF]">
                     <span className="inline-flex items-center gap-2">
                       <CreditCard className="h-4 w-4 text-[#D4FF24]" />
-                      Airpay Payment Gateway
+                      Cashfree Payment Gateway
                     </span>
                     <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] text-[#6DA2FF]">
-                      {paymentConfig?.airpayConfigured ? 'Ready' : 'Keys Pending'}
+                      {paymentConfig?.cashfreeConfigured ? 'Ready' : 'Keys Pending'}
                     </span>
                   </div>
                 </div>
@@ -417,7 +417,7 @@ export default function CoinPurchasePage() {
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1558C9] py-3 text-xs font-extrabold text-white shadow-sm hover:bg-[#1045A1]"
                   >
                     <Lock className="h-4 w-4" />
-                    Sign In to Pay via Airpay
+                    Sign In to Pay via Cashfree
                   </Link>
                 ) : account.role === 'admin' ? (
                   <p className="rounded-xl border border-[#1558C9]/35 bg-[#0B0E17] p-3 text-center text-xs font-semibold text-[#94A3C0]">
@@ -432,8 +432,8 @@ export default function CoinPurchasePage() {
                   >
                     <CreditCard className="h-4 w-4" />
                     {submitting
-                      ? 'Preparing Airpay Checkout...'
-                      : `Pay ${formatPkgPrice(selectedPkg)} via Airpay (${selectedPkg.coins} Coins)`}
+                      ? 'Preparing Cashfree Checkout...'
+                      : `Pay ${formatPkgPrice(selectedPkg)} via Cashfree (${selectedPkg.coins} Coins)`}
                   </button>
                 )}
               </div>
@@ -442,9 +442,9 @@ export default function CoinPurchasePage() {
         </section>
       )}
 
-      {/* Airpay Checkout Modal */}
+      {/* Cashfree Checkout Modal */}
       {checkoutData && (
-        <AirpayCheckoutModal
+        <CashfreeCheckoutModal
           checkoutData={checkoutData}
           onClose={() => setCheckoutData(null)}
           onPaymentSuccess={handlePaymentSuccess}

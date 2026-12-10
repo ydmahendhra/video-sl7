@@ -53,21 +53,18 @@ export default function AdminPaymentsTab({ onNotice }) {
   const [loadingPayments, setLoadingPayments] = useState(true);
 
   const [config, setConfig] = useState({
-    airpayMode: 'production',
+    cashfreeMode: 'production',
     indiaEnabled: true,
     sriLankaEnabled: true,
-    sriLankaCurrency: 'LKR',
+    sriLankaCurrency: 'USD',
     lkrExchangeRate: 3.55,
     usdExchangeRate: 84,
     orderExpiryMinutes: 15,
   });
   const [envSecrets, setEnvSecrets] = useState({
-    airpayConfigured: false,
-    merchantIdSet: false,
-    usernameSet: false,
-    passwordSet: false,
-    secretKeySet: false,
-    v4OAuthConfigured: false,
+    cashfreeConfigured: false,
+    clientIdSet: false,
+    clientSecretSet: false,
   });
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -88,7 +85,7 @@ export default function AdminPaymentsTab({ onNotice }) {
       );
       setPayments(Array.isArray(data.payments) ? data.payments : []);
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to load Airpay transactions');
+      onNotice?.('error', err.message || 'Failed to load Cashfree transactions');
     } finally {
       setLoadingPayments(false);
     }
@@ -99,10 +96,10 @@ export default function AdminPaymentsTab({ onNotice }) {
     try {
       const data = await api.getAdminPaymentConfig();
       setConfig({
-        airpayMode: data.airpayMode === 'sandbox' ? 'sandbox' : 'production',
+        cashfreeMode: data.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
         indiaEnabled: data.indiaEnabled !== false,
         sriLankaEnabled: data.sriLankaEnabled !== false,
-        sriLankaCurrency: data.sriLankaCurrency === 'USD' ? 'USD' : 'LKR',
+        sriLankaCurrency: data.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD',
         lkrExchangeRate: Number(data.lkrExchangeRate || 3.55),
         usdExchangeRate: Number(data.usdExchangeRate || 84),
         orderExpiryMinutes: Number(data.orderExpiryMinutes || 15),
@@ -111,7 +108,7 @@ export default function AdminPaymentsTab({ onNotice }) {
         setEnvSecrets(data.envSecrets);
       }
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to load Airpay configuration');
+      onNotice?.('error', err.message || 'Failed to load Cashfree configuration');
     } finally {
       setLoadingConfig(false);
     }
@@ -131,10 +128,10 @@ export default function AdminPaymentsTab({ onNotice }) {
     try {
       const res = await api.updateAdminPaymentConfig(config);
       setConfig({
-        airpayMode: res.airpayMode === 'sandbox' ? 'sandbox' : 'production',
+        cashfreeMode: res.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
         indiaEnabled: res.indiaEnabled !== false,
         sriLankaEnabled: res.sriLankaEnabled !== false,
-        sriLankaCurrency: res.sriLankaCurrency === 'USD' ? 'USD' : 'LKR',
+        sriLankaCurrency: res.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD',
         lkrExchangeRate: Number(res.lkrExchangeRate || 3.55),
         usdExchangeRate: Number(res.usdExchangeRate || 84),
         orderExpiryMinutes: Number(res.orderExpiryMinutes || 15),
@@ -142,9 +139,9 @@ export default function AdminPaymentsTab({ onNotice }) {
       if (res.envSecrets) {
         setEnvSecrets(res.envSecrets);
       }
-      onNotice?.('success', 'Airpay gateway settings saved.');
+      onNotice?.('success', 'Cashfree gateway settings saved.');
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to save Airpay settings');
+      onNotice?.('error', err.message || 'Failed to save Cashfree settings');
     } finally {
       setSavingConfig(false);
     }
@@ -173,7 +170,7 @@ export default function AdminPaymentsTab({ onNotice }) {
           <p className="mt-2 text-2xl font-black text-[#D4FF24]">
             {Number(summary.totalCoinsCredited || 0).toLocaleString()}
           </p>
-          <p className="mt-1 text-xs text-slate-400">Auto-credited via Airpay</p>
+          <p className="mt-1 text-xs text-slate-400">Auto-credited via Cashfree</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
@@ -182,7 +179,7 @@ export default function AdminPaymentsTab({ onNotice }) {
             <Clock className="w-4 h-4 text-[#1558C9]" />
           </div>
           <p className="mt-2 text-2xl font-black text-white">{summary.pendingCount}</p>
-          <p className="mt-1 text-xs text-slate-400">Awaiting Airpay confirmation</p>
+          <p className="mt-1 text-xs text-slate-400">Awaiting Cashfree confirmation</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
@@ -195,46 +192,46 @@ export default function AdminPaymentsTab({ onNotice }) {
         </div>
       </div>
 
-      {/* Airpay Configuration */}
+      {/* Cashfree Configuration */}
       <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
           <div>
             <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-[#D4FF24]" />
-              Airpay Payment Gateway Settings (India &amp; Sri Lanka)
+              Cashfree Payment Gateway Settings (India &amp; Sri Lanka)
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Airpay is the exclusive payment gateway. Store Airpay API credentials in backend environment variables only.
+              Cashfree is the active payment gateway. Store Cashfree API credentials in backend environment variables only.
             </p>
           </div>
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-              envSecrets.airpayConfigured
+              envSecrets.cashfreeConfigured
                 ? 'bg-[#D4FF24]/15 text-[#D4FF24] border-[#D4FF24]/40'
                 : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
             }`}
           >
-            {envSecrets.airpayConfigured ? (
+            {envSecrets.cashfreeConfigured ? (
               <ShieldCheck className="w-3.5 h-3.5" />
             ) : (
               <ShieldAlert className="w-3.5 h-3.5" />
             )}
-            {envSecrets.airpayConfigured ? 'Airpay Keys Configured' : 'Airpay Env Keys Needed'}
+            {envSecrets.cashfreeConfigured ? 'Cashfree Keys Configured' : 'Cashfree Env Keys Needed'}
           </span>
         </div>
 
         {loadingConfig ? (
-          <div className="py-8 text-center text-sm text-slate-400">Loading Airpay settings...</div>
+          <div className="py-8 text-center text-sm text-slate-400">Loading Cashfree settings...</div>
         ) : (
           <form onSubmit={handleSaveConfig} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Airpay Environment
+                  Cashfree Environment
                 </label>
                 <select
-                  value={config.airpayMode}
-                  onChange={(e) => setConfig((c) => ({ ...c, airpayMode: e.target.value }))}
+                  value={config.cashfreeMode}
+                  onChange={(e) => setConfig((c) => ({ ...c, cashfreeMode: e.target.value }))}
                   className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
                 >
                   <option value="production">Production (Live)</option>
@@ -251,8 +248,8 @@ export default function AdminPaymentsTab({ onNotice }) {
                   onChange={(e) => setConfig((c) => ({ ...c, sriLankaCurrency: e.target.value }))}
                   className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
                 >
-                  <option value="LKR">LKR (Sri Lankan Rupee - 144)</option>
-                  <option value="USD">USD (US Dollar - 840)</option>
+                  <option value="USD">USD (US Dollar)</option>
+                  <option value="LKR">LKR (Sri Lankan Rupee)</option>
                 </select>
               </div>
 
@@ -274,23 +271,6 @@ export default function AdminPaymentsTab({ onNotice }) {
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  LKR Rate (LKR per ₹1)
-                </label>
-                <input
-                  type="number"
-                  min={0.1}
-                  max={100}
-                  step="0.05"
-                  value={config.lkrExchangeRate}
-                  onChange={(e) =>
-                    setConfig((c) => ({ ...c, lkrExchangeRate: Number(e.target.value || 3.55) }))
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
                   USD Rate (₹ per $1)
                 </label>
                 <input
@@ -301,6 +281,23 @@ export default function AdminPaymentsTab({ onNotice }) {
                   value={config.usdExchangeRate}
                   onChange={(e) =>
                     setConfig((c) => ({ ...c, usdExchangeRate: Number(e.target.value || 84) }))
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  LKR Rate (LKR per ₹1)
+                </label>
+                <input
+                  type="number"
+                  min={0.1}
+                  max={100}
+                  step="0.05"
+                  value={config.lkrExchangeRate}
+                  onChange={(e) =>
+                    setConfig((c) => ({ ...c, lkrExchangeRate: Number(e.target.value || 3.55) }))
                   }
                   className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
                 />
@@ -328,46 +325,28 @@ export default function AdminPaymentsTab({ onNotice }) {
               </div>
             </div>
 
-            {/* Airpay Env Status */}
+            {/* Cashfree Env Status */}
             <div className="rounded-xl border border-white/10 bg-[#030407]/80 p-3.5 space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Backend Airpay Environment Variables
+                Backend Cashfree Environment Variables
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Merchant ID</span>
-                  <span className={envSecrets.merchantIdSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
-                    {envSecrets.merchantIdSet ? 'Set' : 'Missing'}
+                  <span className="text-slate-300 font-mono">CASHFREE_CLIENT_ID</span>
+                  <span className={envSecrets.clientIdSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.clientIdSet ? 'Configured' : 'Missing'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Username</span>
-                  <span className={envSecrets.usernameSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
-                    {envSecrets.usernameSet ? 'Set' : 'Missing'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Password</span>
-                  <span className={envSecrets.passwordSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
-                    {envSecrets.passwordSet ? 'Set' : 'Missing'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Secret Key</span>
-                  <span className={envSecrets.secretKeySet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
-                    {envSecrets.secretKeySet ? 'Set' : 'Missing'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">V4 OAuth</span>
-                  <span className={envSecrets.v4OAuthConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
-                    {envSecrets.v4OAuthConfigured ? 'Set' : 'Optional'}
+                  <span className="text-slate-300 font-mono">CASHFREE_CLIENT_SECRET</span>
+                  <span className={envSecrets.clientSecretSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.clientSecretSet ? 'Configured' : 'Missing'}
                   </span>
                 </div>
               </div>
               <p className="text-[11px] text-amber-300/90 flex items-center gap-1.5">
                 <Globe className="w-3.5 h-3.5 shrink-0" />
-                Confirm with Airpay Support that your Merchant ID has International / Sri Lanka (LKR or USD) enabled before accepting Sri Lanka payments.
+                Confirm in your Cashfree Merchant Dashboard that International Payments (USD/LKR) are enabled before accepting Sri Lanka payments.
               </p>
             </div>
 
@@ -378,19 +357,19 @@ export default function AdminPaymentsTab({ onNotice }) {
                 className="inline-flex items-center gap-2 rounded-xl bg-[#1558C9] hover:bg-[#1b67e8] disabled:opacity-60 px-5 py-2.5 text-sm font-bold text-white transition"
               >
                 <Save className="w-4 h-4" />
-                {savingConfig ? 'Saving...' : 'Save Airpay Settings'}
+                {savingConfig ? 'Saving...' : 'Save Cashfree Settings'}
               </button>
             </div>
           </form>
         )}
       </section>
 
-      {/* Airpay Transactions List */}
+      {/* Cashfree Transactions List */}
       <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-[#1558C9]" />
-            Airpay Transactions ({payments.length})
+            Cashfree Transactions ({payments.length})
           </h2>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -420,10 +399,10 @@ export default function AdminPaymentsTab({ onNotice }) {
         </div>
 
         {loadingPayments ? (
-          <div className="py-10 text-center text-sm text-slate-400">Loading Airpay transactions...</div>
+          <div className="py-10 text-center text-sm text-slate-400">Loading Cashfree transactions...</div>
         ) : payments.length === 0 ? (
           <div className="py-10 text-center rounded-xl border border-dashed border-white/10 bg-[#030407]/50 text-sm text-slate-400">
-            No Airpay transactions found for this filter.
+            No Cashfree transactions found for this filter.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -450,7 +429,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                         </div>
                         {p.gatewayPaymentId && (
                           <div className="font-mono text-[11px] text-[#D4FF24]">
-                            Airpay ID: {p.gatewayPaymentId}
+                            CF Pay ID: {p.gatewayPaymentId}
                           </div>
                         )}
                       </td>

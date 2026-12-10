@@ -18,7 +18,7 @@ const {
   isValidExternalImageUrl,
 } = require('../utils/cloudStorage');
 const { invalidateCatalogCache } = require('../utils/cache');
-const { getAirpayEnvStatus } = require('../utils/airpay');
+const { getCashfreeEnvStatus } = require('../utils/cashfree');
 
 const router = express.Router();
 
@@ -1223,9 +1223,9 @@ router.get('/payments', async (req, res) => {
           amount: o.amount,
           currency: o.currency || 'INR',
           paymentCountry: o.paymentCountry || 'IN',
-          paymentMethod: o.paymentMethod || 'airpay_checkout',
+          paymentMethod: o.paymentMethod || 'cashfree_checkout',
           status: o.status,
-          gatewayProvider: o.gatewayProvider || 'airpay',
+          gatewayProvider: o.gatewayProvider || 'cashfree',
           gatewayOrderId: o.gatewayOrderId || '',
           gatewayPaymentId: o.gatewayPaymentId || '',
           completedAt: o.completedAt || null,
@@ -1244,28 +1244,28 @@ router.get('/payment-config', async (req, res) => {
     const { PaymentConfig } = getAdminModels();
     const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
     res.json({
-      gateway: 'airpay',
-      airpayMode: doc?.airpayMode === 'sandbox' ? 'sandbox' : 'production',
+      gateway: 'cashfree',
+      cashfreeMode: doc?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
       indiaEnabled: doc?.indiaEnabled !== undefined ? Boolean(doc.indiaEnabled) : true,
       sriLankaEnabled: doc?.sriLankaEnabled !== undefined ? Boolean(doc.sriLankaEnabled) : true,
-      sriLankaCurrency: doc?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR',
+      sriLankaCurrency: doc?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD',
       lkrExchangeRate: Number(doc?.lkrExchangeRate) || 3.55,
       usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
-      envSecrets: getAirpayEnvStatus(),
+      envSecrets: getCashfreeEnvStatus(),
     });
   } catch {
-    res.status(500).json({ error: 'Failed to load Airpay configuration' });
+    res.status(500).json({ error: 'Failed to load Cashfree configuration' });
   }
 });
 
 router.put('/payment-config', async (req, res) => {
   try {
-    const airpayMode = req.body?.airpayMode === 'sandbox' ? 'sandbox' : 'production';
+    const cashfreeMode = req.body?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production';
     const indiaEnabled = req.body?.indiaEnabled !== undefined ? Boolean(req.body.indiaEnabled) : true;
     const sriLankaEnabled =
       req.body?.sriLankaEnabled !== undefined ? Boolean(req.body.sriLankaEnabled) : true;
-    const sriLankaCurrency = req.body?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR';
+    const sriLankaCurrency = req.body?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
     const lkrExchangeRate = Math.min(100, Math.max(0.1, Number(req.body?.lkrExchangeRate) || 3.55));
     const usdExchangeRate = Math.min(1000, Math.max(1, Number(req.body?.usdExchangeRate) || 84));
     const orderExpiryMinutes = Math.min(
@@ -1278,8 +1278,8 @@ router.put('/payment-config', async (req, res) => {
       { key: 'default' },
       {
         $set: {
-          gateway: 'airpay',
-          airpayMode,
+          gateway: 'cashfree',
+          cashfreeMode,
           indiaEnabled,
           sriLankaEnabled,
           sriLankaCurrency,
@@ -1292,19 +1292,19 @@ router.put('/payment-config', async (req, res) => {
     ).lean();
 
     res.json({
-      gateway: 'airpay',
-      airpayMode: updated.airpayMode,
+      gateway: 'cashfree',
+      cashfreeMode: updated.cashfreeMode,
       indiaEnabled: Boolean(updated.indiaEnabled),
       sriLankaEnabled: Boolean(updated.sriLankaEnabled),
       sriLankaCurrency: updated.sriLankaCurrency,
       lkrExchangeRate: Number(updated.lkrExchangeRate) || 3.55,
       usdExchangeRate: Number(updated.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(updated.orderExpiryMinutes) || 15,
-      envSecrets: getAirpayEnvStatus(),
+      envSecrets: getCashfreeEnvStatus(),
     });
   } catch (err) {
     console.error('Update payment config error:', err);
-    res.status(500).json({ error: 'Failed to update Airpay payment settings' });
+    res.status(500).json({ error: 'Failed to update Cashfree payment settings' });
   }
 });
 

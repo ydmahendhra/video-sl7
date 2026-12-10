@@ -140,11 +140,11 @@ coinPackageSchema.index({ active: 1, sortOrder: 1 });
 const paymentConfigSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'default', unique: true, trim: true },
-    gateway: { type: String, enum: ['airpay'], default: 'airpay' },
-    airpayMode: { type: String, enum: ['sandbox', 'production'], default: 'production' },
+    gateway: { type: String, enum: ['cashfree'], default: 'cashfree' },
+    cashfreeMode: { type: String, enum: ['sandbox', 'production'], default: 'production' },
     indiaEnabled: { type: Boolean, default: true },
     sriLankaEnabled: { type: Boolean, default: true },
-    sriLankaCurrency: { type: String, enum: ['LKR', 'USD'], default: 'LKR' },
+    sriLankaCurrency: { type: String, enum: ['LKR', 'USD'], default: 'USD' },
     lkrExchangeRate: { type: Number, default: 3.55, min: 0.1 },
     usdExchangeRate: { type: Number, default: 84, min: 1 },
     orderExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },

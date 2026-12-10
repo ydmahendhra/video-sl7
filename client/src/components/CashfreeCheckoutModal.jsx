@@ -41,6 +41,29 @@ const STATUS_META = {
   },
 };
 
+function loadCashfreeSdk() {
+  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
+  if (typeof window.Cashfree === 'function') return Promise.resolve(window.Cashfree);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-cashfree-sdk="v3"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.Cashfree));
+      existing.addEventListener('error', () => reject(new Error('Failed to load Cashfree SDK')));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    script.async = true;
+    script.dataset.cashfreeSdk = 'v3';
+    script.onload = () => {
+      if (typeof window.Cashfree === 'function') resolve(window.Cashfree);
+      else reject(new Error('Cashfree SDK unavailable'));
+    };
+    script.onerror = () => reject(new Error('Failed to load Cashfree SDK'));
+    document.head.appendChild(script);
+  });
+}
+
 function formatCountdown(expiresAt) {
   if (!expiresAt) return '15:00';
   const remaining = Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
@@ -55,7 +78,7 @@ function formatAmount(amount, currency) {
   return `₹${Number(amount).toLocaleString()} INR`;
 }
 
-export default function AirpayCheckoutModal({
+export default function CashfreeCheckoutModal({
   checkoutData,
   onClose,
   onPaymentSuccess,
@@ -67,15 +90,16 @@ export default function AirpayCheckoutModal({
   );
   const [checking, setChecking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [redirecting, setRedirecting] = useState(false);
-  const [error, setError] = useState('');
+  const [launching, setLaunching] = useState(false);
+  const [error, setError] = useState(checkoutData?.gatewayError || '');
 
-  const airpayConfigured = Boolean(checkoutData?.airpayConfigured);
-  const checkoutUrl = checkoutData?.checkoutUrl || order?.checkoutUrl || '';
-  const checkoutForm = checkoutData?.checkoutForm || null;
+  const cashfreeConfigured = Boolean(checkoutData?.cashfreeConfigured);
+  const cashfreeMode = checkoutData?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production';
+  const paymentSessionId = checkoutData?.paymentSessionId || order?.paymentSessionId || '';
 
   useEffect(() => {
     setOrder(checkoutData?.order || null);
+    setError(checkoutData?.gatewayError || '');
   }, [checkoutData]);
 
   useEffect(() => {
@@ -111,30 +135,6 @@ export default function AirpayCheckoutModal({
     };
   }, [order?.orderId, order?.status, onPaymentSuccess, onOrderUpdated]);
 
-  function handleLaunchAirpay() {
-    if (!airpayConfigured) return;
-    if (checkoutUrl) {
-      setRedirecting(true);
-      window.location.href = checkoutUrl;
-      return;
-    }
-    if (checkoutForm?.actionUrl && checkoutForm?.fields) {
-      setRedirecting(true);
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = checkoutForm.actionUrl;
-      Object.entries(checkoutForm.fields).forEach(([key, val]) => {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = String(val ?? '');
-        form.appendChild(input);
-      });
-      document.body.appendChild(form);
-      form.submit();
-    }
-  }
-
   async function handleManualRefresh() {
     if (!order?.orderId || checking) return;
     setChecking(true);
@@ -149,9 +149,31 @@ export default function AirpayCheckoutModal({
         }
       }
     } catch (err) {
-      setError(err.message || 'Could not refresh Airpay payment status.');
+      setError(err.message || 'Could not refresh Cashfree payment status.');
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function handleLaunchCashfree() {
+    if (!cashfreeConfigured || !paymentSessionId || launching) return;
+    setLaunching(true);
+    setError('');
+    try {
+      const CashfreeFactory = await loadCashfreeSdk();
+      const cf = CashfreeFactory({ mode: cashfreeMode });
+      const result = await cf.checkout({
+        paymentSessionId,
+        redirectTarget: '_modal',
+      });
+      if (result?.error) {
+        setError(result.error.message || 'Payment window closed before completion.');
+      }
+      await handleManualRefresh();
+    } catch (err) {
+      setError(err?.message || 'Unable to open Cashfree checkout.');
+    } finally {
+      setLaunching(false);
     }
   }
 
@@ -186,7 +208,7 @@ export default function AirpayCheckoutModal({
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Airpay Payment Checkout"
+      aria-label="Cashfree Payment Checkout"
     >
       <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#1558C9]/50 bg-[#0B0E17] p-6 text-white shadow-blueGlow sm:p-7">
         {/* Header */}
@@ -194,7 +216,7 @@ export default function AirpayCheckoutModal({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9]/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6DA2FF]">
               <CreditCard className="h-3 w-3 text-[#D4FF24]" />
-              AIRPAY OFFICIAL CHECKOUT
+              CASHFREE OFFICIAL CHECKOUT
             </span>
             <h2 className="mt-2 font-display text-xl font-extrabold text-white">
               {order.packageName} — {order.coins} Coins
@@ -260,7 +282,7 @@ export default function AirpayCheckoutModal({
             </h3>
             <p className="mt-1 text-xs text-rose-200">
               {order.failureReason ||
-                'No coins were deducted or credited. Please try starting a new Airpay payment.'}
+                'No coins were deducted or credited. Please try starting a new Cashfree payment.'}
             </p>
             <button
               type="button"
@@ -277,30 +299,31 @@ export default function AirpayCheckoutModal({
                 <Globe className="h-7 w-7" />
               </div>
               <h3 className="mt-3 text-sm font-bold text-white">
-                Secure Airpay Payment Gateway ({countryLabel})
+                Secure Cashfree Payment Gateway ({countryLabel})
               </h3>
               <p className="mt-1 text-xs text-[#94A3C0]">
                 {order.paymentCountry === 'LK'
-                  ? 'Supports Sri Lanka international cards & methods enabled on your Airpay merchant account.'
-                  : 'Supports UPI, Debit/Credit Cards, NetBanking, and Wallets via Airpay.'}
+                  ? 'Supports Sri Lanka international cards & methods enabled on your Cashfree merchant account.'
+                  : 'Supports GPay / UPI, Debit/Credit Cards, NetBanking, and Wallets via Cashfree.'}
               </p>
 
-              {airpayConfigured && (checkoutUrl || checkoutForm?.actionUrl) ? (
+              {cashfreeConfigured && paymentSessionId ? (
                 <button
                   type="button"
-                  disabled={redirecting}
-                  onClick={handleLaunchAirpay}
+                  disabled={launching}
+                  onClick={handleLaunchCashfree}
                   className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
                 >
                   <ExternalLink className="h-4 w-4" />
-                  {redirecting
-                    ? 'Redirecting to Airpay...'
-                    : `Pay ${formatAmount(order.amount, order.currency)} via Airpay`}
+                  {launching
+                    ? 'Opening Cashfree Checkout...'
+                    : `Pay ${formatAmount(order.amount, order.currency)} via Cashfree`}
                 </button>
               ) : (
                 <div className="mt-4 rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3 text-xs text-[#E8EEFF]">
-                  Airpay credentials (`AIRPAY_MERCHANT_ID`, `AIRPAY_USERNAME`, `AIRPAY_PASSWORD`,
-                  `AIRPAY_SECRET_KEY`) are not configured in backend environment variables yet.
+                  {cashfreeConfigured
+                    ? error || 'Cashfree session could not be initialized for this currency.'
+                    : 'Cashfree credentials (CASHFREE_CLIENT_ID & CASHFREE_CLIENT_SECRET) are not configured in backend environment variables yet.'}
                 </div>
               )}
             </div>
@@ -326,8 +349,8 @@ export default function AirpayCheckoutModal({
             <div className="flex items-start gap-2 rounded-xl border border-[#1558C9]/30 bg-[#1558C9]/10 px-3.5 py-2.5 text-[11px] text-[#CBD5E8]">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24]" />
               <span>
-                Coins are credited automatically only after Airpay confirms payment via server-side
-                `ap_SecureHash` verification.
+                Coins are credited automatically only after Cashfree confirms payment via signed
+                webhook (`x-webhook-signature`) or Order Fetch API.
               </span>
             </div>
 
