@@ -19,19 +19,19 @@ const SectionHeader = memo(function SectionHeader({
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-[#1558C9] shadow-sm">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1558C9]/45 bg-[#1558C9]/20 text-[#D4FF24] shadow-sm">
           <Icon className="h-5 w-5" />
         </span>
         <div>
-          <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-500 sm:text-sm">{subtitle}</p>}
+          <h2 className="font-display text-xl font-bold text-white sm:text-2xl">{title}</h2>
+          {subtitle && <p className="text-xs text-[#8496B8] sm:text-sm">{subtitle}</p>}
         </div>
       </div>
 
       {linkTo && (
         <Link
           to={linkTo}
-          className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-1.5 text-xs font-bold text-[#1045A1] shadow-sm transition hover:border-[#1558C9] hover:bg-[#1558C9] hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#1558C9]/40 bg-[#0B0E17] px-4 py-1.5 text-xs font-bold text-[#D4FF24] shadow-sm transition hover:border-[#D4FF24] hover:bg-[#1558C9] hover:text-white"
         >
           {linkLabel}
           <ArrowRight className="h-3.5 w-3.5" />
@@ -127,7 +127,7 @@ export default function HomePage() {
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/15 p-4 text-sm text-rose-300">
           {error}
         </div>
       )}
@@ -152,7 +152,7 @@ export default function HomePage() {
                 <Link
                   key={`${entry.contentId}-${entry.episodeNumber}`}
                   to={targetUrl}
-                  className="group overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue transition hover:border-[#1558C9] hover:shadow-blueGlow"
+                  className="group overflow-hidden rounded-2xl border border-[#1C2640] bg-[#0B0E17] shadow-cardBlue transition hover:border-[#1558C9] hover:shadow-blueGlow"
                 >
                   <div className="flex items-center gap-3 p-3">
                     <img
@@ -169,13 +169,13 @@ export default function HomePage() {
                           ? 'Donghua Movie'
                           : `Episode ${entry.episodeNumber}`}
                       </span>
-                      <h3 className="mt-0.5 truncate font-display text-sm font-bold text-slate-900 group-hover:text-[#1045A1]">
+                      <h3 className="mt-0.5 truncate font-display text-sm font-bold text-white group-hover:text-[#6DA2FF]">
                         {entry.contentTitle}
                       </h3>
-                      <p className="mt-1 truncate text-xs text-slate-500">
+                      <p className="mt-1 truncate text-xs text-[#8496B8]">
                         {entry.episodeTitle}
                       </p>
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#1558C9]/20">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-[#1045A1] to-[#D4FF24]"
                           style={{ width: `${Math.max(8, entry.progressPercent || 15)}%` }}
@@ -204,7 +204,7 @@ export default function HomePage() {
               <Link
                 key={ep.id}
                 to={`/watch/${ep.donghuaSlug}/${ep.episodeNumber}`}
-                className="group flex items-center gap-3.5 rounded-xl border border-blue-100 bg-white p-3 shadow-cardBlue transition hover:border-[#1558C9] hover:bg-blue-50/40"
+                className="group flex items-center gap-3.5 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-3 shadow-cardBlue transition hover:border-[#1558C9] hover:bg-[#1558C9]/15"
               >
                 <img
                   src={getOptimizedImageUrl(ep.thumbnail || ep.donghuaPoster, 160)}
@@ -216,7 +216,7 @@ export default function HomePage() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-[#1045A1]">
+                    <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] font-bold text-[#6DA2FF]">
                       EP {ep.episodeNumber}
                     </span>
                     {ep.accessType === 'premium' ? (
@@ -230,10 +230,10 @@ export default function HomePage() {
                       </span>
                     )}
                   </div>
-                  <h3 className="mt-1 truncate font-display text-sm font-bold text-slate-900 group-hover:text-[#1558C9]">
+                  <h3 className="mt-1 truncate font-display text-sm font-bold text-white group-hover:text-[#D4FF24]">
                     {ep.donghuaTitle}
                   </h3>
-                  <p className="truncate text-xs text-slate-500">{ep.title}</p>
+                  <p className="truncate text-xs text-[#8496B8]">{ep.title}</p>
                 </div>
               </Link>
             ))}

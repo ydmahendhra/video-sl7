@@ -46,7 +46,7 @@ export default function HeroBanner({ items = [] }) {
 
   if (!items.length) {
     return (
-      <section className="relative overflow-hidden rounded-2xl border border-blue-200 bg-gradient-to-br from-[#030407] via-[#0D3478] to-[#1558C9] p-8 text-white shadow-blueGlow sm:p-12">
+      <section className="relative overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-gradient-to-br from-[#030407] via-[#0D3478] to-[#1558C9] p-8 text-white shadow-blueGlow sm:p-12">
         <div className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-16 left-1/3 h-64 w-64 rounded-full bg-sky-300/20 blur-3xl" />
         <div className="relative max-w-2xl">
@@ -63,7 +63,7 @@ export default function HeroBanner({ items = [] }) {
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
               to="/donghua"
-              className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-[#030407] shadow-md transition hover:bg-blue-50"
+              className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-[#030407] shadow-md transition hover:bg-[#1558C9]/20"
             >
               Browse Donghua
             </Link>
@@ -85,7 +85,7 @@ export default function HeroBanner({ items = [] }) {
   const watchPath = isMovie ? `/watch/movie/${current.id}` : `/watch/${current.id}/1`;
 
   return (
-    <section className="relative h-[430px] w-full overflow-hidden rounded-2xl border border-blue-200 bg-[#030407] shadow-blueGlow sm:h-[490px]">
+    <section className="relative h-[430px] w-full overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-[#030407] shadow-blueGlow sm:h-[490px]">
       {/* Banner Backdrop */}
       <img
         src={getOptimizedImageUrl(current.banner || current.cover || current.poster, 1280)}
@@ -145,7 +145,7 @@ export default function HeroBanner({ items = [] }) {
             </Link>
             <Link
               to={detailPath}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#030407] shadow-md transition hover:bg-blue-50"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#030407] shadow-md transition hover:bg-[#1558C9]/20"
             >
               <Info className="h-4 w-4 text-[#1558C9]" />
               Details

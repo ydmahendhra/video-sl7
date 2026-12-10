@@ -84,7 +84,7 @@ export default function Navbar() {
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search Donghua, Movies..."
               aria-label="Search Donghua and Movies"
-              className="w-44 rounded-full border border-blue-400/35 bg-white/10 py-1.5 pl-9 pr-4 text-sm text-white placeholder-blue-200/80 transition-all focus:w-56 focus:border-[#D4FF24] focus:bg-white/15 focus:outline-none focus:ring-2 focus:ring-[#D4FF24]/30"
+              className="w-44 rounded-full border border-blue-400/35 bg-white/10 py-1.5 pl-9 pr-4 text-sm text-white placeholder-blue-200/80 transition-all focus:w-56 focus:border-[#D4FF24] focus:bg-[#111624]/15 focus:outline-none focus:ring-2 focus:ring-[#D4FF24]/30"
             />
           </form>
 
@@ -93,7 +93,7 @@ export default function Navbar() {
               {account.role === 'admin' ? (
                 <Link
                   to="/admin"
-                  className="hidden items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-blue-50 sm:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-[#1558C9]/20 sm:inline-flex"
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-[#1558C9]" />
                   Admin Panel
@@ -103,7 +103,7 @@ export default function Navbar() {
                   <Link
                     to="/wallet"
                     title="Coin Wallet"
-                    className="hidden items-center gap-1.5 rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-3 py-1.5 text-xs font-extrabold text-[#D4FF24] transition hover:border-amber-300 hover:bg-[#D4FF24]/25 sm:inline-flex"
+                    className="hidden items-center gap-1.5 rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-3 py-1.5 text-xs font-extrabold text-[#D4FF24] transition hover:border-[#D4FF24]/50 hover:bg-[#D4FF24]/25 sm:inline-flex"
                   >
                     <Coins className="h-3.5 w-3.5 text-[#D4FF24]" />
                     <span>{account.coinBalance ?? 0}</span>
@@ -136,7 +136,7 @@ export default function Navbar() {
           ) : (
             <Link
               to="/login"
-              className="hidden items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-blue-50 sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-[#1558C9]/20 sm:inline-flex"
             >
               <LogIn className="h-3.5 w-3.5 text-[#1558C9]" />
               Login

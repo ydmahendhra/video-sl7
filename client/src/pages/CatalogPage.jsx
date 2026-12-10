@@ -118,11 +118,11 @@ export default function CatalogPage({
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="mb-8 rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue sm:p-8">
-        <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-4xl">
+      <div className="mb-8 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue sm:p-8">
+        <h1 className="font-display text-2xl font-extrabold text-white sm:text-4xl">
           {title}
         </h1>
-        {subtitle && <p className="mt-2 text-sm text-slate-500">{subtitle}</p>}
+        {subtitle && <p className="mt-2 text-sm text-[#8496B8]">{subtitle}</p>}
 
         {/* Filter Bar */}
         <div className="mt-6 grid gap-3 md:grid-cols-12">
@@ -133,7 +133,7 @@ export default function CatalogPage({
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}
               placeholder="Search Donghua or Movies by title, genre..."
-              className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] py-2.5 pl-10 pr-4 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
             />
           </div>
 
@@ -142,7 +142,7 @@ export default function CatalogPage({
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3 py-2.5 text-sm font-medium text-[#E8EEFF] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
               >
                 <option value="all">All Content</option>
                 <option value="donghua">Donghua Only</option>
@@ -156,7 +156,7 @@ export default function CatalogPage({
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3 py-2.5 text-sm font-medium text-[#E8EEFF] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
               >
                 <option value="all">All Status</option>
                 <option value="Ongoing">Ongoing</option>
@@ -170,7 +170,7 @@ export default function CatalogPage({
             <select
               value={selectedGenre}
               onChange={(e) => setSelectedGenre(e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-9 pr-3 text-sm font-medium text-slate-800 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] py-2.5 pl-9 pr-3 text-sm font-medium text-[#E8EEFF] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
             >
               {availableGenres.map((genre) => (
                 <option key={genre} value={genre}>
@@ -183,7 +183,7 @@ export default function CatalogPage({
       </div>
 
       {error && (
-        <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/15 p-4 text-sm text-rose-300">
           {error}
         </div>
       )}

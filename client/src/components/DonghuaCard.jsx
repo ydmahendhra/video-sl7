@@ -14,10 +14,10 @@ function DonghuaCard({ item, badgeText }) {
   return (
     <Link
       to={detailPath}
-      className="group relative flex flex-col overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[#1558C9] hover:shadow-blueGlow"
+      className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#1C2640] bg-[#0B0E17] shadow-cardBlue transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[#1558C9] hover:shadow-blueGlow"
     >
       {/* Poster Container */}
-      <div className="relative aspect-[2/3] w-full overflow-hidden bg-blue-50">
+      <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#1558C9]/15">
         <img
           src={posterUrl}
           alt={data.title}
@@ -37,7 +37,7 @@ function DonghuaCard({ item, badgeText }) {
               {badgeText}
             </span>
           ) : isMovie ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#1045A1] shadow">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#D4FF24] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#030407] shadow">
               <Film className="h-2.5 w-2.5" />
               Movie
             </span>
@@ -62,7 +62,7 @@ function DonghuaCard({ item, badgeText }) {
 
         {/* Hover Play Overlay */}
         <div className="absolute inset-0 flex items-center justify-center bg-[#030407]/40 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#1558C9] shadow-xl transition-transform duration-300 group-hover:scale-110">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#D4FF24] text-[#030407] shadow-xl transition-transform duration-300 group-hover:scale-110">
             <Play className="ml-0.5 h-5 w-5 fill-current" />
           </span>
         </div>
@@ -82,19 +82,19 @@ function DonghuaCard({ item, badgeText }) {
       {/* Info Footer */}
       <div className="flex flex-1 flex-col justify-between p-3">
         <div>
-          <h3 className="line-clamp-1 font-display text-sm font-bold text-slate-900 transition-colors group-hover:text-[#1558C9]">
+          <h3 className="line-clamp-1 font-display text-sm font-bold text-white transition-colors group-hover:text-[#D4FF24]">
             {data.title}
           </h3>
-          <p className="mt-1 line-clamp-1 text-xs text-slate-500">
+          <p className="mt-1 line-clamp-1 text-xs text-[#8496B8]">
             {data.genres?.slice(0, 2).join(' • ') || 'Donghua'}
           </p>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between border-t border-blue-50 pt-2 text-[11px] text-slate-500">
+        <div className="mt-2.5 flex items-center justify-between border-t border-[#1C2640] pt-2 text-[11px] text-[#8496B8]">
           <span>{data.releaseYear}</span>
           <span
             className={`font-semibold ${
-              data.status === 'Ongoing' ? 'text-[#1558C9]' : 'text-emerald-600'
+              data.status === 'Ongoing' ? 'text-[#1558C9]' : 'text-emerald-400'
             }`}
           >
             {isMovie ? (data.accessType === 'premium' ? `${data.coinPrice || 10} Coins` : 'Free') : data.status}

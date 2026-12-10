@@ -139,7 +139,7 @@ export default function DirectVideoPlayer({
       <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-white/10 bg-[#070A12] p-6 text-center">
         <AlertCircle className="mb-3 h-10 w-10 text-amber-400" />
         <p className="font-display text-lg font-bold text-white">Unable to play this video.</p>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-[#6E7FA3]">
           No authorized direct video source is available for this episode.
         </p>
       </div>
@@ -209,7 +209,7 @@ export default function DirectVideoPlayer({
             <p className="font-display text-base font-bold text-white">
               Unable to play this video.
             </p>
-            <p className="mt-1 max-w-md text-xs text-slate-400">
+            <p className="mt-1 max-w-md text-xs text-[#6E7FA3]">
               The video source ({activeSource.quality}) could not be loaded. Please try again
               later.
             </p>

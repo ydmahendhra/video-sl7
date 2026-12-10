@@ -35,7 +35,7 @@ export default function CoinWalletPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/user"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1045A1] hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6DA2FF] hover:underline"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Profile
@@ -50,7 +50,7 @@ export default function CoinWalletPage() {
       </div>
 
       {/* Wallet Hero */}
-      <section className="rounded-3xl border border-blue-200 bg-gradient-to-r from-[#030407] via-[#0B2C66] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
+      <section className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] via-[#0B2C66] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D4FF24]/45 bg-[#D4FF24]/15 text-[#D4FF24] shadow-lg">

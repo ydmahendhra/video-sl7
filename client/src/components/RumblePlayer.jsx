@@ -228,8 +228,8 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
 
   if (embedError || !embedUrl || iframeFailed) {
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-[#030407] p-6 text-center shadow-cardBlue">
-        <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
+      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-[#1558C9]/35 bg-[#030407] p-6 text-center shadow-cardBlue">
+        <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/150/15 text-rose-400">
           <AlertCircle className="h-7 w-7" />
         </div>
         <h2 className="font-display text-lg font-extrabold text-white">

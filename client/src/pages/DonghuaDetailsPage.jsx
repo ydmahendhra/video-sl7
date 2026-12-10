@@ -234,7 +234,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                     onClick={handleToggleWatchlist}
                     className={`inline-flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-semibold transition ${
                       savedInWatchlist
-                        ? 'border-white bg-white text-[#1045A1]'
+                        ? 'border-white bg-white text-[#6DA2FF]'
                         : 'border-white/25 bg-white/10 text-white hover:bg-white hover:text-[#030407]'
                     }`}
                   >
@@ -260,7 +260,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
       {/* Episodes List (Series Only) */}
       {!isMovieMode && (
         <section className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
-          <h2 className="font-display text-2xl font-bold text-slate-900">
+          <h2 className="font-display text-2xl font-bold text-white">
             Episodes ({episodes.length})
           </h2>
 
@@ -277,11 +277,11 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                 <Link
                   key={ep.id}
                   to={`/watch/${item.id}/${ep.episodeNumber}`}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-white p-4 shadow-cardBlue transition hover:border-[#1558C9] hover:bg-blue-50/40"
+                  className="group flex items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-cardBlue transition hover:border-[#1558C9] hover:bg-[#1558C9]/15"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-[#1045A1]">
+                      <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-xs font-bold text-[#6DA2FF]">
                         EP {ep.episodeNumber}
                       </span>
                       {ep.accessType === 'premium' ? (
@@ -295,16 +295,16 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-1.5 truncate font-display text-sm font-semibold text-slate-900 group-hover:text-[#1558C9]">
+                    <h3 className="mt-1.5 truncate font-display text-sm font-semibold text-white group-hover:text-[#D4FF24]">
                       {ep.title}
                     </h3>
-                    <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+                    <p className="mt-1 flex items-center gap-1 text-xs text-[#8496B8]">
                       <Clock className="h-3 w-3" />
                       {ep.duration || '24:00'}
                     </p>
                   </div>
 
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#1558C9] transition group-hover:bg-[#1558C9] group-hover:text-white">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1558C9]/15 text-[#1558C9] transition group-hover:bg-[#1558C9] group-hover:text-white">
                     <Play className="ml-0.5 h-4 w-4 fill-current" />
                   </span>
                 </Link>

@@ -68,8 +68,8 @@ const CommentCard = memo(function CommentCard({
     <div
       className={
         isReply
-          ? 'rounded-xl border border-blue-100 bg-[#F4F7FB] p-3.5'
-          : 'rounded-xl border border-blue-100 bg-white p-4 shadow-sm'
+          ? 'rounded-xl border border-[#1C2640] bg-[#111624] p-3.5'
+          : 'rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-sm'
       }
     >
       <div className="flex items-start justify-between gap-3">
@@ -83,7 +83,7 @@ const CommentCard = memo(function CommentCard({
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate font-display text-sm font-bold text-slate-900">
+              <span className="truncate font-display text-sm font-bold text-white">
                 {comment.authorName}
               </span>
               {comment.authorRole === 'admin' ? (
@@ -98,14 +98,14 @@ const CommentCard = memo(function CommentCard({
                 </span>
               ) : null}
               {comment.authorLanguage && (
-                <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                <span className="rounded-full border border-[#1558C9]/35 bg-[#1558C9]/15 px-2 py-0.5 text-[10px] font-semibold text-[#6DA2FF]">
                   {comment.authorLanguage}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-0.5 text-[11px] text-[#8496B8]">
               {formatCommentDate(comment.createdAt)}
-              {comment.editedAt && <span className="ml-1.5 text-blue-600">(edited)</span>}
+              {comment.editedAt && <span className="ml-1.5 text-[#6DA2FF]">(edited)</span>}
             </p>
           </div>
         </div>
@@ -121,7 +121,7 @@ const CommentCard = memo(function CommentCard({
                 setEditing(true);
               }}
               title="Edit comment"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600 disabled:opacity-50"
+              className="rounded-lg p-1.5 text-[#6E7FA3] transition hover:bg-[#1558C9]/20 hover:text-[#6DA2FF] disabled:opacity-50"
             >
               <Edit3 className="h-3.5 w-3.5" />
             </button>
@@ -130,7 +130,7 @@ const CommentCard = memo(function CommentCard({
               disabled={isBusy}
               onClick={() => onDelete(comment.id)}
               title="Delete comment"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+              className="rounded-lg p-1.5 text-[#6E7FA3] transition hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -147,13 +147,13 @@ const CommentCard = memo(function CommentCard({
             maxLength={1000}
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
-            className="w-full rounded-xl border border-blue-300 bg-[#F4F7FB] p-2.5 text-sm text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-[#1558C9]/50 bg-[#111624] p-2.5 text-sm text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#1C2640] bg-[#111624] px-3 py-1.5 text-xs font-semibold text-[#CBD5E8] hover:bg-[#1C2640]"
             >
               <X className="h-3.5 w-3.5" />
               Cancel
@@ -169,7 +169,7 @@ const CommentCard = memo(function CommentCard({
           </div>
         </form>
       ) : (
-        <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
+        <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#CBD5E8]">
           {comment.content}
         </p>
       )}
@@ -180,7 +180,7 @@ const CommentCard = memo(function CommentCard({
           <button
             type="button"
             onClick={() => setReplyOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 transition hover:text-blue-800"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#6DA2FF] transition hover:text-[#D4FF24]"
           >
             <CornerDownRight className="h-3.5 w-3.5" />
             {replyOpen ? 'Cancel Reply' : 'Reply'}
@@ -190,7 +190,7 @@ const CommentCard = memo(function CommentCard({
 
       {/* Reply Composer */}
       {!isReply && replyOpen && (
-        <form onSubmit={handleSendReply} className="mt-3 space-y-2 border-t border-blue-50 pt-3">
+        <form onSubmit={handleSendReply} className="mt-3 space-y-2 border-t border-[#1C2640] pt-3">
           <textarea
             rows={2}
             required
@@ -198,13 +198,13 @@ const CommentCard = memo(function CommentCard({
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
             placeholder={`Reply to ${comment.authorName}...`}
-            className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] p-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] p-2.5 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setReplyOpen(false)}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-lg border border-[#1C2640] px-3 py-1.5 text-xs font-semibold text-[#94A3C0] hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -222,7 +222,7 @@ const CommentCard = memo(function CommentCard({
 
       {/* Nested Replies */}
       {!isReply && Array.isArray(comment.replies) && comment.replies.length > 0 && (
-        <div className="mt-3 space-y-2.5 border-l-2 border-blue-200 pl-3.5 sm:pl-4">
+        <div className="mt-3 space-y-2.5 border-l-2 border-[#1558C9]/35 pl-3.5 sm:pl-4">
           {comment.replies.map((reply) => (
             <CommentCard
               key={reply.id}
@@ -399,17 +399,17 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
   );
 
   return (
-    <section className="mt-6 rounded-2xl border border-blue-100 bg-white p-5 shadow-cardBlue sm:p-6">
+    <section className="mt-6 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue sm:p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-[#1558C9]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1558C9]/15 text-[#1558C9]">
             <MessageSquare className="h-4.5 w-4.5" />
           </span>
           <div>
-            <h2 className="font-display text-lg font-bold text-slate-900">
+            <h2 className="font-display text-lg font-bold text-white">
               Comments ({totalCount})
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#8496B8]">
               Share your thoughts and discuss this episode with the community
             </p>
           </div>
@@ -417,7 +417,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3.5 py-2.5 text-xs font-medium text-rose-300">
           <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
           {error}
         </div>
@@ -427,7 +427,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
       {account ? (
         <form
           onSubmit={handlePostComment}
-          className="mb-6 rounded-xl border border-blue-100 bg-[#F4F7FB] p-4"
+          className="mb-6 rounded-xl border border-[#1C2640] bg-[#111624] p-4"
         >
           <div className="mb-2.5 flex items-center gap-2">
             <div
@@ -437,7 +437,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
             >
               <User className="h-3.5 w-3.5" />
             </div>
-            <span className="text-xs font-bold text-slate-800">{account.displayName}</span>
+            <span className="text-xs font-bold text-[#E8EEFF]">{account.displayName}</span>
           </div>
 
           <textarea
@@ -447,11 +447,11 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
             value={newComment}
             onChange={(e) => setNewComment(e.target.value)}
             placeholder="Write your comment here..."
-            className="w-full rounded-xl border border-blue-200 bg-white p-3 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+            className="w-full rounded-2xl border border-[#1558C9]/35 bg-[#0B0E17] p-3 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:outline-none focus:ring-2 focus:ring-blue-500/15"
           />
 
           <div className="mt-2.5 flex items-center justify-between">
-            <span className="text-[11px] text-slate-400">{newComment.length} / 1000</span>
+            <span className="text-[11px] text-[#6E7FA3]">{newComment.length} / 1000</span>
             <button
               type="submit"
               disabled={posting || !newComment.trim()}
@@ -463,8 +463,8 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
           </div>
         </form>
       ) : (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
-          <p className="text-xs font-medium text-slate-700 sm:text-sm">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 p-4">
+          <p className="text-xs font-medium text-[#CBD5E8] sm:text-sm">
             Please log in to write comments or reply to other viewers.
           </p>
           <Link
@@ -485,10 +485,10 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
           <div className="h-20 rounded-xl skeleton-shimmer" />
         </div>
       ) : comments.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-blue-200 bg-[#F4F7FB] px-4 py-8 text-center">
+        <div className="rounded-xl border border-dashed border-[#1558C9]/35 bg-[#111624] px-4 py-8 text-center">
           <MessageSquare className="mx-auto h-7 w-7 text-blue-300" />
-          <p className="mt-2 text-sm font-semibold text-slate-700">No comments yet.</p>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-2 text-sm font-semibold text-[#CBD5E8]">No comments yet.</p>
+          <p className="mt-0.5 text-xs text-[#8496B8]">
             Be the first to share your thoughts on this video!
           </p>
         </div>

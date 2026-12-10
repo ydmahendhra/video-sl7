@@ -236,7 +236,7 @@ export default function VideoPlayer({
       className={
         activeFullscreen
           ? 'fixed inset-0 z-[100] flex items-center justify-center bg-black'
-          : 'relative w-full overflow-hidden rounded-2xl border border-blue-200 bg-black shadow-blueGlow'
+          : 'relative w-full overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-black shadow-blueGlow'
       }
     >
       {/* 16:9 Stage ensures overlays and fullscreen button stay pinned to exact video bounds */}
@@ -272,7 +272,7 @@ export default function VideoPlayer({
             onClick={toggleFullscreen}
             title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="absolute right-2 top-1 z-[1010] flex h-6 w-6 items-center justify-center rounded-full border border-blue-300/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#1558C9] sm:right-3 sm:top-2 sm:h-8 sm:w-8"
+            className="absolute right-2 top-1 z-[1010] flex h-6 w-6 items-center justify-center rounded-full border border-[#1558C9]/50/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#1558C9] sm:right-3 sm:top-2 sm:h-8 sm:w-8"
           >
             {activeFullscreen ? (
               <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

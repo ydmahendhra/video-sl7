@@ -137,7 +137,7 @@ export default function Footer() {
             </p>
             <Link
               to="/contact"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-blue-50"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-[#1558C9]/20"
             >
               <Mail className="h-3.5 w-3.5 text-[#1558C9]" />
               Need Support? Contact Us

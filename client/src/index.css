@@ -4,14 +4,15 @@
 
 :root {
   --brand-obsidian: #030407;
+  --brand-surface: #0b0e17;
+  --brand-surface-elevated: #111624;
   --brand-cobalt: #1558c9;
   --brand-cobalt-dark: #1045a1;
   --brand-volt: #d4ff24;
-  --brand-ice: #eef3fc;
-  --brand-border: #dce6f9;
-  --brand-surface: #ffffff;
-  --brand-bg: #f4f7fb;
-  --brand-text: #030407;
+  --brand-border: #1c2640;
+  --brand-bg: #030407;
+  --brand-text: #f1f5ff;
+  --brand-muted: #94a3c0;
 }
 
 @layer base {
@@ -33,7 +34,7 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #eef3fc;
+  background: #030407;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -42,7 +43,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #030407;
+  background: #d4ff24;
 }
 
 @keyframes shimmer {
@@ -55,7 +56,7 @@
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #e2e8f0 25%, #eef3fc 50%, #e2e8f0 75%);
+  background: linear-gradient(90deg, #0b0e17 25%, #151c2e 50%, #0b0e17 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
 }

@@ -50,12 +50,12 @@ export default function InfoPage({ type = 'about' }) {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <div className="rounded-3xl border border-blue-100 bg-white p-8 shadow-cardBlue sm:p-10">
-        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#1558C9]">
+      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-8 shadow-cardBlue sm:p-10">
+        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1558C9]/15 text-[#1558C9]">
           <Icon className="h-6 w-6" />
         </div>
-        <h1 className="font-display text-3xl font-extrabold text-slate-900">{info.title}</h1>
-        <div className="mt-5 space-y-4 text-sm leading-relaxed text-slate-600">
+        <h1 className="font-display text-3xl font-extrabold text-white">{info.title}</h1>
+        <div className="mt-5 space-y-4 text-sm leading-relaxed text-[#94A3C0]">
           {info.paragraphs.map((text, idx) => (
             <p key={idx}>{text}</p>
           ))}

@@ -62,7 +62,7 @@ export default function CoinPurchasePage() {
   return (
     <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
       {/* Page Header */}
-      <section className="rounded-3xl border border-blue-200 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
+      <section className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold text-[#D4FF24]">
@@ -100,7 +100,7 @@ export default function CoinPurchasePage() {
               <Link
                 to="/login"
                 state={{ from: '/coins' }}
-                className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-extrabold text-[#030407] shadow-md hover:bg-blue-50"
+                className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-extrabold text-[#030407] shadow-md hover:bg-[#1558C9]/20"
               >
                 Sign In to Purchase Coins
               </Link>
@@ -110,7 +110,7 @@ export default function CoinPurchasePage() {
       </section>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+        <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 px-4 py-3 text-xs font-medium text-rose-300">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -119,10 +119,10 @@ export default function CoinPurchasePage() {
       {/* Coin Packages Grid */}
       <section>
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
+          <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
             Select a Coin Package
           </h2>
-          <span className="text-xs font-medium text-slate-500">INR Pricing • Instant Unlock Ready</span>
+          <span className="text-xs font-medium text-[#8496B8]">INR Pricing • Instant Unlock Ready</span>
         </div>
 
         {loading ? (
@@ -144,8 +144,8 @@ export default function CoinPurchasePage() {
                   }}
                   className={`relative flex cursor-pointer flex-col justify-between rounded-2xl border p-5 transition ${
                     isSelected
-                      ? 'border-[#1558C9] bg-blue-50/70 ring-2 ring-[#1558C9]/25 shadow-blueGlow'
-                      : 'border-blue-100 bg-white shadow-cardBlue hover:border-[#1558C9]'
+                      ? 'border-[#1558C9] bg-[#1558C9]/15 ring-2 ring-[#1558C9]/25 shadow-blueGlow'
+                      : 'border-[#1C2640] bg-[#0B0E17] shadow-cardBlue hover:border-[#1558C9]'
                   }`}
                 >
                   {pkg.badge && (
@@ -158,8 +158,8 @@ export default function CoinPurchasePage() {
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1558C9] to-[#030407] text-white shadow-md">
                       <Coins className="h-6 w-6" />
                     </div>
-                    <p className="mt-4 text-xs font-semibold text-slate-500">{pkg.name}</p>
-                    <h3 className="mt-1 font-display text-2xl font-extrabold text-slate-900">
+                    <p className="mt-4 text-xs font-semibold text-[#8496B8]">{pkg.name}</p>
+                    <h3 className="mt-1 font-display text-2xl font-extrabold text-white">
                       {pkg.coins} Coins
                     </h3>
                     <p className="mt-1 text-xs font-medium text-[#1558C9]">
@@ -167,9 +167,9 @@ export default function CoinPurchasePage() {
                     </p>
                   </div>
 
-                  <div className="mt-5 border-t border-blue-100 pt-4">
+                  <div className="mt-5 border-t border-[#1C2640] pt-4">
                     <div className="mb-3 flex items-baseline justify-between">
-                      <span className="text-xs text-slate-500">Price</span>
+                      <span className="text-xs text-[#8496B8]">Price</span>
                       <span className="font-display text-2xl font-extrabold text-[#030407]">
                         ₹{pkg.priceInr}
                       </span>
@@ -199,56 +199,56 @@ export default function CoinPurchasePage() {
 
       {/* Checkout & Payment Confirmation UI */}
       {selectedPkg && (
-        <section className="rounded-3xl border border-blue-200 bg-white p-6 shadow-cardBlue sm:p-8">
+        <section className="rounded-2xl border border-[#1558C9]/35 bg-[#0B0E17] p-6 shadow-cardBlue sm:p-8">
           <div className="grid gap-8 lg:grid-cols-12">
             {/* Order Summary */}
             <div className="space-y-4 lg:col-span-7">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#1558C9]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1558C9]/15 text-[#1558C9]">
                   <CreditCard className="h-5 w-5" />
                 </span>
                 <div>
-                  <h2 className="font-display text-xl font-bold text-slate-900">
+                  <h2 className="font-display text-xl font-bold text-white">
                     Checkout Confirmation
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#8496B8]">
                     Review your coin package before proceeding to payment
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-3 rounded-2xl border border-blue-100 bg-[#F4F7FB] p-5 text-sm">
+              <div className="space-y-3 rounded-2xl border border-[#1C2640] bg-[#111624] p-5 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-600">Selected Package</span>
-                  <span className="font-bold text-slate-900">{selectedPkg.name}</span>
+                  <span className="text-[#94A3C0]">Selected Package</span>
+                  <span className="font-bold text-white">{selectedPkg.name}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-600">Coins to Credit</span>
-                  <span className="inline-flex items-center gap-1 font-extrabold text-[#1045A1]">
+                  <span className="text-[#94A3C0]">Coins to Credit</span>
+                  <span className="inline-flex items-center gap-1 font-extrabold text-[#6DA2FF]">
                     <Coins className="h-4 w-4 text-amber-500" />
                     +{selectedPkg.coins} Coins
                   </span>
                 </div>
                 {account && account.role !== 'admin' && (
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600">Wallet After Payment</span>
-                    <span className="font-bold text-slate-900">
+                    <span className="text-[#94A3C0]">Wallet After Payment</span>
+                    <span className="font-bold text-white">
                       {account.coinBalance ?? 0} →{' '}
-                      <span className="text-emerald-600">
+                      <span className="text-emerald-400">
                         {(account.coinBalance ?? 0) + selectedPkg.coins} Coins
                       </span>
                     </span>
                   </div>
                 )}
-                <div className="flex items-center justify-between border-t border-blue-200 pt-3">
-                  <span className="font-semibold text-slate-900">Total Payable</span>
+                <div className="flex items-center justify-between border-t border-[#1558C9]/35 pt-3">
+                  <span className="font-semibold text-white">Total Payable</span>
                   <span className="font-display text-2xl font-extrabold text-[#030407]">
                     ₹{selectedPkg.priceInr}
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-slate-700">
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 p-4 text-xs text-[#CBD5E8]">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1558C9]" />
                 <p>
                   Coins are credited only after verified payment confirmation from the connected
@@ -259,30 +259,30 @@ export default function CoinPurchasePage() {
             </div>
 
             {/* Payment Gateway Integration Slot */}
-            <div className="flex flex-col justify-between rounded-2xl border border-blue-100 bg-[#F4F7FB] p-5 lg:col-span-5">
+            <div className="flex flex-col justify-between rounded-2xl border border-[#1C2640] bg-[#111624] p-5 lg:col-span-5">
               <div>
-                <h3 className="font-display text-sm font-bold text-slate-900">Payment Method</h3>
-                <p className="mt-1 text-xs text-slate-500">
+                <h3 className="font-display text-sm font-bold text-white">Payment Method</h3>
+                <p className="mt-1 text-xs text-[#8496B8]">
                   Payment gateway integration module ready (UPI / Cards / NetBanking)
                 </p>
 
                 <div className="mt-4 space-y-2.5">
-                  <div className="flex items-center justify-between rounded-xl border border-[#1558C9] bg-white px-4 py-3 text-xs font-bold text-slate-800">
+                  <div className="flex items-center justify-between rounded-xl border border-[#1558C9] bg-[#0B0E17] px-4 py-3 text-xs font-bold text-[#E8EEFF]">
                     <span>UPI / Debit &amp; Credit Card / Wallets</span>
-                    <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] text-[#1045A1]">
+                    <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] text-[#6DA2FF]">
                       Gateway Pending
                     </span>
                   </div>
                 </div>
 
                 {checkoutResult && (
-                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                  <div className="mt-4 rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3.5 text-xs text-[#E8EEFF]">
                     <div className="flex items-center gap-1.5 font-bold">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600" />
+                      <CheckCircle2 className="h-4 w-4 text-[#D4FF24]" />
                       Order Created ({checkoutResult.order?.packageName})
                     </div>
                     <p className="mt-1 leading-relaxed">{checkoutResult.message}</p>
-                    <p className="mt-1 font-mono text-[11px] text-amber-800">
+                    <p className="mt-1 font-mono text-[11px] text-[#D4FF24]">
                       Order ID: {checkoutResult.order?.id} • Status: {checkoutResult.status}
                     </p>
                   </div>
@@ -300,7 +300,7 @@ export default function CoinPurchasePage() {
                     Sign In to Confirm Package
                   </Link>
                 ) : account.role === 'admin' ? (
-                  <p className="rounded-xl border border-blue-200 bg-white p-3 text-center text-xs font-semibold text-slate-600">
+                  <p className="rounded-2xl border border-[#1558C9]/35 bg-[#0B0E17] p-3 text-center text-xs font-semibold text-[#94A3C0]">
                     Admin accounts already have unrestricted episode access.
                   </p>
                 ) : (

@@ -102,7 +102,7 @@ export default function AdminUserDetailView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-bold text-[#1045A1] shadow-sm transition hover:bg-blue-50"
+          className="inline-flex items-center gap-1.5 rounded-2xl border border-[#1558C9]/35 bg-[#0B0E17] px-4 py-2 text-xs font-bold text-[#6DA2FF] shadow-sm transition hover:bg-[#1558C9]/20"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Users List
@@ -110,7 +110,7 @@ export default function AdminUserDetailView({
       </div>
 
       {/* User Account Overview */}
-      <div className="rounded-3xl border border-blue-200 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-7">
+      <div className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-7">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
             <div
@@ -178,12 +178,12 @@ export default function AdminUserDetailView({
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Manual Coin Management (Add / Adjust Coins with Confirmation) */}
-        <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-5">
-          <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+        <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-5">
+          <h3 className="flex items-center gap-2 font-display text-base font-bold text-white">
             <Coins className="h-5 w-5 text-[#1558C9]" />
             Add / Manage User Coins
           </h3>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[#8496B8]">
             Every Admin coin update is logged in the transaction history.
           </p>
 
@@ -204,7 +204,7 @@ export default function AdminUserDetailView({
                   className={`rounded-xl border py-2 text-xs font-bold transition ${
                     operation === opt.id
                       ? 'border-[#1558C9] bg-[#1558C9] text-white'
-                      : 'border-blue-200 bg-[#F4F7FB] text-slate-700'
+                      : 'border-[#1558C9]/35 bg-[#111624] text-[#CBD5E8]'
                   }`}
                 >
                   {opt.label}
@@ -213,7 +213,7 @@ export default function AdminUserDetailView({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
                 Number of Coins *
               </label>
               <input
@@ -227,12 +227,12 @@ export default function AdminUserDetailView({
                   setConfirming(false);
                 }}
                 placeholder="e.g. 50"
-                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3.5 py-2 text-sm font-bold text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
                 Admin Note / Reason (optional)
               </label>
               <input
@@ -241,12 +241,12 @@ export default function AdminUserDetailView({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g. Manual top-up, Support bonus"
-                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3.5 py-2 text-xs text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3.5 py-2 text-xs text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
               />
             </div>
 
             {localError && (
-              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              <p className="rounded-xl border border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-300">
                 {localError}
               </p>
             )}
@@ -260,14 +260,14 @@ export default function AdminUserDetailView({
                 {operation === 'add' ? 'Add Coins' : 'Deduct Coins'}
               </button>
             ) : (
-              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
+              <div className="space-y-3 rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-4 text-xs text-[#E8EEFF]">
                 <p className="font-bold">
                   Confirm {operation === 'add' ? `adding +${parsedAmount}` : `deducting -${parsedAmount}`}{' '}
                   Coins for {user.displayName}?
                 </p>
                 <p>
                   Balance change: <strong>{currentBalance}</strong> →{' '}
-                  <strong className="text-[#1045A1]">{projectedBalance} Coins</strong>
+                  <strong className="text-[#6DA2FF]">{projectedBalance} Coins</strong>
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -283,7 +283,7 @@ export default function AdminUserDetailView({
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirming(false)}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="rounded-lg border border-[#253252] bg-[#111624] px-4 py-2 text-xs font-semibold text-[#CBD5E8] hover:bg-[#1C2640]"
                   >
                     Cancel
                   </button>
@@ -294,18 +294,18 @@ export default function AdminUserDetailView({
         </div>
 
         {/* User Coin Transaction History */}
-        <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-7">
-          <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+        <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-7">
+          <h3 className="flex items-center gap-2 font-display text-base font-bold text-white">
             <Receipt className="h-5 w-5 text-[#1558C9]" />
             User Coin Transactions ({transactions.length})
           </h3>
 
           {transactions.length === 0 ? (
-            <p className="mt-4 rounded-xl border border-dashed border-blue-200 bg-[#F4F7FB] p-6 text-center text-xs text-slate-500">
+            <p className="mt-4 rounded-xl border border-dashed border-[#1558C9]/35 bg-[#111624] p-6 text-center text-xs text-[#8496B8]">
               No coin transactions recorded for this user yet.
             </p>
           ) : (
-            <div className="mt-4 max-h-[360px] divide-y divide-blue-50 overflow-y-auto rounded-xl border border-blue-100">
+            <div className="mt-4 max-h-[360px] divide-y divide-[#1C2640] overflow-y-auto rounded-xl border border-[#1C2640]">
               {transactions.map((tx) => {
                 const isCredit = tx.direction === 'credit';
                 return (
@@ -315,30 +315,30 @@ export default function AdminUserDetailView({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-bold text-slate-900">
+                        <span className="font-bold text-white">
                           {tx.episodeName || tx.description}
                         </span>
                         {tx.type === 'admin_grant' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#1045A1]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#1558C9]/15 px-2 py-0.5 text-[10px] font-bold text-[#6DA2FF]">
                             <ShieldCheck className="h-2.5 w-2.5" />
                             Admin{tx.performedByName ? `: ${tx.performedByName}` : ''}
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
+                      <p className="mt-0.5 text-[11px] text-[#8496B8]">
                         {formatDateTime(tx.createdAt)}
                       </p>
                     </div>
                     <div className="text-right">
                       <p
                         className={`font-display text-sm font-extrabold ${
-                          isCredit ? 'text-emerald-600' : 'text-[#1045A1]'
+                          isCredit ? 'text-emerald-400' : 'text-[#6DA2FF]'
                         }`}
                       >
                         {isCredit ? '+' : '-'}
                         {tx.coins}
                       </p>
-                      <p className="text-[11px] text-slate-500">Bal: {tx.balanceAfter}</p>
+                      <p className="text-[11px] text-[#8496B8]">Bal: {tx.balanceAfter}</p>
                     </div>
                   </div>
                 );
@@ -348,7 +348,7 @@ export default function AdminUserDetailView({
 
           {unlockedItems.length > 0 && (
             <div className="mt-6">
-              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
+              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#CBD5E8]">
                 <Unlock className="h-3.5 w-3.5 text-[#1558C9]" />
                 Unlocked Premium Content ({unlockedItems.length})
               </h4>
@@ -356,7 +356,7 @@ export default function AdminUserDetailView({
                 {unlockedItems.slice(0, 12).map((item) => (
                   <span
                     key={item.id}
-                    className="rounded-lg border border-blue-100 bg-[#F4F7FB] px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                    className="rounded-lg border border-[#1C2640] bg-[#111624] px-2.5 py-1 text-[11px] font-semibold text-[#CBD5E8]"
                   >
                     {item.title} ({item.coinsSpent} Coins)
                   </span>
