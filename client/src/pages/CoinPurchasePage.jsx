@@ -162,7 +162,7 @@ export default function CoinPurchasePage() {
                     <h3 className="mt-1 font-display text-2xl font-extrabold text-white">
                       {pkg.coins} Coins
                     </h3>
-                    <p className="mt-1 text-xs font-medium text-[#1558C9]">
+                    <p className="mt-1 text-xs font-medium text-[#6DA2FF]">
                       ₹{(pkg.priceInr / pkg.coins).toFixed(2)} / coin
                     </p>
                   </div>
@@ -170,7 +170,7 @@ export default function CoinPurchasePage() {
                   <div className="mt-5 border-t border-[#1C2640] pt-4">
                     <div className="mb-3 flex items-baseline justify-between">
                       <span className="text-xs text-[#8496B8]">Price</span>
-                      <span className="font-display text-2xl font-extrabold text-[#030407]">
+                      <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
                         ₹{pkg.priceInr}
                       </span>
                     </div>
@@ -183,7 +183,7 @@ export default function CoinPurchasePage() {
                       }}
                       className={`w-full rounded-xl py-2.5 text-xs font-extrabold transition ${
                         isSelected
-                          ? 'bg-[#030407] text-white'
+                          ? 'bg-[#D4FF24] text-[#030407]'
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
                       }`}
                     >
@@ -224,8 +224,8 @@ export default function CoinPurchasePage() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[#94A3C0]">Coins to Credit</span>
-                  <span className="inline-flex items-center gap-1 font-extrabold text-[#6DA2FF]">
-                    <Coins className="h-4 w-4 text-amber-500" />
+                  <span className="inline-flex items-center gap-1 font-extrabold text-[#D4FF24]">
+                    <Coins className="h-4 w-4 text-[#D4FF24]" />
                     +{selectedPkg.coins} Coins
                   </span>
                 </div>
@@ -242,7 +242,7 @@ export default function CoinPurchasePage() {
                 )}
                 <div className="flex items-center justify-between border-t border-[#1558C9]/35 pt-3">
                   <span className="font-semibold text-white">Total Payable</span>
-                  <span className="font-display text-2xl font-extrabold text-[#030407]">
+                  <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
                     ₹{selectedPkg.priceInr}
                   </span>
                 </div>

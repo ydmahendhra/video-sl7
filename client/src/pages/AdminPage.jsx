@@ -760,10 +760,10 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         <section className="space-y-8">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {[
-              { label: 'Donghua Series', value: stats?.totalDonghua ?? 0, accent: 'text-[#1558C9]' },
-              { label: 'Total Episodes', value: stats?.totalEpisodes ?? 0, accent: 'text-[#030407]' },
-              { label: 'Donghua Movies', value: stats?.totalMovies ?? 0, accent: 'text-[#1558C9]' },
-              { label: 'Registered Users', value: stats?.totalUsers ?? 0, accent: 'text-[#030407]' },
+              { label: 'Donghua Series', value: stats?.totalDonghua ?? 0, accent: 'text-[#6DA2FF]' },
+              { label: 'Total Episodes', value: stats?.totalEpisodes ?? 0, accent: 'text-[#D4FF24]' },
+              { label: 'Donghua Movies', value: stats?.totalMovies ?? 0, accent: 'text-[#6DA2FF]' },
+              { label: 'Registered Users', value: stats?.totalUsers ?? 0, accent: 'text-[#D4FF24]' },
             ].map((card) => (
               <div
                 key={card.label}
