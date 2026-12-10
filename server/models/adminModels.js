@@ -135,6 +135,22 @@ const coinPackageSchema = new mongoose.Schema(
 
 coinPackageSchema.index({ active: 1, sortOrder: 1 });
 
+const paymentConfigSchema = new mongoose.Schema(
+  {
+    key: { type: String, default: 'default', unique: true, trim: true },
+    merchantUpiId: { type: String, default: '', trim: true },
+    merchantName: { type: String, default: 'DONGHUA TAMIL', trim: true },
+    verificationProvider: {
+      type: String,
+      enum: ['none', 'razorpay', 'cashfree', 'custom_webhook'],
+      default: 'none',
+    },
+    qrExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },
+    upiEnabled: { type: Boolean, default: true },
+  },
+  { timestamps: true, collection: 'paymentConfig' }
+);
+
 function getAdminModels() {
   const db = getAdminDb();
   return {
@@ -144,6 +160,7 @@ function getAdminModels() {
     Episode: db.models.Episode || db.model('Episode', episodeSchema),
     MediaAsset: db.models.MediaAsset || db.model('MediaAsset', mediaAssetSchema),
     CoinPackage: db.models.CoinPackage || db.model('CoinPackage', coinPackageSchema),
+    PaymentConfig: db.models.PaymentConfig || db.model('PaymentConfig', paymentConfigSchema),
   };
 }
 

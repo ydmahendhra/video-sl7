@@ -6,6 +6,7 @@ import {
   Cloud,
   Coins,
   Copy,
+  CreditCard,
   Edit3,
   ExternalLink,
   Film,
@@ -24,6 +25,7 @@ import {
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import AdminUserDetailView from '../components/AdminUserDetailView';
+import AdminPaymentsTab from '../components/AdminPaymentsTab';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -32,6 +34,7 @@ const TABS = [
   { id: 'movies', label: 'Donghua Movies', icon: Film },
   { id: 'media', label: 'Media', icon: ImagePlus },
   { id: 'users', label: 'Users', icon: Users },
+  { id: 'payments', label: 'Payments', icon: CreditCard },
 ];
 
 const EMPTY_DONGHUA_FORM = {
@@ -1889,6 +1892,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
           )}
         </section>
       )}
+
+      {tab === 'payments' && <AdminPaymentsTab onNotice={showNotice} />}
     </main>
   );
 }

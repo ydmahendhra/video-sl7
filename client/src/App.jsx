@@ -182,6 +182,14 @@ export default function App() {
                 </AdminRoute>
               }
             />
+            <Route
+              path="/admin/payments"
+              element={
+                <AdminRoute>
+                  <AdminPage activeTab="payments" />
+                </AdminRoute>
+              }
+            />
 
             {/* Legal & Info */}
             <Route path="/about" element={<InfoPage type="about" />} />

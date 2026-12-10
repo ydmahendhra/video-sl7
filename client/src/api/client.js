@@ -197,10 +197,24 @@ export const api = {
     return request('/coins/wallet');
   },
 
+  getPaymentConfig() {
+    return request('/coins/payment-config');
+  },
+
   createCoinOrder(payload) {
     return request('/coins/orders', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  getCoinOrderStatus(orderId) {
+    return request(`/coins/orders/${encodeURIComponent(orderId)}/status`);
+  },
+
+  cancelCoinOrder(orderId) {
+    return request(`/coins/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'POST',
     });
   },
 
@@ -402,6 +416,22 @@ export const api = {
   updateAdminCoinPackage(id, payload) {
     invalidatePublicCache('/coins');
     return request(`/admin/coins/packages/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getAdminPayments(status = '') {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request(`/admin/payments${qs}`);
+  },
+
+  getAdminPaymentConfig() {
+    return request('/admin/payment-config');
+  },
+
+  updateAdminPaymentConfig(payload) {
+    return request('/admin/payment-config', {
       method: 'PUT',
       body: JSON.stringify(payload),
     });

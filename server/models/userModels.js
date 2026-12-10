@@ -63,24 +63,37 @@ episodeUnlockSchema.index({ userId: 1, unlockedAt: -1 });
 const coinPurchaseSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    orderId: { type: String, required: true, unique: true, trim: true, index: true },
+    transactionRef: { type: String, required: true, unique: true, trim: true, index: true },
     packageId: { type: mongoose.Schema.Types.ObjectId, default: null },
     packageName: { type: String, required: true, trim: true },
     coins: { type: Number, required: true, min: 1 },
     amount: { type: Number, required: true, min: 1 },
     currency: { type: String, default: 'INR', trim: true },
+    upiString: { type: String, default: '', trim: true },
+    merchantUpiId: { type: String, default: '', trim: true },
+    merchantName: { type: String, default: 'DONGHUA TAMIL', trim: true },
     status: {
       type: String,
-      enum: ['pending', 'completed', 'failed', 'cancelled'],
+      enum: ['pending', 'processing', 'completed', 'failed', 'cancelled', 'expired'],
       default: 'pending',
     },
-    gatewayProvider: { type: String, default: 'pending_integration', trim: true },
+    gatewayProvider: { type: String, default: 'none', trim: true },
     gatewayOrderId: { type: String, default: '', trim: true },
     gatewayPaymentId: { type: String, default: '', trim: true },
+    failureReason: { type: String, default: '', trim: true },
+    expiresAt: { type: Date, required: true },
+    completedAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'coinPurchases' }
 );
 
 coinPurchaseSchema.index({ userId: 1, createdAt: -1 });
+coinPurchaseSchema.index({ status: 1, createdAt: -1 });
+coinPurchaseSchema.index(
+  { gatewayPaymentId: 1 },
+  { unique: true, partialFilterExpression: { gatewayPaymentId: { $type: 'string', $gt: '' } } }
+);
 
 const coinTransactionSchema = new mongoose.Schema(
   {

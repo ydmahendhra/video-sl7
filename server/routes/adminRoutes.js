@@ -18,6 +18,7 @@ const {
   isValidExternalImageUrl,
 } = require('../utils/cloudStorage');
 const { invalidateCatalogCache } = require('../utils/cache');
+const { isValidUpiId, getEnvPaymentSecretsStatus } = require('../utils/upiPayment');
 
 const router = express.Router();
 
@@ -1147,6 +1148,156 @@ router.put('/coins/packages/:id', async (req, res) => {
     });
   } catch {
     res.status(500).json({ error: 'Failed to update coin package' });
+  }
+});
+
+/**
+ * =========================
+ * PAYMENT MANAGEMENT & MERCHANT UPI CONFIG
+ * =========================
+ */
+router.get('/payments', async (req, res) => {
+  try {
+    const statusFilter = String(req.query.status || '').trim();
+    const { User, CoinPurchase } = getUserModels();
+
+    const query = {};
+    if (['pending', 'processing', 'completed', 'failed', 'cancelled', 'expired'].includes(statusFilter)) {
+      query.status = statusFilter;
+    }
+
+    const [orders, allSummary] = await Promise.all([
+      CoinPurchase.find(query).sort({ createdAt: -1 }).limit(100).lean(),
+      CoinPurchase.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            amount: { $sum: '$amount' },
+            coins: { $sum: '$coins' },
+          },
+        },
+      ]),
+    ]);
+
+    const userIds = [...new Set(orders.map((o) => String(o.userId)))];
+    const users = await User.find({ _id: { $in: userIds } })
+      .select('displayName mobileNumber email')
+      .lean();
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+    const summary = {
+      totalOrders: 0,
+      completedCount: 0,
+      pendingCount: 0,
+      failedCount: 0,
+      totalRevenueInr: 0,
+      totalCoinsCredited: 0,
+    };
+    for (const row of allSummary) {
+      summary.totalOrders += row.count;
+      if (row._id === 'completed') {
+        summary.completedCount += row.count;
+        summary.totalRevenueInr += row.amount;
+        summary.totalCoinsCredited += row.coins;
+      } else if (row._id === 'pending' || row._id === 'processing') {
+        summary.pendingCount += row.count;
+      } else if (['failed', 'cancelled', 'expired'].includes(row._id)) {
+        summary.failedCount += row.count;
+      }
+    }
+
+    res.json({
+      summary,
+      payments: orders.map((o) => {
+        const u = userMap.get(String(o.userId));
+        return {
+          id: String(o._id),
+          orderId: o.orderId || String(o._id),
+          transactionRef: o.transactionRef || '',
+          customerName: u?.displayName || 'User',
+          customerMobile: u?.mobileNumber || '',
+          customerEmail: u?.email || '',
+          packageName: o.packageName,
+          coins: o.coins,
+          amount: o.amount,
+          currency: o.currency || 'INR',
+          status: o.status,
+          gatewayProvider: o.gatewayProvider || 'none',
+          gatewayPaymentId: o.gatewayPaymentId || '',
+          merchantUpiId: o.merchantUpiId || '',
+          completedAt: o.completedAt || null,
+          createdAt: o.createdAt,
+        };
+      }),
+    });
+  } catch (err) {
+    console.error('Admin payments list error:', err);
+    res.status(500).json({ error: 'Failed to load payment transactions' });
+  }
+});
+
+router.get('/payment-config', async (req, res) => {
+  try {
+    const { PaymentConfig } = getAdminModels();
+    const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
+    res.json({
+      merchantUpiId: doc?.merchantUpiId || process.env.UPI_MERCHANT_ID || '',
+      merchantName: doc?.merchantName || process.env.UPI_MERCHANT_NAME || 'DONGHUA TAMIL',
+      verificationProvider: doc?.verificationProvider || 'none',
+      qrExpiryMinutes: doc?.qrExpiryMinutes || 15,
+      upiEnabled: doc?.upiEnabled !== undefined ? Boolean(doc.upiEnabled) : true,
+      envSecrets: getEnvPaymentSecretsStatus(),
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to load payment configuration' });
+  }
+});
+
+router.put('/payment-config', async (req, res) => {
+  try {
+    const merchantUpiId = String(req.body?.merchantUpiId || '').trim();
+    const merchantName = String(req.body?.merchantName || 'DONGHUA TAMIL').trim().slice(0, 48);
+    const verificationProvider = ['none', 'razorpay', 'cashfree', 'custom_webhook'].includes(
+      req.body?.verificationProvider
+    )
+      ? req.body.verificationProvider
+      : 'none';
+    const qrExpiryMinutes = Math.min(60, Math.max(3, Math.floor(Number(req.body?.qrExpiryMinutes) || 15)));
+    const upiEnabled = req.body?.upiEnabled !== undefined ? Boolean(req.body.upiEnabled) : true;
+
+    if (merchantUpiId && !isValidUpiId(merchantUpiId)) {
+      return res.status(400).json({
+        error: 'Enter a valid Merchant UPI ID (for example: yourname@okicici or merchant@ybl).',
+      });
+    }
+
+    const { PaymentConfig } = getAdminModels();
+    const updated = await PaymentConfig.findOneAndUpdate(
+      { key: 'default' },
+      {
+        $set: {
+          merchantUpiId,
+          merchantName: merchantName || 'DONGHUA TAMIL',
+          verificationProvider,
+          qrExpiryMinutes,
+          upiEnabled,
+        },
+      },
+      { upsert: true, new: true }
+    ).lean();
+
+    res.json({
+      merchantUpiId: updated.merchantUpiId,
+      merchantName: updated.merchantName,
+      verificationProvider: updated.verificationProvider,
+      qrExpiryMinutes: updated.qrExpiryMinutes,
+      upiEnabled: Boolean(updated.upiEnabled),
+      envSecrets: getEnvPaymentSecretsStatus(),
+    });
+  } catch (err) {
+    console.error('Update payment config error:', err);
+    res.status(500).json({ error: 'Failed to update merchant payment settings' });
   }
 });
 

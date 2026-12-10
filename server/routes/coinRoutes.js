@@ -4,8 +4,39 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { requireAuth } = require('../middleware/auth');
 const { publicApiCache } = require('../utils/cache');
+const {
+  generateOrderIdentifiers,
+  isValidUpiId,
+  buildUpiIntentUrl,
+  buildGpayIntentUrl,
+  isAutoVerificationReady,
+  verifyWebhookHmac,
+  checkProviderPaymentStatus,
+} = require('../utils/upiPayment');
 
 const router = express.Router();
+
+async function getEffectivePaymentConfig() {
+  const { PaymentConfig } = getAdminModels();
+  const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
+  const merchantUpiId = String(doc?.merchantUpiId || process.env.UPI_MERCHANT_ID || '').trim();
+  const merchantName = String(
+    doc?.merchantName || process.env.UPI_MERCHANT_NAME || 'DONGHUA TAMIL'
+  ).trim();
+  const verificationProvider =
+    doc?.verificationProvider || process.env.PAYMENT_VERIFICATION_PROVIDER || 'none';
+  const qrExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.qrExpiryMinutes) || 15));
+  const upiEnabled = doc?.upiEnabled !== undefined ? Boolean(doc.upiEnabled) : true;
+  return {
+    merchantUpiId,
+    merchantName,
+    verificationProvider,
+    qrExpiryMinutes,
+    upiEnabled,
+    merchantConfigured: isValidUpiId(merchantUpiId),
+    autoVerificationConfigured: isAutoVerificationReady(verificationProvider),
+  };
+}
 
 function resolveItemCoinPrice(doc) {
   if (!doc || doc.accessType !== 'premium') return 0;
@@ -27,14 +58,23 @@ function serializePackage(pkg) {
 function serializePurchase(doc) {
   return {
     id: String(doc._id),
+    orderId: doc.orderId || String(doc._id),
+    transactionRef: doc.transactionRef || '',
     packageId: doc.packageId ? String(doc.packageId) : null,
     packageName: doc.packageName,
     coins: doc.coins,
     amount: doc.amount,
     currency: doc.currency || 'INR',
+    upiString: doc.upiString || '',
+    merchantUpiId: doc.merchantUpiId || '',
+    merchantName: doc.merchantName || 'DONGHUA TAMIL',
     status: doc.status,
-    gatewayProvider: doc.gatewayProvider || 'pending_integration',
+    gatewayProvider: doc.gatewayProvider || 'none',
     gatewayOrderId: doc.gatewayOrderId || '',
+    gatewayPaymentId: doc.gatewayPaymentId || '',
+    failureReason: doc.failureReason || '',
+    expiresAt: doc.expiresAt || null,
+    completedAt: doc.completedAt || null,
     createdAt: doc.createdAt,
   };
 }
@@ -56,19 +96,23 @@ function serializeTransaction(doc) {
 }
 
 /**
- * Modular gateway verification hook for future payment provider integration (e.g., Razorpay / Stripe).
- * Only credits coins after verified gateway signature and atomic purchase status transition.
+ * Modular gateway verification hook for authorized UPI payment providers.
+ * Only credits coins after verified gateway confirmation and atomic status transition.
  */
-async function verifyAndCompleteCoinPurchase(purchaseId, { gatewayProvider, gatewayOrderId, gatewayPaymentId }) {
+async function verifyAndCompleteCoinPurchase(
+  purchaseId,
+  { gatewayProvider, gatewayOrderId, gatewayPaymentId }
+) {
   const { User, CoinPurchase, CoinTransaction } = getUserModels();
   const completedOrder = await CoinPurchase.findOneAndUpdate(
-    { _id: purchaseId, status: 'pending' },
+    { _id: purchaseId, status: { $in: ['pending', 'processing', 'expired'] } },
     {
       $set: {
         status: 'completed',
-        gatewayProvider,
-        gatewayOrderId: gatewayOrderId || '',
-        gatewayPaymentId: gatewayPaymentId || '',
+        gatewayProvider: gatewayProvider || 'verified_upi',
+        ...(gatewayOrderId ? { gatewayOrderId } : {}),
+        ...(gatewayPaymentId ? { gatewayPaymentId } : {}),
+        completedAt: new Date(),
       },
     },
     { new: true }
@@ -92,7 +136,7 @@ async function verifyAndCompleteCoinPurchase(purchaseId, { gatewayProvider, gate
       type: 'purchase',
       direction: 'credit',
       coins: completedOrder.coins,
-      description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Coins)`,
+      description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Coins via UPI)`,
       purchaseId: completedOrder._id,
       balanceAfter: updatedUser.coinBalance,
     });
@@ -100,6 +144,26 @@ async function verifyAndCompleteCoinPurchase(purchaseId, { gatewayProvider, gate
 
   return { order: completedOrder, user: updatedUser };
 }
+
+/**
+ * GET /api/coins/payment-config
+ * Public safe UPI checkout configuration (never exposes secret keys).
+ */
+router.get('/payment-config', async (req, res) => {
+  try {
+    const config = await getEffectivePaymentConfig();
+    res.json({
+      upiEnabled: config.upiEnabled,
+      merchantConfigured: config.merchantConfigured,
+      merchantName: config.merchantName,
+      verificationProvider: config.verificationProvider,
+      autoVerificationConfigured: config.autoVerificationConfigured,
+      qrExpiryMinutes: config.qrExpiryMinutes,
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to load payment configuration' });
+  }
+});
 
 /**
  * GET /api/coins/packages
@@ -184,8 +248,8 @@ router.get('/wallet', requireAuth, async (req, res) => {
 
 /**
  * POST /api/coins/orders
- * Prepares a pending coin purchase order for checkout. Does NOT credit coins until
- * verified by a connected payment gateway.
+ * Creates a dynamic UPI QR order for a selected coin package.
+ * Never credits coins upfront; awaits verified provider/webhook confirmation.
  */
 router.post('/orders', requireAuth, async (req, res) => {
   try {
@@ -198,33 +262,316 @@ router.post('/orders', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Please select a valid coin package.' });
     }
 
-    const { CoinPackage } = getAdminModels();
+    const [{ CoinPackage }, config] = await Promise.all([
+      Promise.resolve(getAdminModels()),
+      getEffectivePaymentConfig(),
+    ]);
+
+    if (!config.upiEnabled) {
+      return res.status(503).json({ error: 'UPI payments are currently paused by the Admin.' });
+    }
+
     const pkg = await CoinPackage.findOne({ _id: packageId, active: true }).lean();
     if (!pkg) {
       return res.status(404).json({ error: 'Selected coin package is not available.' });
     }
 
+    const { orderId, transactionRef } = generateOrderIdentifiers();
+    const expiresAt = new Date(Date.now() + config.qrExpiryMinutes * 60 * 1000);
+    const upiString = config.merchantConfigured
+      ? buildUpiIntentUrl({
+          upiId: config.merchantUpiId,
+          merchantName: config.merchantName,
+          transactionRef,
+          amount: pkg.priceInr,
+          note: `${pkg.coins} Coins - ${orderId}`,
+        })
+      : '';
+
+    let gatewayOrderId = '';
+    if (
+      config.verificationProvider === 'razorpay' &&
+      config.autoVerificationConfigured &&
+      process.env.RAZORPAY_KEY_ID &&
+      process.env.RAZORPAY_KEY_SECRET
+    ) {
+      try {
+        const auth = Buffer.from(
+          `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+        ).toString('base64');
+        const rpRes = await fetch('https://api.razorpay.com/v1/orders', {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${auth}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            amount: Math.round(Number(pkg.priceInr) * 100),
+            currency: 'INR',
+            receipt: orderId,
+            notes: { transactionRef, packageId: String(pkg._id), userId: String(req.account.id) },
+          }),
+          signal: AbortSignal.timeout(7000),
+        });
+        if (rpRes.ok) {
+          const rpData = await rpRes.json();
+          gatewayOrderId = rpData.id || '';
+        }
+      } catch {
+        // Keep local order creation clean; reconciliation handles retries
+      }
+    }
+
     const { CoinPurchase } = getUserModels();
     const order = await CoinPurchase.create({
       userId: req.account.id,
+      orderId,
+      transactionRef,
       packageId: pkg._id,
       packageName: pkg.name,
       coins: pkg.coins,
       amount: pkg.priceInr,
       currency: pkg.currency || 'INR',
+      upiString,
+      merchantUpiId: config.merchantUpiId,
+      merchantName: config.merchantName,
       status: 'pending',
-      gatewayProvider: 'pending_integration',
+      gatewayProvider: config.verificationProvider,
+      gatewayOrderId,
+      expiresAt,
     });
 
+    const serialized = serializePurchase(order);
     res.status(201).json({
-      order: serializePurchase(order),
-      gatewayReady: false,
-      message:
-        'Checkout order prepared. Online payment gateway integration will complete and credit your coins once connected.',
+      order: serialized,
+      upiIntentUrl: upiString,
+      gpayIntentUrl: buildGpayIntentUrl(upiString),
+      merchantConfigured: config.merchantConfigured,
+      autoVerificationConfigured: config.autoVerificationConfigured,
+      gatewayReady: config.autoVerificationConfigured,
+      message: config.autoVerificationConfigured
+        ? 'Scan the QR code with Google Pay or any UPI app to complete payment.'
+        : config.merchantConfigured
+          ? 'Dynamic QR generated. Connect an authorized UPI merchant webhook/API provider in backend env vars for automatic instant verification.'
+          : 'Merchant UPI ID is not configured yet. Ask Admin to set the verified Merchant UPI ID in Admin Panel → Payments.',
     });
   } catch (err) {
     console.error('Create coin order error:', err);
     res.status(500).json({ error: 'Unable to prepare coin purchase order.' });
+  }
+});
+
+/**
+ * GET /api/coins/orders/:orderId/status
+ * Checks live payment status, expires stale QRs, and reconciles verified gateway payments.
+ */
+router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    const orderId = String(req.params.orderId || '').trim();
+    const { User, CoinPurchase } = getUserModels();
+
+    const order = await CoinPurchase.findOne({
+      userId: req.account.id,
+      $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Payment order not found.' });
+    }
+
+    const config = await getEffectivePaymentConfig();
+
+    if (
+      ['pending', 'processing'].includes(order.status) &&
+      order.expiresAt &&
+      Date.now() > new Date(order.expiresAt).getTime()
+    ) {
+      // Check gateway one final time before marking expired in case user paid just before timeout
+      const finalCheck = await checkProviderPaymentStatus(order, config);
+      if (finalCheck.verified) {
+        const result = await verifyAndCompleteCoinPurchase(order._id, {
+          gatewayProvider: config.verificationProvider,
+          gatewayOrderId: order.gatewayOrderId,
+          gatewayPaymentId: finalCheck.gatewayPaymentId,
+        });
+        const freshUser =
+          result?.user ||
+          (await User.findById(req.account.id).select('coinBalance').lean());
+        return res.json({
+          order: serializePurchase(result?.order || order),
+          coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
+          autoVerificationConfigured: config.autoVerificationConfigured,
+        });
+      }
+
+      order.status = 'expired';
+      await order.save();
+    } else if (['pending', 'processing'].includes(order.status) && config.autoVerificationConfigured) {
+      const check = await checkProviderPaymentStatus(order, config);
+      if (check.verified) {
+        const result = await verifyAndCompleteCoinPurchase(order._id, {
+          gatewayProvider: config.verificationProvider,
+          gatewayOrderId: order.gatewayOrderId,
+          gatewayPaymentId: check.gatewayPaymentId,
+        });
+        const freshUser =
+          result?.user ||
+          (await User.findById(req.account.id).select('coinBalance').lean());
+        return res.json({
+          order: serializePurchase(result?.order || order),
+          coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
+          autoVerificationConfigured: config.autoVerificationConfigured,
+        });
+      }
+      if (check.status === 'failed') {
+        order.status = 'failed';
+        order.failureReason = check.failureReason || 'Payment failed.';
+        await order.save();
+      }
+    }
+
+    const userDoc = await User.findById(req.account.id).select('coinBalance').lean();
+    res.json({
+      order: serializePurchase(order),
+      coinBalance: Math.max(0, Number(userDoc?.coinBalance) || 0),
+      autoVerificationConfigured: config.autoVerificationConfigured,
+    });
+  } catch (err) {
+    console.error('Check order status error:', err);
+    res.status(500).json({ error: 'Unable to verify payment status right now.' });
+  }
+});
+
+/**
+ * POST /api/coins/orders/:orderId/cancel
+ * Cancels a user's own pending payment order cleanly.
+ */
+router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
+  try {
+    const orderId = String(req.params.orderId || '').trim();
+    const { CoinPurchase } = getUserModels();
+
+    const updated = await CoinPurchase.findOneAndUpdate(
+      {
+        userId: req.account.id,
+        status: 'pending',
+        $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
+      },
+      { $set: { status: 'cancelled' } },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Pending payment order not found.' });
+    }
+
+    res.json({ order: serializePurchase(updated) });
+  } catch {
+    res.status(500).json({ error: 'Failed to cancel payment order.' });
+  }
+});
+
+/**
+ * POST /api/coins/webhook/:provider
+ * Server-to-server payment notification endpoint with HMAC-SHA256 verification.
+ * Validates signature, order reference, and exact amount before atomic coin credit.
+ */
+router.post('/webhook/:provider', async (req, res) => {
+  try {
+    const provider = String(req.params.provider || '').trim();
+    const secret =
+      process.env.PAYMENT_WEBHOOK_SECRET ||
+      (provider === 'razorpay' ? process.env.RAZORPAY_WEBHOOK_SECRET : '') ||
+      (provider === 'cashfree' ? process.env.CASHFREE_CLIENT_SECRET : '');
+
+    const signature =
+      req.headers['x-razorpay-signature'] ||
+      req.headers['x-webhook-signature'] ||
+      req.headers['x-signature'] ||
+      '';
+
+    const rawBody = req.rawBody || JSON.stringify(req.body || {});
+    if (!secret || !verifyWebhookHmac(rawBody, signature, secret)) {
+      return res.status(401).json({ error: 'Invalid webhook signature.' });
+    }
+
+    const body = req.body || {};
+    const orderId = String(
+      body.orderId ||
+        body.payload?.order?.entity?.receipt ||
+        body.data?.order?.order_id ||
+        ''
+    ).trim();
+    const transactionRef = String(body.transactionRef || '').trim();
+    const gatewayOrderId = String(
+      body.gatewayOrderId || body.payload?.payment?.entity?.order_id || ''
+    ).trim();
+    const gatewayPaymentId = String(
+      body.gatewayPaymentId ||
+        body.payload?.payment?.entity?.id ||
+        body.data?.payment?.cf_payment_id ||
+        ''
+    ).trim();
+    const paidAmountInr = Number(
+      body.amountInr ??
+        (body.payload?.payment?.entity?.amount
+          ? Number(body.payload.payment.entity.amount) / 100
+          : body.data?.payment?.payment_amount)
+    );
+    const eventStatus = String(
+      body.status ||
+        body.payload?.payment?.entity?.status ||
+        body.data?.payment?.payment_status ||
+        ''
+    ).toLowerCase();
+
+    const { CoinPurchase } = getUserModels();
+    const order = await CoinPurchase.findOne({
+      $or: [
+        ...(orderId ? [{ orderId }] : []),
+        ...(transactionRef ? [{ transactionRef }] : []),
+        ...(gatewayOrderId ? [{ gatewayOrderId }] : []),
+      ],
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Matching order not found.' });
+    }
+
+    if (eventStatus === 'failed') {
+      await CoinPurchase.updateOne(
+        { _id: order._id, status: { $in: ['pending', 'processing'] } },
+        { $set: { status: 'failed', failureReason: String(body.reason || 'Payment failed') } }
+      );
+      return res.json({ received: true, status: 'failed' });
+    }
+
+    if (!['captured', 'paid', 'success', 'completed'].includes(eventStatus)) {
+      return res.json({ received: true, ignored: true });
+    }
+
+    if (
+      !Number.isFinite(paidAmountInr) ||
+      Math.round(paidAmountInr * 100) !== Math.round(Number(order.amount) * 100)
+    ) {
+      return res.status(400).json({ error: 'Payment amount mismatch.' });
+    }
+
+    const result = await verifyAndCompleteCoinPurchase(order._id, {
+      gatewayProvider: provider,
+      gatewayOrderId: gatewayOrderId || order.gatewayOrderId,
+      gatewayPaymentId,
+    });
+
+    res.json({
+      received: true,
+      completed: Boolean(result),
+      orderId: order.orderId,
+    });
+  } catch (err) {
+    console.error('Payment webhook error:', err);
+    res.status(500).json({ error: 'Webhook processing failed' });
   }
 });
 
