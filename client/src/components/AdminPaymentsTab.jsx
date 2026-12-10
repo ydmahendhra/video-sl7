@@ -2,15 +2,15 @@ import { useEffect, useState, useCallback } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Coins,
   CreditCard,
+  Globe,
   IndianRupee,
   RefreshCw,
   Save,
   ShieldAlert,
   ShieldCheck,
   XCircle,
-  QrCode,
-  Coins,
 } from 'lucide-react';
 import { api } from '../api/client';
 
@@ -33,13 +33,11 @@ const STATUS_BADGES = {
   expired: { label: 'Expired', cls: 'bg-white/5 text-slate-400 border-white/15' },
 };
 
-const PROVIDER_OPTIONS = [
-  { id: 'none', label: 'QR Only (No Auto-Verification Configured)' },
-  { id: 'airpay', label: 'Airpay (UPI Dynamic QR & Webhook)' },
-  { id: 'razorpay', label: 'Razorpay (UPI Auto-Verification & Webhook)' },
-  { id: 'cashfree', label: 'Cashfree (UPI Auto-Verification & Webhook)' },
-  { id: 'custom_webhook', label: 'Custom Signed Webhook (HMAC-SHA256)' },
-];
+function formatTxAmount(amount, currency) {
+  if (currency === 'USD') return `$${Number(amount).toFixed(2)}`;
+  if (currency === 'LKR') return `LKR ${Number(amount).toLocaleString()}`;
+  return `₹${Number(amount).toLocaleString()}`;
+}
 
 export default function AdminPaymentsTab({ onNotice }) {
   const [summary, setSummary] = useState({
@@ -55,20 +53,21 @@ export default function AdminPaymentsTab({ onNotice }) {
   const [loadingPayments, setLoadingPayments] = useState(true);
 
   const [config, setConfig] = useState({
-    merchantUpiId: '',
-    merchantName: 'Donghua Tamil',
-    verificationProvider: 'none',
-    qrExpiryMinutes: 15,
-    upiEnabled: true,
-    internationalEnabled: true,
+    airpayMode: 'production',
+    indiaEnabled: true,
+    sriLankaEnabled: true,
+    sriLankaCurrency: 'LKR',
+    lkrExchangeRate: 3.55,
     usdExchangeRate: 84,
+    orderExpiryMinutes: 15,
   });
   const [envSecrets, setEnvSecrets] = useState({
     airpayConfigured: false,
-    razorpayConfigured: false,
-    cashfreeConfigured: false,
-    webhookSecretConfigured: false,
-    anyAutoVerificationConfigured: false,
+    merchantIdSet: false,
+    usernameSet: false,
+    passwordSet: false,
+    secretKeySet: false,
+    v4OAuthConfigured: false,
   });
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -77,17 +76,19 @@ export default function AdminPaymentsTab({ onNotice }) {
     setLoadingPayments(true);
     try {
       const data = await api.getAdminPayments(filter);
-      setSummary(data.summary || {
-        totalOrders: 0,
-        completedCount: 0,
-        pendingCount: 0,
-        failedCount: 0,
-        totalRevenueInr: 0,
-        totalCoinsCredited: 0,
-      });
+      setSummary(
+        data.summary || {
+          totalOrders: 0,
+          completedCount: 0,
+          pendingCount: 0,
+          failedCount: 0,
+          totalRevenueInr: 0,
+          totalCoinsCredited: 0,
+        }
+      );
       setPayments(Array.isArray(data.payments) ? data.payments : []);
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to load payment records');
+      onNotice?.('error', err.message || 'Failed to load Airpay transactions');
     } finally {
       setLoadingPayments(false);
     }
@@ -98,19 +99,19 @@ export default function AdminPaymentsTab({ onNotice }) {
     try {
       const data = await api.getAdminPaymentConfig();
       setConfig({
-        merchantUpiId: data.merchantUpiId || '',
-        merchantName: data.merchantName || 'Donghua Tamil',
-        verificationProvider: data.verificationProvider || 'none',
-        qrExpiryMinutes: Number(data.qrExpiryMinutes || 15),
-        upiEnabled: data.upiEnabled !== false,
-        internationalEnabled: data.internationalEnabled !== false,
+        airpayMode: data.airpayMode === 'sandbox' ? 'sandbox' : 'production',
+        indiaEnabled: data.indiaEnabled !== false,
+        sriLankaEnabled: data.sriLankaEnabled !== false,
+        sriLankaCurrency: data.sriLankaCurrency === 'USD' ? 'USD' : 'LKR',
+        lkrExchangeRate: Number(data.lkrExchangeRate || 3.55),
         usdExchangeRate: Number(data.usdExchangeRate || 84),
+        orderExpiryMinutes: Number(data.orderExpiryMinutes || 15),
       });
       if (data.envSecrets) {
         setEnvSecrets(data.envSecrets);
       }
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to load payment configuration');
+      onNotice?.('error', err.message || 'Failed to load Airpay configuration');
     } finally {
       setLoadingConfig(false);
     }
@@ -130,30 +131,24 @@ export default function AdminPaymentsTab({ onNotice }) {
     try {
       const res = await api.updateAdminPaymentConfig(config);
       setConfig({
-        merchantUpiId: res.merchantUpiId || '',
-        merchantName: res.merchantName || 'Donghua Tamil',
-        verificationProvider: res.verificationProvider || 'none',
-        qrExpiryMinutes: Number(res.qrExpiryMinutes || 15),
-        upiEnabled: res.upiEnabled !== false,
-        internationalEnabled: res.internationalEnabled !== false,
+        airpayMode: res.airpayMode === 'sandbox' ? 'sandbox' : 'production',
+        indiaEnabled: res.indiaEnabled !== false,
+        sriLankaEnabled: res.sriLankaEnabled !== false,
+        sriLankaCurrency: res.sriLankaCurrency === 'USD' ? 'USD' : 'LKR',
+        lkrExchangeRate: Number(res.lkrExchangeRate || 3.55),
         usdExchangeRate: Number(res.usdExchangeRate || 84),
+        orderExpiryMinutes: Number(res.orderExpiryMinutes || 15),
       });
       if (res.envSecrets) {
         setEnvSecrets(res.envSecrets);
       }
-      onNotice?.('success', 'Merchant UPI & payment configuration saved.');
+      onNotice?.('success', 'Airpay gateway settings saved.');
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to save payment configuration');
+      onNotice?.('error', err.message || 'Failed to save Airpay settings');
     } finally {
       setSavingConfig(false);
     }
   };
-
-  const selectedProviderReady =
-    (config.verificationProvider === 'airpay' && envSecrets.airpayConfigured) ||
-    (config.verificationProvider === 'razorpay' && envSecrets.razorpayConfigured) ||
-    (config.verificationProvider === 'cashfree' && envSecrets.cashfreeConfigured) ||
-    (config.verificationProvider === 'custom_webhook' && envSecrets.webhookSecretConfigured);
 
   return (
     <div className="space-y-6">
@@ -161,11 +156,13 @@ export default function AdminPaymentsTab({ onNotice }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
-            <span>Total Revenue</span>
+            <span>Verified Orders</span>
             <IndianRupee className="w-4 h-4 text-[#D4FF24]" />
           </div>
-          <p className="mt-2 text-2xl font-black text-white">₹{Number(summary.totalRevenueInr || 0).toLocaleString()}</p>
-          <p className="mt-1 text-xs text-slate-400">{summary.completedCount} successful orders</p>
+          <p className="mt-2 text-2xl font-black text-white">{summary.completedCount}</p>
+          <p className="mt-1 text-xs text-slate-400">
+            ₹{Number(summary.totalRevenueInr || 0).toLocaleString()} gross volume
+          </p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
@@ -173,17 +170,19 @@ export default function AdminPaymentsTab({ onNotice }) {
             <span>Coins Credited</span>
             <Coins className="w-4 h-4 text-[#D4FF24]" />
           </div>
-          <p className="mt-2 text-2xl font-black text-[#D4FF24]">{Number(summary.totalCoinsCredited || 0).toLocaleString()}</p>
-          <p className="mt-1 text-xs text-slate-400">Auto-credited from verified orders</p>
+          <p className="mt-2 text-2xl font-black text-[#D4FF24]">
+            {Number(summary.totalCoinsCredited || 0).toLocaleString()}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">Auto-credited via Airpay</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
-            <span>Pending / Active</span>
+            <span>Pending</span>
             <Clock className="w-4 h-4 text-[#1558C9]" />
           </div>
           <p className="mt-2 text-2xl font-black text-white">{summary.pendingCount}</p>
-          <p className="mt-1 text-xs text-slate-400">Awaiting verified confirmation</p>
+          <p className="mt-1 text-xs text-slate-400">Awaiting Airpay confirmation</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
@@ -196,165 +195,180 @@ export default function AdminPaymentsTab({ onNotice }) {
         </div>
       </div>
 
-      {/* Merchant UPI & Automatic Verification Configuration */}
+      {/* Airpay Configuration */}
       <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
           <div>
             <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
-              <QrCode className="w-5 h-5 text-[#D4FF24]" />
-              Merchant UPI &amp; Payment Verification Settings
+              <CreditCard className="w-5 h-5 text-[#D4FF24]" />
+              Airpay Payment Gateway Settings (India &amp; Sri Lanka)
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Configure your verified Merchant UPI ID for dynamic QR generation. Secret gateway keys must be set in backend environment variables (never stored in client code).
+              Airpay is the exclusive payment gateway. Store Airpay API credentials in backend environment variables only.
             </p>
           </div>
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-              selectedProviderReady
+              envSecrets.airpayConfigured
                 ? 'bg-[#D4FF24]/15 text-[#D4FF24] border-[#D4FF24]/40'
                 : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
             }`}
           >
-            {selectedProviderReady ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
-            {selectedProviderReady ? 'Auto-Verification Active' : 'Env Secrets Needed for Auto-Credit'}
+            {envSecrets.airpayConfigured ? (
+              <ShieldCheck className="w-3.5 h-3.5" />
+            ) : (
+              <ShieldAlert className="w-3.5 h-3.5" />
+            )}
+            {envSecrets.airpayConfigured ? 'Airpay Keys Configured' : 'Airpay Env Keys Needed'}
           </span>
         </div>
 
         {loadingConfig ? (
-          <div className="py-8 text-center text-sm text-slate-400">Loading payment configuration...</div>
+          <div className="py-8 text-center text-sm text-slate-400">Loading Airpay settings...</div>
         ) : (
           <form onSubmit={handleSaveConfig} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Merchant UPI ID (VPA)
-                </label>
-                <input
-                  type="text"
-                  value={config.merchantUpiId}
-                  onChange={(e) => setConfig((c) => ({ ...c, merchantUpiId: e.target.value }))}
-                  placeholder="e.g. donghuatamil@okaxis or merchant@upi"
-                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Merchant Display Name
-                </label>
-                <input
-                  type="text"
-                  value={config.merchantName}
-                  onChange={(e) => setConfig((c) => ({ ...c, merchantName: e.target.value }))}
-                  placeholder="Donghua Tamil"
-                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Automatic Verification Provider
+                  Airpay Environment
                 </label>
                 <select
-                  value={config.verificationProvider}
-                  onChange={(e) => setConfig((c) => ({ ...c, verificationProvider: e.target.value }))}
+                  value={config.airpayMode}
+                  onChange={(e) => setConfig((c) => ({ ...c, airpayMode: e.target.value }))}
                   className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
                 >
-                  {PROVIDER_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
+                  <option value="production">Production (Live)</option>
+                  <option value="sandbox">Sandbox (Testing)</option>
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:col-span-2">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                    QR Expiry (Mins)
-                  </label>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  Sri Lanka Currency
+                </label>
+                <select
+                  value={config.sriLankaCurrency}
+                  onChange={(e) => setConfig((c) => ({ ...c, sriLankaCurrency: e.target.value }))}
+                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                >
+                  <option value="LKR">LKR (Sri Lankan Rupee - 144)</option>
+                  <option value="USD">USD (US Dollar - 840)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  Order Expiry (Mins)
+                </label>
+                <input
+                  type="number"
+                  min={3}
+                  max={60}
+                  value={config.orderExpiryMinutes}
+                  onChange={(e) =>
+                    setConfig((c) => ({ ...c, orderExpiryMinutes: Number(e.target.value || 15) }))
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  LKR Rate (LKR per ₹1)
+                </label>
+                <input
+                  type="number"
+                  min={0.1}
+                  max={100}
+                  step="0.05"
+                  value={config.lkrExchangeRate}
+                  onChange={(e) =>
+                    setConfig((c) => ({ ...c, lkrExchangeRate: Number(e.target.value || 3.55) }))
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                  USD Rate (₹ per $1)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  step="0.5"
+                  value={config.usdExchangeRate}
+                  onChange={(e) =>
+                    setConfig((c) => ({ ...c, usdExchangeRate: Number(e.target.value || 84) }))
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 items-end">
+                <label className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#030407] px-3 py-2.5 cursor-pointer select-none">
                   <input
-                    type="number"
-                    min={3}
-                    max={60}
-                    value={config.qrExpiryMinutes}
-                    onChange={(e) => setConfig((c) => ({ ...c, qrExpiryMinutes: Number(e.target.value || 15) }))}
-                    className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                    type="checkbox"
+                    checked={config.indiaEnabled}
+                    onChange={(e) => setConfig((c) => ({ ...c, indiaEnabled: e.target.checked }))}
+                    className="h-4 w-4 accent-[#1558C9]"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                    USD Rate (₹ / $1)
-                  </label>
+                  <span className="text-xs font-semibold text-white">India (IN)</span>
+                </label>
+                <label className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#030407] px-3 py-2.5 cursor-pointer select-none">
                   <input
-                    type="number"
-                    min={1}
-                    max={1000}
-                    step="0.5"
-                    value={config.usdExchangeRate}
-                    onChange={(e) => setConfig((c) => ({ ...c, usdExchangeRate: Number(e.target.value || 84) }))}
-                    className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                    type="checkbox"
+                    checked={config.sriLankaEnabled}
+                    onChange={(e) => setConfig((c) => ({ ...c, sriLankaEnabled: e.target.checked }))}
+                    className="h-4 w-4 accent-[#1558C9]"
                   />
-                </div>
-
-                <div className="flex items-end">
-                  <label className="flex items-center gap-2.5 w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={config.upiEnabled}
-                      onChange={(e) => setConfig((c) => ({ ...c, upiEnabled: e.target.checked }))}
-                      className="h-4 w-4 accent-[#1558C9]"
-                    />
-                    <span className="text-sm font-semibold text-white">Indian UPI On</span>
-                  </label>
-                </div>
-
-                <div className="flex items-end">
-                  <label className="flex items-center gap-2.5 w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={config.internationalEnabled}
-                      onChange={(e) => setConfig((c) => ({ ...c, internationalEnabled: e.target.checked }))}
-                      className="h-4 w-4 accent-[#1558C9]"
-                    />
-                    <span className="text-sm font-semibold text-white">International On</span>
-                  </label>
-                </div>
+                  <span className="text-xs font-semibold text-white">Sri Lanka (LK)</span>
+                </label>
               </div>
             </div>
 
-            {/* Backend Env Secret Status */}
-            <div className="rounded-xl border border-white/10 bg-[#030407]/80 p-3.5">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Backend Environment Secret Status (Vercel / Server Env)
+            {/* Airpay Env Status */}
+            <div className="rounded-xl border border-white/10 bg-[#030407]/80 p-3.5 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Backend Airpay Environment Variables
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Airpay Keys</span>
-                  <span className={envSecrets.airpayConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500 font-semibold'}>
-                    {envSecrets.airpayConfigured ? 'Configured' : 'Not Set'}
+                  <span className="text-slate-300">Merchant ID</span>
+                  <span className={envSecrets.merchantIdSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.merchantIdSet ? 'Set' : 'Missing'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Razorpay Keys</span>
-                  <span className={envSecrets.razorpayConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500 font-semibold'}>
-                    {envSecrets.razorpayConfigured ? 'Configured' : 'Not Set'}
+                  <span className="text-slate-300">Username</span>
+                  <span className={envSecrets.usernameSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.usernameSet ? 'Set' : 'Missing'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Cashfree Keys</span>
-                  <span className={envSecrets.cashfreeConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500 font-semibold'}>
-                    {envSecrets.cashfreeConfigured ? 'Configured' : 'Not Set'}
+                  <span className="text-slate-300">Password</span>
+                  <span className={envSecrets.passwordSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.passwordSet ? 'Set' : 'Missing'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300">Webhook Secret</span>
-                  <span className={envSecrets.webhookSecretConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500 font-semibold'}>
-                    {envSecrets.webhookSecretConfigured ? 'Configured' : 'Not Set'}
+                  <span className="text-slate-300">Secret Key</span>
+                  <span className={envSecrets.secretKeySet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.secretKeySet ? 'Set' : 'Missing'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
+                  <span className="text-slate-300">V4 OAuth</span>
+                  <span className={envSecrets.v4OAuthConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.v4OAuthConfigured ? 'Set' : 'Optional'}
                   </span>
                 </div>
               </div>
+              <p className="text-[11px] text-amber-300/90 flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                Confirm with Airpay Support that your Merchant ID has International / Sri Lanka (LKR or USD) enabled before accepting Sri Lanka payments.
+              </p>
             </div>
 
             <div className="flex justify-end">
@@ -364,19 +378,19 @@ export default function AdminPaymentsTab({ onNotice }) {
                 className="inline-flex items-center gap-2 rounded-xl bg-[#1558C9] hover:bg-[#1b67e8] disabled:opacity-60 px-5 py-2.5 text-sm font-bold text-white transition"
               >
                 <Save className="w-4 h-4" />
-                {savingConfig ? 'Saving...' : 'Save Payment Settings'}
+                {savingConfig ? 'Saving...' : 'Save Airpay Settings'}
               </button>
             </div>
           </form>
         )}
       </section>
 
-      {/* Transactions List */}
+      {/* Airpay Transactions List */}
       <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-[#1558C9]" />
-            Payment Transactions ({payments.length})
+            Airpay Transactions ({payments.length})
           </h2>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -406,22 +420,22 @@ export default function AdminPaymentsTab({ onNotice }) {
         </div>
 
         {loadingPayments ? (
-          <div className="py-10 text-center text-sm text-slate-400">Loading payment transactions...</div>
+          <div className="py-10 text-center text-sm text-slate-400">Loading Airpay transactions...</div>
         ) : payments.length === 0 ? (
           <div className="py-10 text-center rounded-xl border border-dashed border-white/10 bg-[#030407]/50 text-sm text-slate-400">
-            No payment transactions found for this filter.
+            No Airpay transactions found for this filter.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-slate-400 uppercase text-[11px] tracking-wider">
-                  <th className="py-3 pr-4">Order / Ref</th>
-                  <th className="py-3 pr-4">Customer</th>
+                  <th className="py-3 pr-4">Transaction ID</th>
+                  <th className="py-3 pr-4">User</th>
                   <th className="py-3 pr-4">Package</th>
-                  <th className="py-3 pr-4">Amount</th>
+                  <th className="py-3 pr-4">Amount &amp; Country</th>
                   <th className="py-3 pr-4">Status</th>
-                  <th className="py-3 pr-4">Date</th>
+                  <th className="py-3 pr-4">Date &amp; Time</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -431,9 +445,13 @@ export default function AdminPaymentsTab({ onNotice }) {
                     <tr key={p.id || p.orderId} className="hover:bg-white/[0.02]">
                       <td className="py-3 pr-4 align-top">
                         <div className="font-mono font-bold text-white text-xs">{p.orderId}</div>
-                        <div className="font-mono text-[11px] text-slate-400">Ref: {p.transactionRef || '-'}</div>
+                        <div className="font-mono text-[11px] text-slate-400">
+                          Ref: {p.transactionRef || '-'}
+                        </div>
                         {p.gatewayPaymentId && (
-                          <div className="font-mono text-[11px] text-[#D4FF24]">UTR/PayID: {p.gatewayPaymentId}</div>
+                          <div className="font-mono text-[11px] text-[#D4FF24]">
+                            Airpay ID: {p.gatewayPaymentId}
+                          </div>
                         )}
                       </td>
                       <td className="py-3 pr-4 align-top">
@@ -447,13 +465,15 @@ export default function AdminPaymentsTab({ onNotice }) {
                         <div className="text-xs text-[#D4FF24] font-bold">+{p.coins} Coins</div>
                       </td>
                       <td className="py-3 pr-4 align-top font-bold text-white">
-                        <div>{p.currency === 'USD' ? `$${p.amount}` : `₹${p.amount}`}</div>
+                        <div>{formatTxAmount(p.amount, p.currency)}</div>
                         <span className="inline-block mt-0.5 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 text-slate-300 border border-white/10">
-                          {p.paymentRegion === 'international' ? 'International' : 'Indian UPI'}
+                          {p.paymentCountry === 'LK' ? 'Sri Lanka' : 'India'} ({p.currency || 'INR'})
                         </span>
                       </td>
                       <td className="py-3 pr-4 align-top">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${badge.cls}`}>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${badge.cls}`}
+                        >
                           {p.status === 'completed' && <CheckCircle2 className="w-3 h-3" />}
                           {badge.label}
                         </span>

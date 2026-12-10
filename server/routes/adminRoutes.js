@@ -18,7 +18,7 @@ const {
   isValidExternalImageUrl,
 } = require('../utils/cloudStorage');
 const { invalidateCatalogCache } = require('../utils/cache');
-const { isValidUpiId, getEnvPaymentSecretsStatus } = require('../utils/upiPayment');
+const { getAirpayEnvStatus } = require('../utils/airpay');
 
 const router = express.Router();
 
@@ -1222,12 +1222,12 @@ router.get('/payments', async (req, res) => {
           coins: o.coins,
           amount: o.amount,
           currency: o.currency || 'INR',
-          paymentRegion: o.paymentRegion || 'indian',
-          paymentMethod: o.paymentMethod || 'upi_qr',
+          paymentCountry: o.paymentCountry || 'IN',
+          paymentMethod: o.paymentMethod || 'airpay_checkout',
           status: o.status,
-          gatewayProvider: o.gatewayProvider || 'none',
+          gatewayProvider: o.gatewayProvider || 'airpay',
+          gatewayOrderId: o.gatewayOrderId || '',
           gatewayPaymentId: o.gatewayPaymentId || '',
-          merchantUpiId: o.merchantUpiId || '',
           completedAt: o.completedAt || null,
           createdAt: o.createdAt,
         };
@@ -1244,72 +1244,67 @@ router.get('/payment-config', async (req, res) => {
     const { PaymentConfig } = getAdminModels();
     const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
     res.json({
-      merchantUpiId: doc?.merchantUpiId || process.env.UPI_MERCHANT_ID || 'paytm.s1lll7z@pty',
-      merchantName: doc?.merchantName || process.env.UPI_MERCHANT_NAME || 'M Vasudevan',
-      verificationProvider: doc?.verificationProvider || 'none',
-      qrExpiryMinutes: doc?.qrExpiryMinutes || 15,
-      upiEnabled: doc?.upiEnabled !== undefined ? Boolean(doc.upiEnabled) : true,
-      internationalEnabled:
-        doc?.internationalEnabled !== undefined ? Boolean(doc.internationalEnabled) : true,
+      gateway: 'airpay',
+      airpayMode: doc?.airpayMode === 'sandbox' ? 'sandbox' : 'production',
+      indiaEnabled: doc?.indiaEnabled !== undefined ? Boolean(doc.indiaEnabled) : true,
+      sriLankaEnabled: doc?.sriLankaEnabled !== undefined ? Boolean(doc.sriLankaEnabled) : true,
+      sriLankaCurrency: doc?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR',
+      lkrExchangeRate: Number(doc?.lkrExchangeRate) || 3.55,
       usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
-      envSecrets: getEnvPaymentSecretsStatus(),
+      orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
+      envSecrets: getAirpayEnvStatus(),
     });
   } catch {
-    res.status(500).json({ error: 'Failed to load payment configuration' });
+    res.status(500).json({ error: 'Failed to load Airpay configuration' });
   }
 });
 
 router.put('/payment-config', async (req, res) => {
   try {
-    const merchantUpiId = String(req.body?.merchantUpiId || '').trim();
-    const merchantName = String(req.body?.merchantName || 'DONGHUA TAMIL').trim().slice(0, 48);
-    const verificationProvider = ['none', 'airpay', 'razorpay', 'cashfree', 'custom_webhook'].includes(
-      req.body?.verificationProvider
-    )
-      ? req.body.verificationProvider
-      : 'none';
-    const qrExpiryMinutes = Math.min(60, Math.max(3, Math.floor(Number(req.body?.qrExpiryMinutes) || 15)));
-    const upiEnabled = req.body?.upiEnabled !== undefined ? Boolean(req.body.upiEnabled) : true;
-    const internationalEnabled =
-      req.body?.internationalEnabled !== undefined ? Boolean(req.body.internationalEnabled) : true;
+    const airpayMode = req.body?.airpayMode === 'sandbox' ? 'sandbox' : 'production';
+    const indiaEnabled = req.body?.indiaEnabled !== undefined ? Boolean(req.body.indiaEnabled) : true;
+    const sriLankaEnabled =
+      req.body?.sriLankaEnabled !== undefined ? Boolean(req.body.sriLankaEnabled) : true;
+    const sriLankaCurrency = req.body?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR';
+    const lkrExchangeRate = Math.min(100, Math.max(0.1, Number(req.body?.lkrExchangeRate) || 3.55));
     const usdExchangeRate = Math.min(1000, Math.max(1, Number(req.body?.usdExchangeRate) || 84));
-
-    if (merchantUpiId && !isValidUpiId(merchantUpiId)) {
-      return res.status(400).json({
-        error: 'Enter a valid Merchant UPI ID (for example: yourname@okicici or merchant@ybl).',
-      });
-    }
+    const orderExpiryMinutes = Math.min(
+      60,
+      Math.max(3, Math.floor(Number(req.body?.orderExpiryMinutes) || 15))
+    );
 
     const { PaymentConfig } = getAdminModels();
     const updated = await PaymentConfig.findOneAndUpdate(
       { key: 'default' },
       {
         $set: {
-          merchantUpiId,
-          merchantName: merchantName || 'DONGHUA TAMIL',
-          verificationProvider,
-          qrExpiryMinutes,
-          upiEnabled,
-          internationalEnabled,
+          gateway: 'airpay',
+          airpayMode,
+          indiaEnabled,
+          sriLankaEnabled,
+          sriLankaCurrency,
+          lkrExchangeRate,
           usdExchangeRate,
+          orderExpiryMinutes,
         },
       },
       { upsert: true, new: true }
     ).lean();
 
     res.json({
-      merchantUpiId: updated.merchantUpiId,
-      merchantName: updated.merchantName,
-      verificationProvider: updated.verificationProvider,
-      qrExpiryMinutes: updated.qrExpiryMinutes,
-      upiEnabled: Boolean(updated.upiEnabled),
-      internationalEnabled: updated.internationalEnabled !== false,
+      gateway: 'airpay',
+      airpayMode: updated.airpayMode,
+      indiaEnabled: Boolean(updated.indiaEnabled),
+      sriLankaEnabled: Boolean(updated.sriLankaEnabled),
+      sriLankaCurrency: updated.sriLankaCurrency,
+      lkrExchangeRate: Number(updated.lkrExchangeRate) || 3.55,
       usdExchangeRate: Number(updated.usdExchangeRate) || 84,
-      envSecrets: getEnvPaymentSecretsStatus(),
+      orderExpiryMinutes: Number(updated.orderExpiryMinutes) || 15,
+      envSecrets: getAirpayEnvStatus(),
     });
   } catch (err) {
     console.error('Update payment config error:', err);
-    res.status(500).json({ error: 'Failed to update merchant payment settings' });
+    res.status(500).json({ error: 'Failed to update Airpay payment settings' });
   }
 });
 

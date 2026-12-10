@@ -1,34 +1,49 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
   Coins,
+  CreditCard,
   Globe,
   Lock,
-  QrCode,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Wallet,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import UpiCheckoutModal from '../components/UpiCheckoutModal';
+import AirpayCheckoutModal from '../components/AirpayCheckoutModal';
+
+function detectDefaultCountry() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz.toLowerCase().includes('colombo')) return 'LK';
+  } catch {
+    // ignore
+  }
+  return 'IN';
+}
 
 export default function CoinPurchasePage() {
   const { account, setAccount } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [packages, setPackages] = useState([]);
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedPkg, setSelectedPkg] = useState(null);
-  const [paymentRegion, setPaymentRegion] = useState('indian');
+  const [paymentCountry, setPaymentCountry] = useState(() => detectDefaultCountry());
   const [submitting, setSubmitting] = useState(false);
   const [checkoutData, setCheckoutData] = useState(null);
   const [successBanner, setSuccessBanner] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => {
+    if (searchParams.get('payment') === 'failed') {
+      return searchParams.get('reason') || 'Airpay payment was not completed. No coins were credited.';
+    }
+    return '';
+  });
 
   useEffect(() => {
     let ignore = false;
@@ -39,7 +54,14 @@ export default function CoinPurchasePage() {
           setPackages(list);
           setSelectedPkg((prev) => prev || list[2] || list[0] || null);
         }
-        if (cfg) setPaymentConfig(cfg);
+        if (cfg) {
+          setPaymentConfig(cfg);
+          setPaymentCountry((prev) => {
+            if (prev === 'LK' && cfg.sriLankaEnabled === false && cfg.indiaEnabled !== false) return 'IN';
+            if (prev === 'IN' && cfg.indiaEnabled === false && cfg.sriLankaEnabled !== false) return 'LK';
+            return prev;
+          });
+        }
       })
       .catch((err) => {
         if (!ignore) setError(err.message || 'Unable to load coin packages.');
@@ -52,7 +74,31 @@ export default function CoinPurchasePage() {
     };
   }, []);
 
-  async function handleStartUpiCheckout(pkgOverride = null) {
+  const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR';
+
+  function formatPkgPrice(pkg) {
+    if (!pkg) return '';
+    if (paymentCountry === 'LK') {
+      if (sriLankaCurrency === 'USD') {
+        return `$${Number(pkg.priceUsd || pkg.priceInr / 84).toFixed(2)}`;
+      }
+      return `LKR ${Number(pkg.priceLkr || Math.round(pkg.priceInr * 3.55)).toLocaleString()}`;
+    }
+    return `₹${Number(pkg.priceInr).toLocaleString()}`;
+  }
+
+  function formatPerCoin(pkg) {
+    if (!pkg) return '';
+    if (paymentCountry === 'LK') {
+      if (sriLankaCurrency === 'USD') {
+        return `$${((pkg.priceUsd || pkg.priceInr / 84) / pkg.coins).toFixed(3)} / coin`;
+      }
+      return `LKR ${((pkg.priceLkr || pkg.priceInr * 3.55) / pkg.coins).toFixed(2)} / coin`;
+    }
+    return `₹${(pkg.priceInr / pkg.coins).toFixed(2)} / coin`;
+  }
+
+  async function handleStartAirpayCheckout(pkgOverride = null) {
     const pkg = pkgOverride || selectedPkg;
     if (!pkg) return;
     if (pkgOverride) setSelectedPkg(pkgOverride);
@@ -66,10 +112,10 @@ export default function CoinPurchasePage() {
     setError('');
     setSuccessBanner('');
     try {
-      const res = await api.createCoinOrder({ packageId: pkg.id, paymentRegion });
+      const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
       setCheckoutData(res);
     } catch (err) {
-      setError(err.message || 'Unable to generate UPI payment QR.');
+      setError(err.message || 'Unable to create Airpay checkout order.');
     } finally {
       setSubmitting(false);
     }
@@ -87,12 +133,12 @@ export default function CoinPurchasePage() {
           : prev
       );
       setSuccessBanner(
-        `Payment successful! +${completedOrder.coins} Coins credited to your wallet.`
+        `Airpay payment verified! +${completedOrder.coins} Coins credited to your wallet.`
       );
       setTimeout(() => {
         setCheckoutData(null);
         navigate('/wallet');
-      }, 1800);
+      }, 1600);
     },
     [navigate, setAccount]
   );
@@ -107,21 +153,21 @@ export default function CoinPurchasePage() {
   );
 
   return (
-    <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
-      {/* Page Header */}
-      <section className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
+    <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
+      {/* Header Banner */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#030407] via-[#0E1E3F] to-[#1558C9] p-6 text-white shadow-blueGlow sm:p-10">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold text-[#D4FF24]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D4FF24]/15 px-3 py-1 text-xs font-bold text-[#D4FF24]">
               <Sparkles className="h-3.5 w-3.5" />
-              DONGHUA TAMIL UPI COIN STORE
+              Donghua Tamil Coin Store · Powered by Airpay
             </span>
-            <h1 className="mt-3 font-display text-3xl font-extrabold text-white sm:text-4xl">
-              Purchase Coin Packages
+            <h1 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
+              Buy Coins for Premium Episodes
             </h1>
             <p className="mt-2 max-w-xl text-sm text-blue-100">
-              Select a coin package, scan the dynamic Google Pay / UPI QR code, and unlock Premium
-              Donghua episodes permanently.
+              Select a coin package, pay securely through Airpay (India &amp; Sri Lanka), and
+              unlock Premium Donghua episodes automatically.
             </p>
           </div>
 
@@ -178,38 +224,39 @@ export default function CoinPurchasePage() {
               Select a Coin Package
             </h2>
             <p className="mt-0.5 text-xs text-[#8496B8]">
-              {paymentRegion === 'indian'
-                ? 'Indian Transaction — Dynamic Google Pay / UPI QR (INR ₹)'
-                : 'International Transaction — Global Card & Wallet Checkout (USD $)'}
+              {paymentCountry === 'LK'
+                ? `Sri Lanka — Airpay International Checkout (${sriLankaCurrency})`
+                : 'India — Airpay Checkout (INR ₹)'}
             </p>
           </div>
 
-          {/* Indian vs International Transaction Toggle */}
+          {/* Country Selector: India & Sri Lanka */}
           <div className="inline-flex rounded-xl border border-[#1C2640] bg-[#0B0E17] p-1">
             <button
               type="button"
-              onClick={() => setPaymentRegion('indian')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition ${
-                paymentRegion === 'indian'
+              disabled={paymentConfig?.indiaEnabled === false}
+              onClick={() => setPaymentCountry('IN')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-40 ${
+                paymentCountry === 'IN'
                   ? 'bg-[#1558C9] text-white shadow-sm'
                   : 'text-[#94A3C0] hover:text-white'
               }`}
             >
-              <QrCode className="h-3.5 w-3.5 text-[#D4FF24]" />
-              Indian (UPI / INR ₹)
+              <CreditCard className="h-3.5 w-3.5 text-[#D4FF24]" />
+              India (INR ₹)
             </button>
             <button
               type="button"
-              disabled={paymentConfig?.internationalEnabled === false}
-              onClick={() => setPaymentRegion('international')}
+              disabled={paymentConfig?.sriLankaEnabled === false}
+              onClick={() => setPaymentCountry('LK')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-40 ${
-                paymentRegion === 'international'
+                paymentCountry === 'LK'
                   ? 'bg-[#1558C9] text-white shadow-sm'
                   : 'text-[#94A3C0] hover:text-white'
               }`}
             >
               <Globe className="h-3.5 w-3.5 text-[#D4FF24]" />
-              International (USD $)
+              Sri Lanka ({sriLankaCurrency})
             </button>
           </div>
         </div>
@@ -248,20 +295,14 @@ export default function CoinPurchasePage() {
                     <h3 className="mt-1 font-display text-2xl font-extrabold text-white">
                       {pkg.coins} Coins
                     </h3>
-                    <p className="mt-1 text-xs font-medium text-[#6DA2FF]">
-                      {paymentRegion === 'international'
-                        ? `$${((pkg.priceUsd || pkg.priceInr / 84) / pkg.coins).toFixed(3)} / coin`
-                        : `₹${(pkg.priceInr / pkg.coins).toFixed(2)} / coin`}
-                    </p>
+                    <p className="mt-1 text-xs font-medium text-[#6DA2FF]">{formatPerCoin(pkg)}</p>
                   </div>
 
                   <div className="mt-5 border-t border-[#1C2640] pt-4">
                     <div className="mb-3 flex items-baseline justify-between">
                       <span className="text-xs text-[#8496B8]">Price</span>
                       <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
-                        {paymentRegion === 'international'
-                          ? `$${Number(pkg.priceUsd || pkg.priceInr / 84).toFixed(2)}`
-                          : `₹${pkg.priceInr}`}
+                        {formatPkgPrice(pkg)}
                       </span>
                     </div>
                     <button
@@ -269,7 +310,7 @@ export default function CoinPurchasePage() {
                       disabled={submitting}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleStartUpiCheckout(pkg);
+                        handleStartAirpayCheckout(pkg);
                       }}
                       className={`w-full rounded-xl py-2.5 text-xs font-extrabold transition ${
                         isSelected
@@ -277,11 +318,7 @@ export default function CoinPurchasePage() {
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
                       }`}
                     >
-                      {submitting && isSelected
-                        ? 'Preparing...'
-                        : paymentRegion === 'international'
-                          ? 'Pay International'
-                          : 'Buy Now'}
+                      {submitting && isSelected ? 'Preparing...' : 'Pay with Airpay'}
                     </button>
                   </div>
                 </div>
@@ -298,18 +335,15 @@ export default function CoinPurchasePage() {
             <div className="space-y-4 lg:col-span-7">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1558C9]/20 text-[#D4FF24]">
-                  <QrCode className="h-5 w-5" />
+                  <CreditCard className="h-5 w-5" />
                 </span>
                 <div>
                   <h2 className="font-display text-xl font-bold text-white">
-                    {paymentRegion === 'international'
-                      ? 'International Card & Global Checkout'
-                      : 'UPI / Google Pay Checkout'}
+                    Airpay Official Checkout (
+                    {paymentCountry === 'LK' ? 'Sri Lanka' : 'India'})
                   </h2>
                   <p className="text-xs text-[#8496B8]">
-                    {paymentRegion === 'international'
-                      ? 'Supports Visa, Mastercard & global wallets in USD'
-                      : 'Generates a unique dynamic QR locked to exact package amount'}
+                    Server-verified payment processing exclusively via Airpay
                   </p>
                 </div>
               </div>
@@ -339,9 +373,7 @@ export default function CoinPurchasePage() {
                 <div className="flex items-center justify-between border-t border-[#1558C9]/35 pt-3">
                   <span className="font-semibold text-white">Total Payable</span>
                   <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
-                    {paymentRegion === 'international'
-                      ? `$${Number(selectedPkg.priceUsd || selectedPkg.priceInr / 84).toFixed(2)} USD`
-                      : `₹${selectedPkg.priceInr} INR`}
+                    {formatPkgPrice(selectedPkg)}
                   </span>
                 </div>
               </div>
@@ -349,32 +381,29 @@ export default function CoinPurchasePage() {
               <div className="flex items-start gap-2.5 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 p-4 text-xs text-[#CBD5E8]">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24]" />
                 <p>
-                  Payments go strictly to the verified{' '}
-                  <strong>{paymentConfig?.merchantName || 'DONGHUA TAMIL'}</strong> merchant UPI
-                  account. Coins are credited automatically upon server-side verification.
+                  All payments are processed exclusively through Airpay and verified on the backend
+                  before coins are credited to your wallet.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col justify-between rounded-2xl border border-[#1C2640] bg-[#111624] p-5 lg:col-span-5">
               <div>
-                <h3 className="font-display text-sm font-bold text-white">Payment Method</h3>
+                <h3 className="font-display text-sm font-bold text-white">Payment Gateway</h3>
                 <p className="mt-1 text-xs text-[#8496B8]">
-                  Pay directly via Google Pay (GPay) or any UPI app
+                  {paymentCountry === 'LK'
+                    ? 'International payments for Sri Lanka via Airpay'
+                    : 'Indian payments via Airpay (UPI, Cards, NetBanking)'}
                 </p>
 
                 <div className="mt-4 space-y-2.5">
                   <div className="flex items-center justify-between rounded-xl border border-[#1558C9] bg-[#0B0E17] px-4 py-3 text-xs font-bold text-[#E8EEFF]">
                     <span className="inline-flex items-center gap-2">
-                      <Smartphone className="h-4 w-4 text-[#D4FF24]" />
-                      Google Pay (GPay) / UPI QR
+                      <CreditCard className="h-4 w-4 text-[#D4FF24]" />
+                      Airpay Payment Gateway
                     </span>
                     <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] text-[#6DA2FF]">
-                      {paymentConfig?.autoVerificationConfigured
-                        ? 'Auto-Verify Ready'
-                        : paymentConfig?.merchantConfigured
-                          ? 'QR Ready'
-                          : 'Setup Pending'}
+                      {paymentConfig?.airpayConfigured ? 'Ready' : 'Keys Pending'}
                     </span>
                   </div>
                 </div>
@@ -388,7 +417,7 @@ export default function CoinPurchasePage() {
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1558C9] py-3 text-xs font-extrabold text-white shadow-sm hover:bg-[#1045A1]"
                   >
                     <Lock className="h-4 w-4" />
-                    Sign In to Pay via UPI
+                    Sign In to Pay via Airpay
                   </Link>
                 ) : account.role === 'admin' ? (
                   <p className="rounded-xl border border-[#1558C9]/35 bg-[#0B0E17] p-3 text-center text-xs font-semibold text-[#94A3C0]">
@@ -398,19 +427,13 @@ export default function CoinPurchasePage() {
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => handleStartUpiCheckout()}
+                    onClick={() => handleStartAirpayCheckout()}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-3 text-xs font-extrabold text-[#030407] shadow-voltGlow transition hover:brightness-95 disabled:opacity-60"
                   >
-                    {paymentRegion === 'international' ? (
-                      <Globe className="h-4 w-4" />
-                    ) : (
-                      <QrCode className="h-4 w-4" />
-                    )}
+                    <CreditCard className="h-4 w-4" />
                     {submitting
-                      ? 'Preparing Checkout...'
-                      : paymentRegion === 'international'
-                        ? `Pay $${Number(selectedPkg.priceUsd || selectedPkg.priceInr / 84).toFixed(2)} International (${selectedPkg.coins} Coins)`
-                        : `Generate UPI QR for ₹${selectedPkg.priceInr} (${selectedPkg.coins} Coins)`}
+                      ? 'Preparing Airpay Checkout...'
+                      : `Pay ${formatPkgPrice(selectedPkg)} via Airpay (${selectedPkg.coins} Coins)`}
                   </button>
                 )}
               </div>
@@ -419,9 +442,9 @@ export default function CoinPurchasePage() {
         </section>
       )}
 
-      {/* Custom Dynamic UPI / GPay QR Checkout Modal */}
+      {/* Airpay Checkout Modal */}
       {checkoutData && (
-        <UpiCheckoutModal
+        <AirpayCheckoutModal
           checkoutData={checkoutData}
           onClose={() => setCheckoutData(null)}
           onPaymentSuccess={handlePaymentSuccess}

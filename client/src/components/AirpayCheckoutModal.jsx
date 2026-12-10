@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   AlertCircle,
   CheckCircle2,
   Clock,
-  Coins,
+  CreditCard,
   ExternalLink,
   Globe,
   Loader2,
-  QrCode,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
   X,
   XCircle,
 } from 'lucide-react';
@@ -52,52 +49,34 @@ function formatCountdown(expiresAt) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export default function UpiCheckoutModal({
+function formatAmount(amount, currency) {
+  if (currency === 'USD') return `$${Number(amount).toFixed(2)} USD`;
+  if (currency === 'LKR') return `LKR ${Number(amount).toLocaleString()}`;
+  return `₹${Number(amount).toLocaleString()} INR`;
+}
+
+export default function AirpayCheckoutModal({
   checkoutData,
   onClose,
   onPaymentSuccess,
   onOrderUpdated,
 }) {
   const [order, setOrder] = useState(checkoutData?.order || null);
-  const [qrDataUrl, setQrDataUrl] = useState('');
   const [countdown, setCountdown] = useState(() =>
     formatCountdown(checkoutData?.order?.expiresAt)
   );
   const [checking, setChecking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState('');
 
-  const upiUrl = checkoutData?.upiIntentUrl || order?.upiString || '';
-  const gpayUrl = checkoutData?.gpayIntentUrl || upiUrl;
-  const merchantConfigured = Boolean(checkoutData?.merchantConfigured && upiUrl);
-  const autoVerificationConfigured = Boolean(checkoutData?.autoVerificationConfigured);
+  const airpayConfigured = Boolean(checkoutData?.airpayConfigured);
+  const checkoutUrl = checkoutData?.checkoutUrl || order?.checkoutUrl || '';
+  const checkoutForm = checkoutData?.checkoutForm || null;
 
   useEffect(() => {
     setOrder(checkoutData?.order || null);
   }, [checkoutData]);
-
-  useEffect(() => {
-    let ignore = false;
-    if (!upiUrl) {
-      setQrDataUrl('');
-      return undefined;
-    }
-    QRCode.toDataURL(upiUrl, {
-      width: 240,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#030407', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (!ignore) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (!ignore) setQrDataUrl('');
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [upiUrl]);
 
   useEffect(() => {
     if (!order?.expiresAt || !['pending', 'processing'].includes(order.status)) return undefined;
@@ -121,7 +100,7 @@ export default function UpiCheckoutModal({
           onPaymentSuccess?.(res.order, res.coinBalance);
         }
       } catch {
-        // Keep polling gracefully on transient network hiccups
+        // Keep polling gracefully on transient hiccups
       }
     }
 
@@ -131,6 +110,30 @@ export default function UpiCheckoutModal({
       clearInterval(interval);
     };
   }, [order?.orderId, order?.status, onPaymentSuccess, onOrderUpdated]);
+
+  function handleLaunchAirpay() {
+    if (!airpayConfigured) return;
+    if (checkoutUrl) {
+      setRedirecting(true);
+      window.location.href = checkoutUrl;
+      return;
+    }
+    if (checkoutForm?.actionUrl && checkoutForm?.fields) {
+      setRedirecting(true);
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = checkoutForm.actionUrl;
+      Object.entries(checkoutForm.fields).forEach(([key, val]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = key;
+        input.value = String(val ?? '');
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+    }
+  }
 
   async function handleManualRefresh() {
     if (!order?.orderId || checking) return;
@@ -146,7 +149,7 @@ export default function UpiCheckoutModal({
         }
       }
     } catch (err) {
-      setError(err.message || 'Could not refresh payment status.');
+      setError(err.message || 'Could not refresh Airpay payment status.');
     } finally {
       setChecking(false);
     }
@@ -176,28 +179,22 @@ export default function UpiCheckoutModal({
 
   const statusMeta = STATUS_META[order.status] || STATUS_META.pending;
   const isActive = ['pending', 'processing'].includes(order.status);
-  const isInternational = order.paymentRegion === 'international';
-  const currencySymbol = order.currency === 'USD' ? '$' : '₹';
-  const checkoutUrl = checkoutData?.checkoutUrl || order.checkoutUrl || '';
+  const countryLabel = order.paymentCountry === 'LK' ? 'Sri Lanka' : 'India';
 
   return (
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="UPI Payment Checkout"
+      aria-label="Airpay Payment Checkout"
     >
       <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#1558C9]/50 bg-[#0B0E17] p-6 text-white shadow-blueGlow sm:p-7">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#1C2640] pb-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9]/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6DA2FF]">
-              {isInternational ? (
-                <Globe className="h-3 w-3 text-[#D4FF24]" />
-              ) : (
-                <QrCode className="h-3 w-3 text-[#D4FF24]" />
-              )}
-              {isInternational ? 'DONGHUA TAMIL GLOBAL CHECKOUT' : 'DONGHUA TAMIL UPI CHECKOUT'}
+              <CreditCard className="h-3 w-3 text-[#D4FF24]" />
+              AIRPAY OFFICIAL CHECKOUT
             </span>
             <h2 className="mt-2 font-display text-xl font-extrabold text-white">
               {order.packageName} — {order.coins} Coins
@@ -217,10 +214,10 @@ export default function UpiCheckoutModal({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#111624] px-4 py-3.5">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8496B8]">
-              Exact Payable Amount
+              Exact Payable Amount ({countryLabel})
             </p>
             <p className="font-display text-3xl font-extrabold text-[#D4FF24]">
-              {currencySymbol}{order.amount} {order.currency || 'INR'}
+              {formatAmount(order.amount, order.currency)}
             </p>
           </div>
 
@@ -244,7 +241,6 @@ export default function UpiCheckoutModal({
           </div>
         </div>
 
-        {/* Completed State */}
         {order.status === 'completed' ? (
           <div className="mt-6 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 p-6 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
@@ -264,7 +260,7 @@ export default function UpiCheckoutModal({
             </h3>
             <p className="mt-1 text-xs text-rose-200">
               {order.failureReason ||
-                'No coins were deducted or credited. Please try creating a new payment QR.'}
+                'No coins were deducted or credited. Please try starting a new Airpay payment.'}
             </p>
             <button
               type="button"
@@ -275,72 +271,41 @@ export default function UpiCheckoutModal({
             </button>
           </div>
         ) : (
-          /* Pending / Processing Checkout Interface */
           <div className="mt-5 space-y-4">
-            {isInternational ? (
-              <div className="flex flex-col items-center rounded-2xl border border-[#1558C9]/35 bg-[#111624] p-5 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#1558C9]/20 text-[#D4FF24]">
-                  <Globe className="h-8 w-8" />
-                </div>
-                <p className="mt-3 text-sm font-bold text-white">
-                  International Card &amp; Global Wallet Payment
-                </p>
-                <p className="mt-1 text-xs text-[#94A3C0]">
-                  Pay <strong className="text-[#D4FF24]">{currencySymbol}{order.amount} {order.currency}</strong> securely via Visa, Mastercard, or supported international wallets.
-                </p>
-                {checkoutUrl ? (
-                  <a
-                    href={checkoutUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-2.5 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    Pay {currencySymbol}{order.amount} ({order.currency}) Now
-                  </a>
-                ) : (
-                  <div className="mt-4 w-full rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3 text-xs text-[#E8EEFF]">
-                    International checkout link requires active Airpay / Razorpay / Cashfree API credentials in backend environment variables.
-                  </div>
-                )}
+            <div className="rounded-2xl border border-[#1558C9]/35 bg-[#111624] p-5 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1558C9]/20 text-[#D4FF24]">
+                <Globe className="h-7 w-7" />
               </div>
-            ) : merchantConfigured && qrDataUrl ? (
-              <div className="flex flex-col items-center rounded-2xl border border-[#1558C9]/35 bg-[#111624] p-5 text-center">
-                <div className="rounded-2xl bg-white p-3 shadow-lg">
-                  <img
-                    src={qrDataUrl}
-                    alt={`UPI QR for ₹${order.amount}`}
-                    className="h-52 w-52 object-contain"
-                  />
-                </div>
-                <p className="mt-3 text-xs font-bold text-white">
-                  Scan with Google Pay (GPay) or any UPI App
-                </p>
-                <p className="mt-1 text-[11px] text-[#94A3C0]">
-                  Pay to <strong className="text-[#D4FF24]">{order.merchantName}</strong> (
-                  <span className="font-mono">{order.merchantUpiId}</span>)
-                </p>
+              <h3 className="mt-3 text-sm font-bold text-white">
+                Secure Airpay Payment Gateway ({countryLabel})
+              </h3>
+              <p className="mt-1 text-xs text-[#94A3C0]">
+                {order.paymentCountry === 'LK'
+                  ? 'Supports Sri Lanka international cards & methods enabled on your Airpay merchant account.'
+                  : 'Supports UPI, Debit/Credit Cards, NetBanking, and Wallets via Airpay.'}
+              </p>
 
-                <a
-                  href={gpayUrl || upiUrl}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-2.5 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95"
+              {airpayConfigured && (checkoutUrl || checkoutForm?.actionUrl) ? (
+                <button
+                  type="button"
+                  disabled={redirecting}
+                  onClick={handleLaunchAirpay}
+                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
                 >
-                  <Smartphone className="h-4 w-4" />
-                  Pay ₹{order.amount} with Google Pay / UPI App
-                </a>
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-5 text-center text-xs text-[#E8EEFF]">
-                <AlertCircle className="mx-auto mb-2 h-8 w-8 text-[#D4FF24]" />
-                <p className="font-bold text-white">Merchant UPI ID Not Configured Yet</p>
-                <p className="mt-1 text-[#CBD5E8]">
-                  Ask the Admin to enter the verified Merchant UPI ID in{' '}
-                  <strong>Admin Panel → Payments</strong> to generate live scannable GPay QR codes.
-                </p>
-              </div>
-            )}
+                  <ExternalLink className="h-4 w-4" />
+                  {redirecting
+                    ? 'Redirecting to Airpay...'
+                    : `Pay ${formatAmount(order.amount, order.currency)} via Airpay`}
+                </button>
+              ) : (
+                <div className="mt-4 rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3 text-xs text-[#E8EEFF]">
+                  Airpay credentials (`AIRPAY_MERCHANT_ID`, `AIRPAY_USERNAME`, `AIRPAY_PASSWORD`,
+                  `AIRPAY_SECRET_KEY`) are not configured in backend environment variables yet.
+                </div>
+              )}
+            </div>
 
-            {/* Order & Ref Details */}
+            {/* Order Details */}
             <div className="space-y-1.5 rounded-xl border border-[#1C2640] bg-[#030407] px-4 py-3 text-[11px] text-[#94A3C0]">
               <div className="flex justify-between gap-2">
                 <span>Order ID</span>
@@ -348,50 +313,45 @@ export default function UpiCheckoutModal({
               </div>
               <div className="flex justify-between gap-2">
                 <span>Transaction Ref</span>
-                <span className="font-mono font-semibold text-[#D4FF24]">
-                  {order.transactionRef}
-                </span>
+                <span className="font-mono font-semibold text-[#D4FF24]">{order.transactionRef}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span>Coins on Verification</span>
-                <span className="inline-flex items-center gap-1 font-bold text-white">
-                  <Coins className="h-3 w-3 text-[#D4FF24]" />+{order.coins} Coins
+                <span>Region / Currency</span>
+                <span className="font-semibold text-white">
+                  {countryLabel} ({order.currency})
                 </span>
               </div>
             </div>
 
-            {!autoVerificationConfigured && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 p-3 text-[11px] text-[#CBD5E8]">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24]" />
-                <p>
-                  <strong>Verification Provider Required for Auto-Credit:</strong> Connect an
-                  authorized UPI merchant provider (Razorpay, Cashfree, or Merchant Webhook secret)
-                  in backend environment variables to verify payments and credit coins automatically.
-                </p>
+            <div className="flex items-start gap-2 rounded-xl border border-[#1558C9]/30 bg-[#1558C9]/10 px-3.5 py-2.5 text-[11px] text-[#CBD5E8]">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24]" />
+              <span>
+                Coins are credited automatically only after Airpay confirms payment via server-side
+                `ap_SecureHash` verification.
+              </span>
+            </div>
+
+            {error && (
+              <div className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-300">
+                {error}
               </div>
             )}
 
-            {error && (
-              <p className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-300">
-                {error}
-              </p>
-            )}
-
-            <div className="flex gap-2.5">
+            <div className="flex flex-wrap gap-2.5 pt-1">
               <button
                 type="button"
                 disabled={checking}
                 onClick={handleManualRefresh}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] py-2.5 text-xs font-extrabold text-white transition hover:bg-[#1045A1] disabled:opacity-60"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#1558C9]/45 bg-[#1558C9]/20 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#1558C9]/35 disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
-                {checking ? 'Checking...' : 'Check Payment Status'}
+                {checking ? 'Checking...' : 'Check Status'}
               </button>
               <button
                 type="button"
                 disabled={cancelling}
                 onClick={handleCancel}
-                className="rounded-xl border border-[#253252] bg-[#111624] px-4 py-2.5 text-xs font-bold text-[#CBD5E8] transition hover:border-rose-500/50 hover:text-rose-300 disabled:opacity-60"
+                className="inline-flex items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-60"
               >
                 {cancelling ? 'Cancelling...' : 'Cancel Payment'}
               </button>

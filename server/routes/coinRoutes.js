@@ -5,50 +5,53 @@ const { getUserModels } = require('../models/userModels');
 const { requireAuth } = require('../middleware/auth');
 const { publicApiCache } = require('../utils/cache');
 const {
-  generateOrderIdentifiers,
-  isValidUpiId,
-  buildUpiIntentUrl,
-  buildGpayIntentUrl,
-  isAutoVerificationReady,
-  verifyWebhookHmac,
+  generateAirpayOrderIdentifiers,
+  getAirpayEnvStatus,
+  getCurrencyMeta,
+  buildAirpayHostedCheckout,
+  createAirpayV4Order,
   verifyAirpaySecureHash,
-  createAirpayUpiQrOrder,
-  createInternationalCheckoutSession,
-  checkProviderPaymentStatus,
-} = require('../utils/upiPayment');
+  checkAirpayTransactionStatus,
+} = require('../utils/airpay');
 
 const router = express.Router();
 
 async function getEffectivePaymentConfig() {
   const { PaymentConfig } = getAdminModels();
   const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
-  const merchantUpiId = String(doc?.merchantUpiId || process.env.UPI_MERCHANT_ID || '').trim();
-  const merchantName = String(
-    doc?.merchantName || process.env.UPI_MERCHANT_NAME || 'DONGHUA TAMIL'
-  ).trim();
-  const verificationProvider =
-    doc?.verificationProvider || process.env.PAYMENT_VERIFICATION_PROVIDER || 'none';
-  const qrExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.qrExpiryMinutes) || 15));
-  const upiEnabled = doc?.upiEnabled !== undefined ? Boolean(doc.upiEnabled) : true;
-  const internationalEnabled =
-    doc?.internationalEnabled !== undefined ? Boolean(doc.internationalEnabled) : true;
+  const envStatus = getAirpayEnvStatus();
+  const airpayMode = doc?.airpayMode === 'sandbox' ? 'sandbox' : 'production';
+  const indiaEnabled = doc?.indiaEnabled !== undefined ? Boolean(doc.indiaEnabled) : true;
+  const sriLankaEnabled = doc?.sriLankaEnabled !== undefined ? Boolean(doc.sriLankaEnabled) : true;
+  const sriLankaCurrency = doc?.sriLankaCurrency === 'USD' ? 'USD' : 'LKR';
+  const lkrExchangeRate = Math.max(0.1, Number(doc?.lkrExchangeRate) || 3.55);
   const usdExchangeRate = Math.max(1, Number(doc?.usdExchangeRate) || 84);
+  const orderExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.orderExpiryMinutes) || 15));
+
   return {
-    merchantUpiId,
-    merchantName,
-    verificationProvider,
-    qrExpiryMinutes,
-    upiEnabled,
-    internationalEnabled,
+    gateway: 'airpay',
+    airpayMode,
+    indiaEnabled,
+    sriLankaEnabled,
+    sriLankaCurrency,
+    lkrExchangeRate,
     usdExchangeRate,
-    merchantConfigured: isValidUpiId(merchantUpiId),
-    autoVerificationConfigured: isAutoVerificationReady(verificationProvider),
+    orderExpiryMinutes,
+    airpayConfigured: envStatus.airpayConfigured,
+    v4OAuthConfigured: envStatus.v4OAuthConfigured,
   };
 }
 
 function resolveItemCoinPrice(doc) {
   if (!doc || doc.accessType !== 'premium') return 0;
   return Math.max(1, Math.floor(Number(doc.coinPrice) || 10));
+}
+
+function resolvePackageLkrPrice(pkg, lkrExchangeRate = 3.55) {
+  if (Number(pkg?.priceLkr) > 0) {
+    return Number(Number(pkg.priceLkr).toFixed(2));
+  }
+  return Math.max(50, Number((Number(pkg?.priceInr || 0) * Math.max(0.1, lkrExchangeRate)).toFixed(2)));
 }
 
 function resolvePackageUsdPrice(pkg, usdExchangeRate = 84) {
@@ -58,13 +61,14 @@ function resolvePackageUsdPrice(pkg, usdExchangeRate = 84) {
   return Math.max(0.5, Number((Number(pkg?.priceInr || 0) / Math.max(1, usdExchangeRate)).toFixed(2)));
 }
 
-function serializePackage(pkg, usdExchangeRate = 84) {
+function serializePackage(pkg, config = {}) {
   return {
     id: String(pkg._id),
     name: pkg.name,
     coins: pkg.coins,
     priceInr: pkg.priceInr,
-    priceUsd: resolvePackageUsdPrice(pkg, usdExchangeRate),
+    priceLkr: resolvePackageLkrPrice(pkg, config.lkrExchangeRate),
+    priceUsd: resolvePackageUsdPrice(pkg, config.usdExchangeRate),
     currency: pkg.currency || 'INR',
     badge: pkg.badge || '',
     sortOrder: pkg.sortOrder || 0,
@@ -81,14 +85,12 @@ function serializePurchase(doc) {
     coins: doc.coins,
     amount: doc.amount,
     currency: doc.currency || 'INR',
-    paymentRegion: doc.paymentRegion || 'indian',
-    paymentMethod: doc.paymentMethod || 'upi_qr',
+    currencyCode: doc.currencyCode || '356',
+    paymentCountry: doc.paymentCountry || 'IN',
+    paymentMethod: doc.paymentMethod || 'airpay_checkout',
     checkoutUrl: doc.checkoutUrl || '',
-    upiString: doc.upiString || '',
-    merchantUpiId: doc.merchantUpiId || '',
-    merchantName: doc.merchantName || 'DONGHUA TAMIL',
     status: doc.status,
-    gatewayProvider: doc.gatewayProvider || 'none',
+    gatewayProvider: doc.gatewayProvider || 'airpay',
     gatewayOrderId: doc.gatewayOrderId || '',
     gatewayPaymentId: doc.gatewayPaymentId || '',
     failureReason: doc.failureReason || '',
@@ -155,7 +157,7 @@ async function verifyAndCompleteCoinPurchase(
       type: 'purchase',
       direction: 'credit',
       coins: completedOrder.coins,
-      description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Coins via UPI)`,
+      description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Coins via Airpay)`,
       purchaseId: completedOrder._id,
       balanceAfter: updatedUser.coinBalance,
     });
@@ -166,23 +168,25 @@ async function verifyAndCompleteCoinPurchase(
 
 /**
  * GET /api/coins/payment-config
- * Public safe UPI checkout configuration (never exposes secret keys).
+ * Public Airpay configuration (never exposes secret keys).
  */
 router.get('/payment-config', async (req, res) => {
   try {
     const config = await getEffectivePaymentConfig();
     res.json({
-      upiEnabled: config.upiEnabled,
-      internationalEnabled: config.internationalEnabled,
+      gateway: 'airpay',
+      airpayConfigured: config.airpayConfigured,
+      v4OAuthConfigured: config.v4OAuthConfigured,
+      airpayMode: config.airpayMode,
+      indiaEnabled: config.indiaEnabled,
+      sriLankaEnabled: config.sriLankaEnabled,
+      sriLankaCurrency: config.sriLankaCurrency,
+      lkrExchangeRate: config.lkrExchangeRate,
       usdExchangeRate: config.usdExchangeRate,
-      merchantConfigured: config.merchantConfigured,
-      merchantName: config.merchantName,
-      verificationProvider: config.verificationProvider,
-      autoVerificationConfigured: config.autoVerificationConfigured,
-      qrExpiryMinutes: config.qrExpiryMinutes,
+      orderExpiryMinutes: config.orderExpiryMinutes,
     });
   } catch {
-    res.status(500).json({ error: 'Failed to load payment configuration' });
+    res.status(500).json({ error: 'Failed to load Airpay configuration' });
   }
 });
 
@@ -193,7 +197,7 @@ router.get('/payment-config', async (req, res) => {
 router.get('/packages', async (req, res) => {
   try {
     const config = await getEffectivePaymentConfig();
-    const cacheKey = `coin_packages_${config.usdExchangeRate}`;
+    const cacheKey = `coin_packages_airpay_${config.lkrExchangeRate}_${config.usdExchangeRate}`;
     const cached = publicApiCache.get(cacheKey);
     if (cached) {
       res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
@@ -202,7 +206,7 @@ router.get('/packages', async (req, res) => {
 
     const { CoinPackage } = getAdminModels();
     const list = await CoinPackage.find({ active: true }).sort({ sortOrder: 1, coins: 1 }).lean();
-    const payload = list.map((pkg) => serializePackage(pkg, config.usdExchangeRate));
+    const payload = list.map((pkg) => serializePackage(pkg, config));
     publicApiCache.set(cacheKey, payload, 60 * 1000);
     res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
     res.json(payload);
@@ -271,8 +275,8 @@ router.get('/wallet', requireAuth, async (req, res) => {
 
 /**
  * POST /api/coins/orders
- * Creates a dynamic UPI QR order for a selected coin package.
- * Never credits coins upfront; awaits verified provider/webhook confirmation.
+ * Creates an Airpay payment order for India (INR) or Sri Lanka (LKR/USD).
+ * Never credits coins upfront; awaits verified Airpay callback, webhook, or status verification.
  */
 router.post('/orders', requireAuth, async (req, res) => {
   try {
@@ -281,7 +285,7 @@ router.post('/orders', requireAuth, async (req, res) => {
     }
 
     const packageId = String(req.body?.packageId || '').trim();
-    const paymentRegion = req.body?.paymentRegion === 'international' ? 'international' : 'indian';
+    const paymentCountry = req.body?.paymentCountry === 'LK' ? 'LK' : 'IN';
     if (!mongoose.Types.ObjectId.isValid(packageId)) {
       return res.status(400).json({ error: 'Please select a valid coin package.' });
     }
@@ -291,11 +295,11 @@ router.post('/orders', requireAuth, async (req, res) => {
       getEffectivePaymentConfig(),
     ]);
 
-    if (paymentRegion === 'indian' && !config.upiEnabled) {
-      return res.status(503).json({ error: 'Indian UPI payments are currently paused by the Admin.' });
+    if (paymentCountry === 'IN' && !config.indiaEnabled) {
+      return res.status(503).json({ error: 'India payments are currently paused by the Admin.' });
     }
-    if (paymentRegion === 'international' && !config.internationalEnabled) {
-      return res.status(503).json({ error: 'International payments are currently paused by the Admin.' });
+    if (paymentCountry === 'LK' && !config.sriLankaEnabled) {
+      return res.status(503).json({ error: 'Sri Lanka payments are currently paused by the Admin.' });
     }
 
     const pkg = await CoinPackage.findOne({ _id: packageId, active: true }).lean();
@@ -303,91 +307,49 @@ router.post('/orders', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Selected coin package is not available.' });
     }
 
-    const { orderId, transactionRef } = generateOrderIdentifiers();
-    const expiresAt = new Date(Date.now() + config.qrExpiryMinutes * 60 * 1000);
-    const isInternational = paymentRegion === 'international';
-    const orderCurrency = isInternational ? 'USD' : pkg.currency || 'INR';
-    const orderAmount = isInternational
-      ? resolvePackageUsdPrice(pkg, config.usdExchangeRate)
-      : Number(pkg.priceInr);
-    const paymentMethod = isInternational ? 'card_international' : 'upi_qr';
+    const currencyMeta = getCurrencyMeta(paymentCountry, config.sriLankaCurrency);
+    const orderAmount =
+      currencyMeta.currency === 'LKR'
+        ? resolvePackageLkrPrice(pkg, config.lkrExchangeRate)
+        : currencyMeta.currency === 'USD'
+          ? resolvePackageUsdPrice(pkg, config.usdExchangeRate)
+          : Number(pkg.priceInr);
 
-    let upiString = '';
+    const { orderId, transactionRef } = generateAirpayOrderIdentifiers();
+    const expiresAt = new Date(Date.now() + config.orderExpiryMinutes * 60 * 1000);
+
+    const nameParts = String(req.account.displayName || 'Donghua User').trim().split(/\s+/);
+    const buyerFirstName = nameParts[0] || 'Donghua';
+    const buyerLastName = nameParts.slice(1).join(' ') || 'User';
+
     let checkoutUrl = '';
     let gatewayOrderId = '';
-
-    if (isInternational) {
-      const origin = req.headers.origin || process.env.CLIENT_ORIGIN || '';
-      const returnUrl = origin ? `${origin.replace(/\/$/, '')}/wallet` : '';
-      const session = await createInternationalCheckoutSession({
-        provider: config.verificationProvider,
+    if (config.airpayConfigured && config.v4OAuthConfigured) {
+      const v4 = await createAirpayV4Order({
         orderId,
         amount: orderAmount,
-        currency: orderCurrency,
-        description: `${pkg.name} — ${pkg.coins} Coins`,
+        currency: currencyMeta.currency,
+        currencyCode: currencyMeta.currencyCode,
         buyerEmail: req.account.email,
         buyerPhone: req.account.mobileNumber,
-        returnUrl,
       });
-      checkoutUrl = session.checkoutUrl || '';
-      gatewayOrderId = session.gatewayOrderId || '';
-    } else {
-      upiString = config.merchantConfigured
-        ? buildUpiIntentUrl({
-            upiId: config.merchantUpiId,
-            merchantName: config.merchantName,
-            transactionRef,
-            amount: orderAmount,
-            note: `${pkg.coins} Coins - ${orderId}`,
-          })
-        : '';
+      if (v4?.checkoutUrl) checkoutUrl = v4.checkoutUrl;
+      if (v4?.gatewayOrderId) gatewayOrderId = v4.gatewayOrderId;
+    }
 
-      if (config.verificationProvider === 'airpay' && config.autoVerificationConfigured) {
-        const airpayQr = await createAirpayUpiQrOrder({
+    const checkoutForm = config.airpayConfigured
+      ? buildAirpayHostedCheckout({
           orderId,
           amount: orderAmount,
+          currency: currencyMeta.currency,
+          currencyCode: currencyMeta.currencyCode,
+          paymentCountry,
           buyerEmail: req.account.email,
           buyerPhone: req.account.mobileNumber,
-        });
-        if (airpayQr?.upiString) {
-          upiString = airpayQr.upiString;
-        }
-        if (airpayQr?.gatewayOrderId) {
-          gatewayOrderId = airpayQr.gatewayOrderId;
-        }
-      } else if (
-        config.verificationProvider === 'razorpay' &&
-        config.autoVerificationConfigured &&
-        process.env.RAZORPAY_KEY_ID &&
-        process.env.RAZORPAY_KEY_SECRET
-      ) {
-        try {
-          const auth = Buffer.from(
-            `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
-          ).toString('base64');
-          const rpRes = await fetch('https://api.razorpay.com/v1/orders', {
-            method: 'POST',
-            headers: {
-              Authorization: `Basic ${auth}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              amount: Math.round(orderAmount * 100),
-              currency: 'INR',
-              receipt: orderId,
-              notes: { transactionRef, packageId: String(pkg._id), userId: String(req.account.id) },
-            }),
-            signal: AbortSignal.timeout(7000),
-          });
-          if (rpRes.ok) {
-            const rpData = await rpRes.json();
-            gatewayOrderId = rpData.id || '';
-          }
-        } catch {
-          // Keep local order creation clean; reconciliation handles retries
-        }
-      }
-    }
+          buyerFirstName,
+          buyerLastName,
+        })
+      : null;
 
     const { CoinPurchase } = getUserModels();
     const order = await CoinPurchase.create({
@@ -398,15 +360,13 @@ router.post('/orders', requireAuth, async (req, res) => {
       packageName: pkg.name,
       coins: pkg.coins,
       amount: orderAmount,
-      currency: orderCurrency,
-      paymentRegion,
-      paymentMethod,
+      currency: currencyMeta.currency,
+      currencyCode: currencyMeta.currencyCode,
+      paymentCountry,
+      paymentMethod: 'airpay_checkout',
       checkoutUrl,
-      upiString,
-      merchantUpiId: isInternational ? '' : config.merchantUpiId,
-      merchantName: config.merchantName,
       status: 'pending',
-      gatewayProvider: config.verificationProvider,
+      gatewayProvider: 'airpay',
       gatewayOrderId,
       expiresAt,
     });
@@ -414,33 +374,22 @@ router.post('/orders', requireAuth, async (req, res) => {
     const serialized = serializePurchase(order);
     res.status(201).json({
       order: serialized,
-      paymentRegion,
-      paymentMethod,
+      airpayConfigured: config.airpayConfigured,
       checkoutUrl,
-      upiIntentUrl: upiString,
-      gpayIntentUrl: buildGpayIntentUrl(upiString),
-      merchantConfigured: config.merchantConfigured,
-      autoVerificationConfigured: config.autoVerificationConfigured,
-      gatewayReady: config.autoVerificationConfigured,
-      message: isInternational
-        ? config.autoVerificationConfigured
-          ? 'Complete your international card/wallet payment using the secure checkout link.'
-          : 'International order created. Connect Airpay, Razorpay, or Cashfree keys in backend env vars to activate live global card checkout.'
-        : config.autoVerificationConfigured
-          ? 'Scan the QR code with Google Pay or any UPI app to complete payment.'
-          : config.merchantConfigured
-            ? 'Dynamic QR generated. Connect an authorized UPI merchant webhook/API provider in backend env vars for automatic instant verification.'
-            : 'Merchant UPI ID is not configured yet. Ask Admin to set the verified Merchant UPI ID in Admin Panel → Payments.',
+      checkoutForm,
+      message: config.airpayConfigured
+        ? 'Airpay order created. Proceed to Airpay checkout to complete your payment.'
+        : 'Airpay credentials are not configured in backend environment variables yet.',
     });
   } catch (err) {
     console.error('Create coin order error:', err);
-    res.status(500).json({ error: 'Unable to prepare coin purchase order.' });
+    res.status(500).json({ error: 'Unable to prepare Airpay payment order.' });
   }
 });
 
 /**
  * GET /api/coins/orders/:orderId/status
- * Checks live payment status, expires stale QRs, and reconciles verified gateway payments.
+ * Checks live Airpay payment status, expires stale orders, and reconciles verified payments.
  */
 router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
   try {
@@ -464,11 +413,10 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
       order.expiresAt &&
       Date.now() > new Date(order.expiresAt).getTime()
     ) {
-      // Check gateway one final time before marking expired in case user paid just before timeout
-      const finalCheck = await checkProviderPaymentStatus(order, config);
+      const finalCheck = await checkAirpayTransactionStatus(order);
       if (finalCheck.verified) {
         const result = await verifyAndCompleteCoinPurchase(order._id, {
-          gatewayProvider: config.verificationProvider,
+          gatewayProvider: 'airpay',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: finalCheck.gatewayPaymentId,
         });
@@ -478,17 +426,17 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
         return res.json({
           order: serializePurchase(result?.order || order),
           coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
-          autoVerificationConfigured: config.autoVerificationConfigured,
+          airpayConfigured: config.airpayConfigured,
         });
       }
 
       order.status = 'expired';
       await order.save();
-    } else if (['pending', 'processing'].includes(order.status) && config.autoVerificationConfigured) {
-      const check = await checkProviderPaymentStatus(order, config);
+    } else if (['pending', 'processing'].includes(order.status) && config.airpayConfigured) {
+      const check = await checkAirpayTransactionStatus(order);
       if (check.verified) {
         const result = await verifyAndCompleteCoinPurchase(order._id, {
-          gatewayProvider: config.verificationProvider,
+          gatewayProvider: 'airpay',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: check.gatewayPaymentId,
         });
@@ -498,7 +446,7 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
         return res.json({
           order: serializePurchase(result?.order || order),
           coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
-          autoVerificationConfigured: config.autoVerificationConfigured,
+          airpayConfigured: config.airpayConfigured,
         });
       }
       if (check.status === 'failed') {
@@ -512,11 +460,11 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
     res.json({
       order: serializePurchase(order),
       coinBalance: Math.max(0, Number(userDoc?.coinBalance) || 0),
-      autoVerificationConfigured: config.autoVerificationConfigured,
+      airpayConfigured: config.airpayConfigured,
     });
   } catch (err) {
     console.error('Check order status error:', err);
-    res.status(500).json({ error: 'Unable to verify payment status right now.' });
+    res.status(500).json({ error: 'Unable to verify Airpay payment status right now.' });
   }
 });
 
@@ -549,164 +497,120 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
   }
 });
 
-/**
- * POST /api/coins/webhook/:provider
- * Server-to-server payment notification endpoint with HMAC-SHA256 verification.
- * Validates signature, order reference, and exact amount before atomic coin credit.
- */
-router.post('/webhook/:provider', async (req, res) => {
-  try {
-    const provider = String(req.params.provider || '').trim();
-    const body = req.body || {};
+async function processAirpayNotification(body = {}) {
+  if (!verifyAirpaySecureHash(body)) {
+    return { ok: false, status: 401, error: 'Invalid Airpay signature.' };
+  }
 
-    if (provider === 'airpay') {
-      if (!verifyAirpaySecureHash(body)) {
-        return res.status(401).json({ error: 'Invalid Airpay webhook signature.' });
+  const orderId = String(body.TRANSACTIONID || body.orderid || '').trim();
+  const gatewayPaymentId = String(body.APTRANSACTIONID || body.ap_transactionid || '').trim();
+  const paidAmount = Number(body.AMOUNT ?? body.amount);
+  const txStatus = String(body.TRANSACTIONSTATUS ?? body.status ?? '').trim();
+  const channel = String(body.CHMOD || body.chmod || 'airpay_checkout').trim();
+
+  const { CoinPurchase } = getUserModels();
+  const order = await CoinPurchase.findOne({
+    $or: [
+      ...(orderId ? [{ orderId }] : []),
+      ...(gatewayPaymentId ? [{ gatewayOrderId: gatewayPaymentId }] : []),
+    ],
+  });
+
+  if (!order) {
+    return { ok: false, status: 404, error: 'Matching order not found.' };
+  }
+
+  if (['400', '401', '402', '403', '502'].includes(txStatus)) {
+    await CoinPurchase.updateOne(
+      { _id: order._id, status: { $in: ['pending', 'processing'] } },
+      {
+        $set: {
+          status: 'failed',
+          paymentMethod: channel || order.paymentMethod,
+          failureReason: String(body.MESSAGE || 'Payment failed or cancelled at Airpay'),
+        },
       }
-      const orderId = String(body.TRANSACTIONID || body.orderid || '').trim();
-      const gatewayPaymentId = String(body.APTRANSACTIONID || body.ap_transactionid || '').trim();
-      const paidAmountInr = Number(body.AMOUNT ?? body.amount);
-      const txStatus = String(body.TRANSACTIONSTATUS ?? body.status ?? '').trim();
-
-      const { CoinPurchase } = getUserModels();
-      const order = await CoinPurchase.findOne({
-        $or: [
-          ...(orderId ? [{ orderId }] : []),
-          ...(gatewayPaymentId ? [{ gatewayOrderId: gatewayPaymentId }] : []),
-        ],
-      });
-      if (!order) {
-        return res.status(404).json({ error: 'Matching order not found.' });
-      }
-
-      if (['400', '401', '402', '403', '502'].includes(txStatus)) {
-        await CoinPurchase.updateOne(
-          { _id: order._id, status: { $in: ['pending', 'processing'] } },
-          {
-            $set: {
-              status: 'failed',
-              failureReason: String(body.MESSAGE || 'Payment failed or cancelled at Airpay'),
-            },
-          }
-        );
-        return res.json({ received: true, status: 'failed' });
-      }
-
-      if (txStatus !== '200') {
-        return res.json({ received: true, ignored: true });
-      }
-
-      if (
-        !Number.isFinite(paidAmountInr) ||
-        Math.round(paidAmountInr * 100) !== Math.round(Number(order.amount) * 100)
-      ) {
-        return res.status(400).json({ error: 'Payment amount mismatch.' });
-      }
-
-      const result = await verifyAndCompleteCoinPurchase(order._id, {
-        gatewayProvider: 'airpay',
-        gatewayOrderId: gatewayPaymentId || order.gatewayOrderId,
-        gatewayPaymentId,
-      });
-
-      return res.json({
-        received: true,
-        completed: Boolean(result),
-        orderId: order.orderId,
-      });
-    }
-
-    const secret =
-      process.env.PAYMENT_WEBHOOK_SECRET ||
-      (provider === 'razorpay' ? process.env.RAZORPAY_WEBHOOK_SECRET : '') ||
-      (provider === 'cashfree' ? process.env.CASHFREE_CLIENT_SECRET : '');
-
-    const signature =
-      req.headers['x-razorpay-signature'] ||
-      req.headers['x-webhook-signature'] ||
-      req.headers['x-signature'] ||
-      '';
-
-    const rawBody = req.rawBody || JSON.stringify(req.body || {});
-    if (!secret || !verifyWebhookHmac(rawBody, signature, secret)) {
-      return res.status(401).json({ error: 'Invalid webhook signature.' });
-    }
-
-    const orderId = String(
-      body.orderId ||
-        body.payload?.order?.entity?.receipt ||
-        body.data?.order?.order_id ||
-        ''
-    ).trim();
-    const transactionRef = String(body.transactionRef || '').trim();
-    const gatewayOrderId = String(
-      body.gatewayOrderId || body.payload?.payment?.entity?.order_id || ''
-    ).trim();
-    const gatewayPaymentId = String(
-      body.gatewayPaymentId ||
-        body.payload?.payment?.entity?.id ||
-        body.data?.payment?.cf_payment_id ||
-        ''
-    ).trim();
-    const paidAmountInr = Number(
-      body.amountInr ??
-        (body.payload?.payment?.entity?.amount
-          ? Number(body.payload.payment.entity.amount) / 100
-          : body.data?.payment?.payment_amount)
     );
-    const eventStatus = String(
-      body.status ||
-        body.payload?.payment?.entity?.status ||
-        body.data?.payment?.payment_status ||
-        ''
-    ).toLowerCase();
+    return { ok: true, status: 200, state: 'failed', orderId: order.orderId };
+  }
 
-    const { CoinPurchase } = getUserModels();
-    const order = await CoinPurchase.findOne({
-      $or: [
-        ...(orderId ? [{ orderId }] : []),
-        ...(transactionRef ? [{ transactionRef }] : []),
-        ...(gatewayOrderId ? [{ gatewayOrderId }] : []),
-      ],
-    });
+  if (txStatus !== '200') {
+    return { ok: true, status: 200, state: 'ignored', orderId: order.orderId };
+  }
 
-    if (!order) {
-      return res.status(404).json({ error: 'Matching order not found.' });
-    }
+  if (
+    !Number.isFinite(paidAmount) ||
+    Math.round(paidAmount * 100) !== Math.round(Number(order.amount) * 100)
+  ) {
+    return { ok: false, status: 400, error: 'Payment amount mismatch.' };
+  }
 
-    if (eventStatus === 'failed') {
-      await CoinPurchase.updateOne(
-        { _id: order._id, status: { $in: ['pending', 'processing'] } },
-        { $set: { status: 'failed', failureReason: String(body.reason || 'Payment failed') } }
+  const result = await verifyAndCompleteCoinPurchase(order._id, {
+    gatewayProvider: 'airpay',
+    gatewayOrderId: gatewayPaymentId || order.gatewayOrderId,
+    gatewayPaymentId,
+  });
+
+  if (result?.order && channel) {
+    await CoinPurchase.updateOne({ _id: order._id }, { $set: { paymentMethod: channel } });
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    state: 'completed',
+    completed: Boolean(result),
+    orderId: order.orderId,
+    coins: order.coins,
+  };
+}
+
+/**
+ * POST /api/coins/airpay/callback
+ * Official Airpay browser return URL: verifies ap_SecureHash, credits coins atomically, and redirects to Wallet/Coins.
+ */
+router.post('/airpay/callback', async (req, res) => {
+  const clientBase = (process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',')[0] : '').replace(/\/$/, '');
+  try {
+    const outcome = await processAirpayNotification(req.body || {});
+    if (!outcome.ok) {
+      return res.redirect(
+        `${clientBase}/coins?payment=failed&reason=${encodeURIComponent(outcome.error || 'Verification failed')}`
       );
-      return res.json({ received: true, status: 'failed' });
     }
-
-    if (!['captured', 'paid', 'success', 'completed'].includes(eventStatus)) {
-      return res.json({ received: true, ignored: true });
+    if (outcome.state === 'completed') {
+      return res.redirect(
+        `${clientBase}/wallet?payment=success&orderId=${encodeURIComponent(outcome.orderId)}`
+      );
     }
+    return res.redirect(
+      `${clientBase}/coins?payment=${encodeURIComponent(outcome.state)}&orderId=${encodeURIComponent(outcome.orderId || '')}`
+    );
+  } catch (err) {
+    console.error('Airpay callback error:', err);
+    return res.redirect(`${clientBase}/coins?payment=failed&reason=Callback%20error`);
+  }
+});
 
-    if (
-      !Number.isFinite(paidAmountInr) ||
-      Math.round(paidAmountInr * 100) !== Math.round(Number(order.amount) * 100)
-    ) {
-      return res.status(400).json({ error: 'Payment amount mismatch.' });
+/**
+ * POST /api/coins/airpay/webhook
+ * Official Airpay server-to-server IPN webhook: verifies ap_SecureHash and credits coins once.
+ */
+router.post('/airpay/webhook', async (req, res) => {
+  try {
+    const outcome = await processAirpayNotification(req.body || {});
+    if (!outcome.ok) {
+      return res.status(outcome.status).json({ error: outcome.error });
     }
-
-    const result = await verifyAndCompleteCoinPurchase(order._id, {
-      gatewayProvider: provider,
-      gatewayOrderId: gatewayOrderId || order.gatewayOrderId,
-      gatewayPaymentId,
-    });
-
-    res.json({
+    return res.json({
       received: true,
-      completed: Boolean(result),
-      orderId: order.orderId,
+      status: outcome.state,
+      completed: Boolean(outcome.completed),
+      orderId: outcome.orderId,
     });
   } catch (err) {
-    console.error('Payment webhook error:', err);
-    res.status(500).json({ error: 'Webhook processing failed' });
+    console.error('Airpay webhook error:', err);
+    res.status(500).json({ error: 'Airpay webhook processing failed' });
   }
 });
 

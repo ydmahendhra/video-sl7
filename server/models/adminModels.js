@@ -125,6 +125,7 @@ const coinPackageSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     coins: { type: Number, required: true, min: 1 },
     priceInr: { type: Number, required: true, min: 1 },
+    priceLkr: { type: Number, default: 0, min: 0 },
     priceUsd: { type: Number, default: 0, min: 0 },
     currency: { type: String, default: 'INR', trim: true },
     badge: { type: String, default: '', trim: true },
@@ -139,17 +140,14 @@ coinPackageSchema.index({ active: 1, sortOrder: 1 });
 const paymentConfigSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'default', unique: true, trim: true },
-    merchantUpiId: { type: String, default: 'paytm.s1lll7z@pty', trim: true },
-    merchantName: { type: String, default: 'M Vasudevan', trim: true },
-    verificationProvider: {
-      type: String,
-      enum: ['none', 'airpay', 'razorpay', 'cashfree', 'custom_webhook'],
-      default: 'none',
-    },
-    qrExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },
-    upiEnabled: { type: Boolean, default: true },
-    internationalEnabled: { type: Boolean, default: true },
+    gateway: { type: String, enum: ['airpay'], default: 'airpay' },
+    airpayMode: { type: String, enum: ['sandbox', 'production'], default: 'production' },
+    indiaEnabled: { type: Boolean, default: true },
+    sriLankaEnabled: { type: Boolean, default: true },
+    sriLankaCurrency: { type: String, enum: ['LKR', 'USD'], default: 'LKR' },
+    lkrExchangeRate: { type: Number, default: 3.55, min: 0.1 },
     usdExchangeRate: { type: Number, default: 84, min: 1 },
+    orderExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },
   },
   { timestamps: true, collection: 'paymentConfig' }
 );
