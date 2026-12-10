@@ -11,6 +11,8 @@ const {
   buildGpayIntentUrl,
   isAutoVerificationReady,
   verifyWebhookHmac,
+  verifyAirpaySecureHash,
+  createAirpayUpiQrOrder,
   checkProviderPaymentStatus,
 } = require('../utils/upiPayment');
 
@@ -278,7 +280,7 @@ router.post('/orders', requireAuth, async (req, res) => {
 
     const { orderId, transactionRef } = generateOrderIdentifiers();
     const expiresAt = new Date(Date.now() + config.qrExpiryMinutes * 60 * 1000);
-    const upiString = config.merchantConfigured
+    let upiString = config.merchantConfigured
       ? buildUpiIntentUrl({
           upiId: config.merchantUpiId,
           merchantName: config.merchantName,
@@ -289,7 +291,20 @@ router.post('/orders', requireAuth, async (req, res) => {
       : '';
 
     let gatewayOrderId = '';
-    if (
+    if (config.verificationProvider === 'airpay' && config.autoVerificationConfigured) {
+      const airpayQr = await createAirpayUpiQrOrder({
+        orderId,
+        amount: pkg.priceInr,
+        buyerEmail: req.account.email,
+        buyerPhone: req.account.mobileNumber,
+      });
+      if (airpayQr?.upiString) {
+        upiString = airpayQr.upiString;
+      }
+      if (airpayQr?.gatewayOrderId) {
+        gatewayOrderId = airpayQr.gatewayOrderId;
+      }
+    } else if (
       config.verificationProvider === 'razorpay' &&
       config.autoVerificationConfigured &&
       process.env.RAZORPAY_KEY_ID &&
@@ -480,6 +495,65 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
 router.post('/webhook/:provider', async (req, res) => {
   try {
     const provider = String(req.params.provider || '').trim();
+    const body = req.body || {};
+
+    if (provider === 'airpay') {
+      if (!verifyAirpaySecureHash(body)) {
+        return res.status(401).json({ error: 'Invalid Airpay webhook signature.' });
+      }
+      const orderId = String(body.TRANSACTIONID || body.orderid || '').trim();
+      const gatewayPaymentId = String(body.APTRANSACTIONID || body.ap_transactionid || '').trim();
+      const paidAmountInr = Number(body.AMOUNT ?? body.amount);
+      const txStatus = String(body.TRANSACTIONSTATUS ?? body.status ?? '').trim();
+
+      const { CoinPurchase } = getUserModels();
+      const order = await CoinPurchase.findOne({
+        $or: [
+          ...(orderId ? [{ orderId }] : []),
+          ...(gatewayPaymentId ? [{ gatewayOrderId: gatewayPaymentId }] : []),
+        ],
+      });
+      if (!order) {
+        return res.status(404).json({ error: 'Matching order not found.' });
+      }
+
+      if (['400', '401', '402', '403', '502'].includes(txStatus)) {
+        await CoinPurchase.updateOne(
+          { _id: order._id, status: { $in: ['pending', 'processing'] } },
+          {
+            $set: {
+              status: 'failed',
+              failureReason: String(body.MESSAGE || 'Payment failed or cancelled at Airpay'),
+            },
+          }
+        );
+        return res.json({ received: true, status: 'failed' });
+      }
+
+      if (txStatus !== '200') {
+        return res.json({ received: true, ignored: true });
+      }
+
+      if (
+        !Number.isFinite(paidAmountInr) ||
+        Math.round(paidAmountInr * 100) !== Math.round(Number(order.amount) * 100)
+      ) {
+        return res.status(400).json({ error: 'Payment amount mismatch.' });
+      }
+
+      const result = await verifyAndCompleteCoinPurchase(order._id, {
+        gatewayProvider: 'airpay',
+        gatewayOrderId: gatewayPaymentId || order.gatewayOrderId,
+        gatewayPaymentId,
+      });
+
+      return res.json({
+        received: true,
+        completed: Boolean(result),
+        orderId: order.orderId,
+      });
+    }
+
     const secret =
       process.env.PAYMENT_WEBHOOK_SECRET ||
       (provider === 'razorpay' ? process.env.RAZORPAY_WEBHOOK_SECRET : '') ||
@@ -496,7 +570,6 @@ router.post('/webhook/:provider', async (req, res) => {
       return res.status(401).json({ error: 'Invalid webhook signature.' });
     }
 
-    const body = req.body || {};
     const orderId = String(
       body.orderId ||
         body.payload?.order?.entity?.receipt ||

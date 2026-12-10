@@ -35,6 +35,7 @@ const STATUS_BADGES = {
 
 const PROVIDER_OPTIONS = [
   { id: 'none', label: 'QR Only (No Auto-Verification Configured)' },
+  { id: 'airpay', label: 'Airpay (UPI Dynamic QR & Webhook)' },
   { id: 'razorpay', label: 'Razorpay (UPI Auto-Verification & Webhook)' },
   { id: 'cashfree', label: 'Cashfree (UPI Auto-Verification & Webhook)' },
   { id: 'custom_webhook', label: 'Custom Signed Webhook (HMAC-SHA256)' },
@@ -61,6 +62,7 @@ export default function AdminPaymentsTab({ onNotice }) {
     upiEnabled: true,
   });
   const [envSecrets, setEnvSecrets] = useState({
+    airpayConfigured: false,
     razorpayConfigured: false,
     cashfreeConfigured: false,
     webhookSecretConfigured: false,
@@ -142,6 +144,7 @@ export default function AdminPaymentsTab({ onNotice }) {
   };
 
   const selectedProviderReady =
+    (config.verificationProvider === 'airpay' && envSecrets.airpayConfigured) ||
     (config.verificationProvider === 'razorpay' && envSecrets.razorpayConfigured) ||
     (config.verificationProvider === 'cashfree' && envSecrets.cashfreeConfigured) ||
     (config.verificationProvider === 'custom_webhook' && envSecrets.webhookSecretConfigured);
@@ -293,7 +296,13 @@ export default function AdminPaymentsTab({ onNotice }) {
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
                 Backend Environment Secret Status (Vercel / Server Env)
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
+                  <span className="text-slate-300">Airpay Keys</span>
+                  <span className={envSecrets.airpayConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500 font-semibold'}>
+                    {envSecrets.airpayConfigured ? 'Configured' : 'Not Set'}
+                  </span>
+                </div>
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
                   <span className="text-slate-300">Razorpay Keys</span>
                   <span className={envSecrets.razorpayConfigured ? 'text-[#D4FF24] font-bold' : 'text-slate-500 font-semibold'}>

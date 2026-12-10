@@ -142,7 +142,7 @@ const paymentConfigSchema = new mongoose.Schema(
     merchantName: { type: String, default: 'M Vasudevan', trim: true },
     verificationProvider: {
       type: String,
-      enum: ['none', 'razorpay', 'cashfree', 'custom_webhook'],
+      enum: ['none', 'airpay', 'razorpay', 'cashfree', 'custom_webhook'],
       default: 'none',
     },
     qrExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },

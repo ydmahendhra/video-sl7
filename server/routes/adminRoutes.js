@@ -1258,7 +1258,7 @@ router.put('/payment-config', async (req, res) => {
   try {
     const merchantUpiId = String(req.body?.merchantUpiId || '').trim();
     const merchantName = String(req.body?.merchantName || 'DONGHUA TAMIL').trim().slice(0, 48);
-    const verificationProvider = ['none', 'razorpay', 'cashfree', 'custom_webhook'].includes(
+    const verificationProvider = ['none', 'airpay', 'razorpay', 'cashfree', 'custom_webhook'].includes(
       req.body?.verificationProvider
     )
       ? req.body.verificationProvider

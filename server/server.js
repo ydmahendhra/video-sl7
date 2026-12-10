@@ -42,6 +42,7 @@ app.use(
     },
   })
 );
+app.use(express.urlencoded({ extended: true }));
 if (!process.env.VERCEL) {
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 }
