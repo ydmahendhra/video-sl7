@@ -13,6 +13,7 @@ const {
   verifyWebhookHmac,
   verifyAirpaySecureHash,
   createAirpayUpiQrOrder,
+  createInternationalCheckoutSession,
   checkProviderPaymentStatus,
 } = require('../utils/upiPayment');
 
@@ -29,12 +30,17 @@ async function getEffectivePaymentConfig() {
     doc?.verificationProvider || process.env.PAYMENT_VERIFICATION_PROVIDER || 'none';
   const qrExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.qrExpiryMinutes) || 15));
   const upiEnabled = doc?.upiEnabled !== undefined ? Boolean(doc.upiEnabled) : true;
+  const internationalEnabled =
+    doc?.internationalEnabled !== undefined ? Boolean(doc.internationalEnabled) : true;
+  const usdExchangeRate = Math.max(1, Number(doc?.usdExchangeRate) || 84);
   return {
     merchantUpiId,
     merchantName,
     verificationProvider,
     qrExpiryMinutes,
     upiEnabled,
+    internationalEnabled,
+    usdExchangeRate,
     merchantConfigured: isValidUpiId(merchantUpiId),
     autoVerificationConfigured: isAutoVerificationReady(verificationProvider),
   };
@@ -45,12 +51,20 @@ function resolveItemCoinPrice(doc) {
   return Math.max(1, Math.floor(Number(doc.coinPrice) || 10));
 }
 
-function serializePackage(pkg) {
+function resolvePackageUsdPrice(pkg, usdExchangeRate = 84) {
+  if (Number(pkg?.priceUsd) > 0) {
+    return Number(Number(pkg.priceUsd).toFixed(2));
+  }
+  return Math.max(0.5, Number((Number(pkg?.priceInr || 0) / Math.max(1, usdExchangeRate)).toFixed(2)));
+}
+
+function serializePackage(pkg, usdExchangeRate = 84) {
   return {
     id: String(pkg._id),
     name: pkg.name,
     coins: pkg.coins,
     priceInr: pkg.priceInr,
+    priceUsd: resolvePackageUsdPrice(pkg, usdExchangeRate),
     currency: pkg.currency || 'INR',
     badge: pkg.badge || '',
     sortOrder: pkg.sortOrder || 0,
@@ -67,6 +81,9 @@ function serializePurchase(doc) {
     coins: doc.coins,
     amount: doc.amount,
     currency: doc.currency || 'INR',
+    paymentRegion: doc.paymentRegion || 'indian',
+    paymentMethod: doc.paymentMethod || 'upi_qr',
+    checkoutUrl: doc.checkoutUrl || '',
     upiString: doc.upiString || '',
     merchantUpiId: doc.merchantUpiId || '',
     merchantName: doc.merchantName || 'DONGHUA TAMIL',
@@ -156,6 +173,8 @@ router.get('/payment-config', async (req, res) => {
     const config = await getEffectivePaymentConfig();
     res.json({
       upiEnabled: config.upiEnabled,
+      internationalEnabled: config.internationalEnabled,
+      usdExchangeRate: config.usdExchangeRate,
       merchantConfigured: config.merchantConfigured,
       merchantName: config.merchantName,
       verificationProvider: config.verificationProvider,
@@ -173,7 +192,9 @@ router.get('/payment-config', async (req, res) => {
  */
 router.get('/packages', async (req, res) => {
   try {
-    const cached = publicApiCache.get('coin_packages');
+    const config = await getEffectivePaymentConfig();
+    const cacheKey = `coin_packages_${config.usdExchangeRate}`;
+    const cached = publicApiCache.get(cacheKey);
     if (cached) {
       res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
       return res.json(cached);
@@ -181,8 +202,8 @@ router.get('/packages', async (req, res) => {
 
     const { CoinPackage } = getAdminModels();
     const list = await CoinPackage.find({ active: true }).sort({ sortOrder: 1, coins: 1 }).lean();
-    const payload = list.map(serializePackage);
-    publicApiCache.set('coin_packages', payload, 60 * 1000);
+    const payload = list.map((pkg) => serializePackage(pkg, config.usdExchangeRate));
+    publicApiCache.set(cacheKey, payload, 60 * 1000);
     res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
     res.json(payload);
   } catch (err) {
@@ -260,6 +281,7 @@ router.post('/orders', requireAuth, async (req, res) => {
     }
 
     const packageId = String(req.body?.packageId || '').trim();
+    const paymentRegion = req.body?.paymentRegion === 'international' ? 'international' : 'indian';
     if (!mongoose.Types.ObjectId.isValid(packageId)) {
       return res.status(400).json({ error: 'Please select a valid coin package.' });
     }
@@ -269,8 +291,11 @@ router.post('/orders', requireAuth, async (req, res) => {
       getEffectivePaymentConfig(),
     ]);
 
-    if (!config.upiEnabled) {
-      return res.status(503).json({ error: 'UPI payments are currently paused by the Admin.' });
+    if (paymentRegion === 'indian' && !config.upiEnabled) {
+      return res.status(503).json({ error: 'Indian UPI payments are currently paused by the Admin.' });
+    }
+    if (paymentRegion === 'international' && !config.internationalEnabled) {
+      return res.status(503).json({ error: 'International payments are currently paused by the Admin.' });
     }
 
     const pkg = await CoinPackage.findOne({ _id: packageId, active: true }).lean();
@@ -280,60 +305,87 @@ router.post('/orders', requireAuth, async (req, res) => {
 
     const { orderId, transactionRef } = generateOrderIdentifiers();
     const expiresAt = new Date(Date.now() + config.qrExpiryMinutes * 60 * 1000);
-    let upiString = config.merchantConfigured
-      ? buildUpiIntentUrl({
-          upiId: config.merchantUpiId,
-          merchantName: config.merchantName,
-          transactionRef,
-          amount: pkg.priceInr,
-          note: `${pkg.coins} Coins - ${orderId}`,
-        })
-      : '';
+    const isInternational = paymentRegion === 'international';
+    const orderCurrency = isInternational ? 'USD' : pkg.currency || 'INR';
+    const orderAmount = isInternational
+      ? resolvePackageUsdPrice(pkg, config.usdExchangeRate)
+      : Number(pkg.priceInr);
+    const paymentMethod = isInternational ? 'card_international' : 'upi_qr';
 
+    let upiString = '';
+    let checkoutUrl = '';
     let gatewayOrderId = '';
-    if (config.verificationProvider === 'airpay' && config.autoVerificationConfigured) {
-      const airpayQr = await createAirpayUpiQrOrder({
+
+    if (isInternational) {
+      const origin = req.headers.origin || process.env.CLIENT_ORIGIN || '';
+      const returnUrl = origin ? `${origin.replace(/\/$/, '')}/wallet` : '';
+      const session = await createInternationalCheckoutSession({
+        provider: config.verificationProvider,
         orderId,
-        amount: pkg.priceInr,
+        amount: orderAmount,
+        currency: orderCurrency,
+        description: `${pkg.name} — ${pkg.coins} Coins`,
         buyerEmail: req.account.email,
         buyerPhone: req.account.mobileNumber,
+        returnUrl,
       });
-      if (airpayQr?.upiString) {
-        upiString = airpayQr.upiString;
-      }
-      if (airpayQr?.gatewayOrderId) {
-        gatewayOrderId = airpayQr.gatewayOrderId;
-      }
-    } else if (
-      config.verificationProvider === 'razorpay' &&
-      config.autoVerificationConfigured &&
-      process.env.RAZORPAY_KEY_ID &&
-      process.env.RAZORPAY_KEY_SECRET
-    ) {
-      try {
-        const auth = Buffer.from(
-          `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
-        ).toString('base64');
-        const rpRes = await fetch('https://api.razorpay.com/v1/orders', {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${auth}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: Math.round(Number(pkg.priceInr) * 100),
-            currency: 'INR',
-            receipt: orderId,
-            notes: { transactionRef, packageId: String(pkg._id), userId: String(req.account.id) },
-          }),
-          signal: AbortSignal.timeout(7000),
+      checkoutUrl = session.checkoutUrl || '';
+      gatewayOrderId = session.gatewayOrderId || '';
+    } else {
+      upiString = config.merchantConfigured
+        ? buildUpiIntentUrl({
+            upiId: config.merchantUpiId,
+            merchantName: config.merchantName,
+            transactionRef,
+            amount: orderAmount,
+            note: `${pkg.coins} Coins - ${orderId}`,
+          })
+        : '';
+
+      if (config.verificationProvider === 'airpay' && config.autoVerificationConfigured) {
+        const airpayQr = await createAirpayUpiQrOrder({
+          orderId,
+          amount: orderAmount,
+          buyerEmail: req.account.email,
+          buyerPhone: req.account.mobileNumber,
         });
-        if (rpRes.ok) {
-          const rpData = await rpRes.json();
-          gatewayOrderId = rpData.id || '';
+        if (airpayQr?.upiString) {
+          upiString = airpayQr.upiString;
         }
-      } catch {
-        // Keep local order creation clean; reconciliation handles retries
+        if (airpayQr?.gatewayOrderId) {
+          gatewayOrderId = airpayQr.gatewayOrderId;
+        }
+      } else if (
+        config.verificationProvider === 'razorpay' &&
+        config.autoVerificationConfigured &&
+        process.env.RAZORPAY_KEY_ID &&
+        process.env.RAZORPAY_KEY_SECRET
+      ) {
+        try {
+          const auth = Buffer.from(
+            `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+          ).toString('base64');
+          const rpRes = await fetch('https://api.razorpay.com/v1/orders', {
+            method: 'POST',
+            headers: {
+              Authorization: `Basic ${auth}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              amount: Math.round(orderAmount * 100),
+              currency: 'INR',
+              receipt: orderId,
+              notes: { transactionRef, packageId: String(pkg._id), userId: String(req.account.id) },
+            }),
+            signal: AbortSignal.timeout(7000),
+          });
+          if (rpRes.ok) {
+            const rpData = await rpRes.json();
+            gatewayOrderId = rpData.id || '';
+          }
+        } catch {
+          // Keep local order creation clean; reconciliation handles retries
+        }
       }
     }
 
@@ -345,10 +397,13 @@ router.post('/orders', requireAuth, async (req, res) => {
       packageId: pkg._id,
       packageName: pkg.name,
       coins: pkg.coins,
-      amount: pkg.priceInr,
-      currency: pkg.currency || 'INR',
+      amount: orderAmount,
+      currency: orderCurrency,
+      paymentRegion,
+      paymentMethod,
+      checkoutUrl,
       upiString,
-      merchantUpiId: config.merchantUpiId,
+      merchantUpiId: isInternational ? '' : config.merchantUpiId,
       merchantName: config.merchantName,
       status: 'pending',
       gatewayProvider: config.verificationProvider,
@@ -359,16 +414,23 @@ router.post('/orders', requireAuth, async (req, res) => {
     const serialized = serializePurchase(order);
     res.status(201).json({
       order: serialized,
+      paymentRegion,
+      paymentMethod,
+      checkoutUrl,
       upiIntentUrl: upiString,
       gpayIntentUrl: buildGpayIntentUrl(upiString),
       merchantConfigured: config.merchantConfigured,
       autoVerificationConfigured: config.autoVerificationConfigured,
       gatewayReady: config.autoVerificationConfigured,
-      message: config.autoVerificationConfigured
-        ? 'Scan the QR code with Google Pay or any UPI app to complete payment.'
-        : config.merchantConfigured
-          ? 'Dynamic QR generated. Connect an authorized UPI merchant webhook/API provider in backend env vars for automatic instant verification.'
-          : 'Merchant UPI ID is not configured yet. Ask Admin to set the verified Merchant UPI ID in Admin Panel → Payments.',
+      message: isInternational
+        ? config.autoVerificationConfigured
+          ? 'Complete your international card/wallet payment using the secure checkout link.'
+          : 'International order created. Connect Airpay, Razorpay, or Cashfree keys in backend env vars to activate live global card checkout.'
+        : config.autoVerificationConfigured
+          ? 'Scan the QR code with Google Pay or any UPI app to complete payment.'
+          : config.merchantConfigured
+            ? 'Dynamic QR generated. Connect an authorized UPI merchant webhook/API provider in backend env vars for automatic instant verification.'
+            : 'Merchant UPI ID is not configured yet. Ask Admin to set the verified Merchant UPI ID in Admin Panel → Payments.',
     });
   } catch (err) {
     console.error('Create coin order error:', err);

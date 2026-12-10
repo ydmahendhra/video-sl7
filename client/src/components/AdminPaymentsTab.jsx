@@ -60,6 +60,8 @@ export default function AdminPaymentsTab({ onNotice }) {
     verificationProvider: 'none',
     qrExpiryMinutes: 15,
     upiEnabled: true,
+    internationalEnabled: true,
+    usdExchangeRate: 84,
   });
   const [envSecrets, setEnvSecrets] = useState({
     airpayConfigured: false,
@@ -101,6 +103,8 @@ export default function AdminPaymentsTab({ onNotice }) {
         verificationProvider: data.verificationProvider || 'none',
         qrExpiryMinutes: Number(data.qrExpiryMinutes || 15),
         upiEnabled: data.upiEnabled !== false,
+        internationalEnabled: data.internationalEnabled !== false,
+        usdExchangeRate: Number(data.usdExchangeRate || 84),
       });
       if (data.envSecrets) {
         setEnvSecrets(data.envSecrets);
@@ -131,6 +135,8 @@ export default function AdminPaymentsTab({ onNotice }) {
         verificationProvider: res.verificationProvider || 'none',
         qrExpiryMinutes: Number(res.qrExpiryMinutes || 15),
         upiEnabled: res.upiEnabled !== false,
+        internationalEnabled: res.internationalEnabled !== false,
+        usdExchangeRate: Number(res.usdExchangeRate || 84),
       });
       if (res.envSecrets) {
         setEnvSecrets(res.envSecrets);
@@ -262,7 +268,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:col-span-2">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
                     QR Expiry (Mins)
@@ -277,6 +283,21 @@ export default function AdminPaymentsTab({ onNotice }) {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                    USD Rate (₹ / $1)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    step="0.5"
+                    value={config.usdExchangeRate}
+                    onChange={(e) => setConfig((c) => ({ ...c, usdExchangeRate: Number(e.target.value || 84) }))}
+                    className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
+
                 <div className="flex items-end">
                   <label className="flex items-center gap-2.5 w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 cursor-pointer select-none">
                     <input
@@ -285,7 +306,19 @@ export default function AdminPaymentsTab({ onNotice }) {
                       onChange={(e) => setConfig((c) => ({ ...c, upiEnabled: e.target.checked }))}
                       className="h-4 w-4 accent-[#1558C9]"
                     />
-                    <span className="text-sm font-semibold text-white">UPI Checkout On</span>
+                    <span className="text-sm font-semibold text-white">Indian UPI On</span>
+                  </label>
+                </div>
+
+                <div className="flex items-end">
+                  <label className="flex items-center gap-2.5 w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={config.internationalEnabled}
+                      onChange={(e) => setConfig((c) => ({ ...c, internationalEnabled: e.target.checked }))}
+                      className="h-4 w-4 accent-[#1558C9]"
+                    />
+                    <span className="text-sm font-semibold text-white">International On</span>
                   </label>
                 </div>
               </div>
@@ -414,7 +447,10 @@ export default function AdminPaymentsTab({ onNotice }) {
                         <div className="text-xs text-[#D4FF24] font-bold">+{p.coins} Coins</div>
                       </td>
                       <td className="py-3 pr-4 align-top font-bold text-white">
-                        ₹{p.amount}
+                        <div>{p.currency === 'USD' ? `$${p.amount}` : `₹${p.amount}`}</div>
+                        <span className="inline-block mt-0.5 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 text-slate-300 border border-white/10">
+                          {p.paymentRegion === 'international' ? 'International' : 'Indian UPI'}
+                        </span>
                       </td>
                       <td className="py-3 pr-4 align-top">
                         <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${badge.cls}`}>

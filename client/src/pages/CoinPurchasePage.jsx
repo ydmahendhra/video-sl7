@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Coins,
+  Globe,
   Lock,
   QrCode,
   ShieldCheck,
@@ -23,6 +24,7 @@ export default function CoinPurchasePage() {
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedPkg, setSelectedPkg] = useState(null);
+  const [paymentRegion, setPaymentRegion] = useState('indian');
   const [submitting, setSubmitting] = useState(false);
   const [checkoutData, setCheckoutData] = useState(null);
   const [successBanner, setSuccessBanner] = useState('');
@@ -64,7 +66,7 @@ export default function CoinPurchasePage() {
     setError('');
     setSuccessBanner('');
     try {
-      const res = await api.createCoinOrder({ packageId: pkg.id });
+      const res = await api.createCoinOrder({ packageId: pkg.id, paymentRegion });
       setCheckoutData(res);
     } catch (err) {
       setError(err.message || 'Unable to generate UPI payment QR.');
@@ -170,14 +172,46 @@ export default function CoinPurchasePage() {
 
       {/* Coin Packages Grid */}
       <section>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
-            Select a Coin Package
-          </h2>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8496B8]">
-            <QrCode className="h-3.5 w-3.5 text-[#D4FF24]" />
-            Dynamic Google Pay / UPI QR Checkout
-          </span>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
+              Select a Coin Package
+            </h2>
+            <p className="mt-0.5 text-xs text-[#8496B8]">
+              {paymentRegion === 'indian'
+                ? 'Indian Transaction — Dynamic Google Pay / UPI QR (INR ₹)'
+                : 'International Transaction — Global Card & Wallet Checkout (USD $)'}
+            </p>
+          </div>
+
+          {/* Indian vs International Transaction Toggle */}
+          <div className="inline-flex rounded-xl border border-[#1C2640] bg-[#0B0E17] p-1">
+            <button
+              type="button"
+              onClick={() => setPaymentRegion('indian')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition ${
+                paymentRegion === 'indian'
+                  ? 'bg-[#1558C9] text-white shadow-sm'
+                  : 'text-[#94A3C0] hover:text-white'
+              }`}
+            >
+              <QrCode className="h-3.5 w-3.5 text-[#D4FF24]" />
+              Indian (UPI / INR ₹)
+            </button>
+            <button
+              type="button"
+              disabled={paymentConfig?.internationalEnabled === false}
+              onClick={() => setPaymentRegion('international')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-40 ${
+                paymentRegion === 'international'
+                  ? 'bg-[#1558C9] text-white shadow-sm'
+                  : 'text-[#94A3C0] hover:text-white'
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5 text-[#D4FF24]" />
+              International (USD $)
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -215,7 +249,9 @@ export default function CoinPurchasePage() {
                       {pkg.coins} Coins
                     </h3>
                     <p className="mt-1 text-xs font-medium text-[#6DA2FF]">
-                      ₹{(pkg.priceInr / pkg.coins).toFixed(2)} / coin
+                      {paymentRegion === 'international'
+                        ? `$${((pkg.priceUsd || pkg.priceInr / 84) / pkg.coins).toFixed(3)} / coin`
+                        : `₹${(pkg.priceInr / pkg.coins).toFixed(2)} / coin`}
                     </p>
                   </div>
 
@@ -223,7 +259,9 @@ export default function CoinPurchasePage() {
                     <div className="mb-3 flex items-baseline justify-between">
                       <span className="text-xs text-[#8496B8]">Price</span>
                       <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
-                        ₹{pkg.priceInr}
+                        {paymentRegion === 'international'
+                          ? `$${Number(pkg.priceUsd || pkg.priceInr / 84).toFixed(2)}`
+                          : `₹${pkg.priceInr}`}
                       </span>
                     </div>
                     <button
@@ -239,7 +277,11 @@ export default function CoinPurchasePage() {
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
                       }`}
                     >
-                      {submitting && isSelected ? 'Generating QR...' : 'Buy Now'}
+                      {submitting && isSelected
+                        ? 'Preparing...'
+                        : paymentRegion === 'international'
+                          ? 'Pay International'
+                          : 'Buy Now'}
                     </button>
                   </div>
                 </div>
@@ -260,10 +302,14 @@ export default function CoinPurchasePage() {
                 </span>
                 <div>
                   <h2 className="font-display text-xl font-bold text-white">
-                    UPI / Google Pay Checkout
+                    {paymentRegion === 'international'
+                      ? 'International Card & Global Checkout'
+                      : 'UPI / Google Pay Checkout'}
                   </h2>
                   <p className="text-xs text-[#8496B8]">
-                    Generates a unique dynamic QR locked to exact package amount
+                    {paymentRegion === 'international'
+                      ? 'Supports Visa, Mastercard & global wallets in USD'
+                      : 'Generates a unique dynamic QR locked to exact package amount'}
                   </p>
                 </div>
               </div>
@@ -293,7 +339,9 @@ export default function CoinPurchasePage() {
                 <div className="flex items-center justify-between border-t border-[#1558C9]/35 pt-3">
                   <span className="font-semibold text-white">Total Payable</span>
                   <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
-                    ₹{selectedPkg.priceInr}
+                    {paymentRegion === 'international'
+                      ? `$${Number(selectedPkg.priceUsd || selectedPkg.priceInr / 84).toFixed(2)} USD`
+                      : `₹${selectedPkg.priceInr} INR`}
                   </span>
                 </div>
               </div>
@@ -353,10 +401,16 @@ export default function CoinPurchasePage() {
                     onClick={() => handleStartUpiCheckout()}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-3 text-xs font-extrabold text-[#030407] shadow-voltGlow transition hover:brightness-95 disabled:opacity-60"
                   >
-                    <QrCode className="h-4 w-4" />
+                    {paymentRegion === 'international' ? (
+                      <Globe className="h-4 w-4" />
+                    ) : (
+                      <QrCode className="h-4 w-4" />
+                    )}
                     {submitting
-                      ? 'Generating Dynamic QR...'
-                      : `Generate UPI QR for ₹${selectedPkg.priceInr} (${selectedPkg.coins} Coins)`}
+                      ? 'Preparing Checkout...'
+                      : paymentRegion === 'international'
+                        ? `Pay $${Number(selectedPkg.priceUsd || selectedPkg.priceInr / 84).toFixed(2)} International (${selectedPkg.coins} Coins)`
+                        : `Generate UPI QR for ₹${selectedPkg.priceInr} (${selectedPkg.coins} Coins)`}
                   </button>
                 )}
               </div>

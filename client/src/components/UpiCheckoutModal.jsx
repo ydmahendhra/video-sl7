@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Clock,
   Coins,
+  ExternalLink,
+  Globe,
   Loader2,
   QrCode,
   RefreshCw,
@@ -174,6 +176,9 @@ export default function UpiCheckoutModal({
 
   const statusMeta = STATUS_META[order.status] || STATUS_META.pending;
   const isActive = ['pending', 'processing'].includes(order.status);
+  const isInternational = order.paymentRegion === 'international';
+  const currencySymbol = order.currency === 'USD' ? '$' : '₹';
+  const checkoutUrl = checkoutData?.checkoutUrl || order.checkoutUrl || '';
 
   return (
     <div
@@ -187,8 +192,12 @@ export default function UpiCheckoutModal({
         <div className="flex items-start justify-between gap-3 border-b border-[#1C2640] pb-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9]/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6DA2FF]">
-              <QrCode className="h-3 w-3 text-[#D4FF24]" />
-              DONGHUA TAMIL UPI CHECKOUT
+              {isInternational ? (
+                <Globe className="h-3 w-3 text-[#D4FF24]" />
+              ) : (
+                <QrCode className="h-3 w-3 text-[#D4FF24]" />
+              )}
+              {isInternational ? 'DONGHUA TAMIL GLOBAL CHECKOUT' : 'DONGHUA TAMIL UPI CHECKOUT'}
             </span>
             <h2 className="mt-2 font-display text-xl font-extrabold text-white">
               {order.packageName} — {order.coins} Coins
@@ -210,7 +219,9 @@ export default function UpiCheckoutModal({
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8496B8]">
               Exact Payable Amount
             </p>
-            <p className="font-display text-3xl font-extrabold text-[#D4FF24]">₹{order.amount}</p>
+            <p className="font-display text-3xl font-extrabold text-[#D4FF24]">
+              {currencySymbol}{order.amount} {order.currency || 'INR'}
+            </p>
           </div>
 
           <div className="text-right">
@@ -264,9 +275,36 @@ export default function UpiCheckoutModal({
             </button>
           </div>
         ) : (
-          /* Pending / Processing QR Interface */
+          /* Pending / Processing Checkout Interface */
           <div className="mt-5 space-y-4">
-            {merchantConfigured && qrDataUrl ? (
+            {isInternational ? (
+              <div className="flex flex-col items-center rounded-2xl border border-[#1558C9]/35 bg-[#111624] p-5 text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#1558C9]/20 text-[#D4FF24]">
+                  <Globe className="h-8 w-8" />
+                </div>
+                <p className="mt-3 text-sm font-bold text-white">
+                  International Card &amp; Global Wallet Payment
+                </p>
+                <p className="mt-1 text-xs text-[#94A3C0]">
+                  Pay <strong className="text-[#D4FF24]">{currencySymbol}{order.amount} {order.currency}</strong> securely via Visa, Mastercard, or supported international wallets.
+                </p>
+                {checkoutUrl ? (
+                  <a
+                    href={checkoutUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-2.5 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    Pay {currencySymbol}{order.amount} ({order.currency}) Now
+                  </a>
+                ) : (
+                  <div className="mt-4 w-full rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3 text-xs text-[#E8EEFF]">
+                    International checkout link requires active Airpay / Razorpay / Cashfree API credentials in backend environment variables.
+                  </div>
+                )}
+              </div>
+            ) : merchantConfigured && qrDataUrl ? (
               <div className="flex flex-col items-center rounded-2xl border border-[#1558C9]/35 bg-[#111624] p-5 text-center">
                 <div className="rounded-2xl bg-white p-3 shadow-lg">
                   <img

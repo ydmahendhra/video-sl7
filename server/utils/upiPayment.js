@@ -390,6 +390,141 @@ async function checkProviderPaymentStatus(order, config) {
   return { verified: false, providerConfigured: true, status: order.status };
 }
 
+/**
+ * Creates a hosted international card/wallet checkout session when supported by the active provider.
+ * Supports Airpay V4, Razorpay Payment Links, and Cashfree Orders in USD or INR.
+ */
+async function createInternationalCheckoutSession({
+  provider,
+  orderId,
+  amount,
+  currency = 'USD',
+  description,
+  buyerEmail,
+  buyerPhone,
+  returnUrl,
+}) {
+  if (!isAutoVerificationReady(provider)) {
+    return { checkoutUrl: '', gatewayOrderId: '' };
+  }
+
+  const isoCurrency = currency === 'INR' ? 'INR' : 'USD';
+
+  if (provider === 'airpay') {
+    try {
+      const token = await getAirpayV4Token();
+      if (!token) return { checkoutUrl: '', gatewayOrderId: '' };
+      const merchantId = process.env.AIRPAY_MERCHANT_ID || '';
+      const secretKey = process.env.AIRPAY_SECRET_KEY || '';
+      const privatekey = getAirpayPrivateKey();
+      const orderData = {
+        orderid: String(orderId).slice(0, 30),
+        amount: Number(amount).toFixed(2),
+        currency_code: isoCurrency === 'USD' ? '840' : '356',
+        iso_currency: isoCurrency,
+        buyer_email: buyerEmail || 'user@donghuatamil.local',
+        buyer_phone: String(buyerPhone || '9999999999').replace(/\D/g, '').slice(-10) || '9999999999',
+        customer_consent: 'Y',
+      };
+      const encdata = encryptAirpayData(JSON.stringify(orderData), secretKey);
+      const checksum = crypto
+        .createHash('sha256')
+        .update(`${orderData.orderid}${orderData.amount}${merchantId}${privatekey}`)
+        .digest('hex');
+
+      const res = await fetch(
+        `https://kraken.airpay.co.in/airpay/pay/v4/api/generateorder/?token=${encodeURIComponent(token)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ merchant_id: merchantId, encdata, checksum, privatekey }),
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      if (!res.ok) return { checkoutUrl: '', gatewayOrderId: '' };
+      const json = await res.json().catch(() => ({}));
+      return {
+        checkoutUrl: String(json?.data?.payment_url || json?.payment_url || ''),
+        gatewayOrderId: String(json?.data?.ap_transactionid || json?.ap_transactionid || ''),
+      };
+    } catch {
+      return { checkoutUrl: '', gatewayOrderId: '' };
+    }
+  }
+
+  if (provider === 'razorpay') {
+    try {
+      const auth = Buffer.from(
+        `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+      ).toString('base64');
+      const res = await fetch('https://api.razorpay.com/v1/payment_links', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: Math.round(Number(amount) * 100),
+          currency: isoCurrency,
+          description: description || `Donghua Tamil Coins (${orderId})`,
+          reference_id: orderId,
+          callback_url: returnUrl || undefined,
+          callback_method: returnUrl ? 'get' : undefined,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return { checkoutUrl: '', gatewayOrderId: '' };
+      const data = await res.json().catch(() => ({}));
+      return {
+        checkoutUrl: String(data?.short_url || ''),
+        gatewayOrderId: String(data?.id || ''),
+      };
+    } catch {
+      return { checkoutUrl: '', gatewayOrderId: '' };
+    }
+  }
+
+  if (provider === 'cashfree') {
+    try {
+      const base =
+        process.env.CASHFREE_ENV === 'production'
+          ? 'https://api.cashfree.com/pg'
+          : 'https://sandbox.cashfree.com/pg';
+      const res = await fetch(`${base}/orders`, {
+        method: 'POST',
+        headers: {
+          'x-client-id': process.env.CASHFREE_CLIENT_ID,
+          'x-client-secret': process.env.CASHFREE_CLIENT_SECRET,
+          'x-api-version': '2023-08-01',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          order_id: orderId,
+          order_amount: Number(amount),
+          order_currency: isoCurrency,
+          customer_details: {
+            customer_id: orderId,
+            customer_phone: String(buyerPhone || '9999999999').replace(/\D/g, '').slice(-10) || '9999999999',
+            customer_email: buyerEmail || 'user@donghuatamil.local',
+          },
+          order_meta: returnUrl ? { return_url: returnUrl } : undefined,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return { checkoutUrl: '', gatewayOrderId: '' };
+      const data = await res.json().catch(() => ({}));
+      return {
+        checkoutUrl: String(data?.payment_link || ''),
+        gatewayOrderId: String(data?.cf_order_id || orderId),
+      };
+    } catch {
+      return { checkoutUrl: '', gatewayOrderId: '' };
+    }
+  }
+
+  return { checkoutUrl: '', gatewayOrderId: '' };
+}
+
 module.exports = {
   generateOrderIdentifiers,
   isValidUpiId,
@@ -400,5 +535,6 @@ module.exports = {
   verifyWebhookHmac,
   verifyAirpaySecureHash,
   createAirpayUpiQrOrder,
+  createInternationalCheckoutSession,
   checkProviderPaymentStatus,
 };

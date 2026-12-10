@@ -1222,6 +1222,8 @@ router.get('/payments', async (req, res) => {
           coins: o.coins,
           amount: o.amount,
           currency: o.currency || 'INR',
+          paymentRegion: o.paymentRegion || 'indian',
+          paymentMethod: o.paymentMethod || 'upi_qr',
           status: o.status,
           gatewayProvider: o.gatewayProvider || 'none',
           gatewayPaymentId: o.gatewayPaymentId || '',
@@ -1242,11 +1244,14 @@ router.get('/payment-config', async (req, res) => {
     const { PaymentConfig } = getAdminModels();
     const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
     res.json({
-      merchantUpiId: doc?.merchantUpiId || process.env.UPI_MERCHANT_ID || '',
-      merchantName: doc?.merchantName || process.env.UPI_MERCHANT_NAME || 'DONGHUA TAMIL',
+      merchantUpiId: doc?.merchantUpiId || process.env.UPI_MERCHANT_ID || 'paytm.s1lll7z@pty',
+      merchantName: doc?.merchantName || process.env.UPI_MERCHANT_NAME || 'M Vasudevan',
       verificationProvider: doc?.verificationProvider || 'none',
       qrExpiryMinutes: doc?.qrExpiryMinutes || 15,
       upiEnabled: doc?.upiEnabled !== undefined ? Boolean(doc.upiEnabled) : true,
+      internationalEnabled:
+        doc?.internationalEnabled !== undefined ? Boolean(doc.internationalEnabled) : true,
+      usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
       envSecrets: getEnvPaymentSecretsStatus(),
     });
   } catch {
@@ -1265,6 +1270,9 @@ router.put('/payment-config', async (req, res) => {
       : 'none';
     const qrExpiryMinutes = Math.min(60, Math.max(3, Math.floor(Number(req.body?.qrExpiryMinutes) || 15)));
     const upiEnabled = req.body?.upiEnabled !== undefined ? Boolean(req.body.upiEnabled) : true;
+    const internationalEnabled =
+      req.body?.internationalEnabled !== undefined ? Boolean(req.body.internationalEnabled) : true;
+    const usdExchangeRate = Math.min(1000, Math.max(1, Number(req.body?.usdExchangeRate) || 84));
 
     if (merchantUpiId && !isValidUpiId(merchantUpiId)) {
       return res.status(400).json({
@@ -1282,6 +1290,8 @@ router.put('/payment-config', async (req, res) => {
           verificationProvider,
           qrExpiryMinutes,
           upiEnabled,
+          internationalEnabled,
+          usdExchangeRate,
         },
       },
       { upsert: true, new: true }
@@ -1293,6 +1303,8 @@ router.put('/payment-config', async (req, res) => {
       verificationProvider: updated.verificationProvider,
       qrExpiryMinutes: updated.qrExpiryMinutes,
       upiEnabled: Boolean(updated.upiEnabled),
+      internationalEnabled: updated.internationalEnabled !== false,
+      usdExchangeRate: Number(updated.usdExchangeRate) || 84,
       envSecrets: getEnvPaymentSecretsStatus(),
     });
   } catch (err) {

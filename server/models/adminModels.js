@@ -125,6 +125,7 @@ const coinPackageSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     coins: { type: Number, required: true, min: 1 },
     priceInr: { type: Number, required: true, min: 1 },
+    priceUsd: { type: Number, default: 0, min: 0 },
     currency: { type: String, default: 'INR', trim: true },
     badge: { type: String, default: '', trim: true },
     active: { type: Boolean, default: true },
@@ -147,6 +148,8 @@ const paymentConfigSchema = new mongoose.Schema(
     },
     qrExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },
     upiEnabled: { type: Boolean, default: true },
+    internationalEnabled: { type: Boolean, default: true },
+    usdExchangeRate: { type: Number, default: 84, min: 1 },
   },
   { timestamps: true, collection: 'paymentConfig' }
 );
