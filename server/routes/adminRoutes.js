@@ -873,11 +873,78 @@ router.delete('/media/:id', async (req, res) => {
  */
 router.get('/users', async (req, res) => {
   try {
-    const { User } = getUserModels();
-    const users = await User.find().sort({ createdAt: -1 }).select('-passwordHash').lean();
-    res.json(users.map(sanitizeAccount));
+    const { User, EpisodeUnlock } = getUserModels();
+    const [users, unlockCounts] = await Promise.all([
+      User.find().sort({ createdAt: -1 }).select('-passwordHash').lean(),
+      EpisodeUnlock.aggregate([{ $group: { _id: '$userId', count: { $sum: 1 } } }]),
+    ]);
+    const unlockMap = new Map(unlockCounts.map((row) => [String(row._id), row.count]));
+    res.json(
+      users.map((u) => ({
+        ...sanitizeAccount(u),
+        unlockedCount: unlockMap.get(String(u._id)) || 0,
+      }))
+    );
   } catch {
     res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+router.get('/users/:id', async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+    const { User, EpisodeUnlock, CoinPurchase, CoinTransaction } = getUserModels();
+    const userId = req.params.id;
+    const [user, unlocks, purchases, transactions] = await Promise.all([
+      User.findById(userId).select('-passwordHash').lean(),
+      EpisodeUnlock.find({ userId }).sort({ unlockedAt: -1 }).limit(100).lean(),
+      CoinPurchase.find({ userId }).sort({ createdAt: -1 }).limit(50).lean(),
+      CoinTransaction.find({ userId }).sort({ createdAt: -1 }).limit(100).lean(),
+    ]);
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({
+      user: sanitizeAccount(user),
+      unlockedCount: unlocks.length,
+      unlockedItems: unlocks.map((u) => ({
+        id: String(u._id),
+        targetType: u.targetType,
+        targetId: u.targetId,
+        contentSlug: u.contentSlug,
+        episodeNumber: u.episodeNumber,
+        title: u.title,
+        coinsSpent: u.coinsSpent,
+        unlockedAt: u.unlockedAt,
+      })),
+      purchases: purchases.map((p) => ({
+        id: String(p._id),
+        packageName: p.packageName,
+        coins: p.coins,
+        amount: p.amount,
+        currency: p.currency || 'INR',
+        status: p.status,
+        createdAt: p.createdAt,
+      })),
+      transactions: transactions.map((tx) => ({
+        id: String(tx._id),
+        type: tx.type,
+        coins: tx.coins,
+        direction: tx.direction,
+        description: tx.description,
+        episodeName: tx.episodeName || '',
+        performedByName: tx.performedByName || '',
+        balanceAfter: tx.balanceAfter,
+        createdAt: tx.createdAt,
+      })),
+    });
+  } catch (err) {
+    console.error('Admin user detail error:', err);
+    res.status(500).json({ error: 'Failed to load user profile details' });
   }
 });
 
@@ -887,43 +954,111 @@ router.post('/users/:id/coins', async (req, res) => {
       return res.status(400).json({ error: 'Invalid user ID' });
     }
 
+    const operation = req.body?.operation === 'deduct' ? 'deduct' : 'add';
     const coins = Math.floor(Number(req.body?.coins));
     if (!Number.isFinite(coins) || coins < 1 || coins > 100000) {
       return res.status(400).json({ error: 'Enter a valid coin amount (1 - 100,000).' });
     }
 
-    const note =
-      String(req.body?.note || 'Admin Coin Grant').trim().slice(0, 120) || 'Admin Coin Grant';
+    const adminName = req.account?.displayName || 'Administrator';
+    const defaultNote =
+      operation === 'deduct'
+        ? `Admin Deducted ${coins} Coins`
+        : `Admin Added ${coins} Coins`;
+    const note = String(req.body?.note || defaultNote).trim().slice(0, 120) || defaultNote;
+
     const { User, CoinTransaction } = getUserModels();
 
-    const updated = await User.findByIdAndUpdate(
-      req.params.id,
-      {
-        $inc: {
-          coinBalance: coins,
-          totalCoinsPurchased: coins,
+    let updated = null;
+    if (operation === 'deduct') {
+      updated = await User.findOneAndUpdate(
+        { _id: req.params.id, coinBalance: { $gte: coins } },
+        { $inc: { coinBalance: -coins } },
+        { new: true }
+      );
+      if (!updated) {
+        const exists = await User.exists({ _id: req.params.id });
+        if (!exists) return res.status(404).json({ error: 'User not found' });
+        return res.status(400).json({ error: 'User does not have enough coins to deduct.' });
+      }
+    } else {
+      updated = await User.findByIdAndUpdate(
+        req.params.id,
+        {
+          $inc: {
+            coinBalance: coins,
+            totalCoinsPurchased: coins,
+          },
         },
-      },
-      { new: true }
-    );
-
-    if (!updated) {
-      return res.status(404).json({ error: 'User not found' });
+        { new: true }
+      );
+      if (!updated) {
+        return res.status(404).json({ error: 'User not found' });
+      }
     }
 
-    await CoinTransaction.create({
+    const tx = await CoinTransaction.create({
       userId: updated._id,
       type: 'admin_grant',
-      direction: 'credit',
+      direction: operation === 'deduct' ? 'debit' : 'credit',
       coins,
       description: note,
+      performedByName: adminName,
       balanceAfter: updated.coinBalance,
     });
 
-    res.json(sanitizeAccount(updated));
+    res.json({
+      ...sanitizeAccount(updated),
+      transaction: {
+        id: String(tx._id),
+        type: tx.type,
+        coins: tx.coins,
+        direction: tx.direction,
+        description: tx.description,
+        performedByName: tx.performedByName || adminName,
+        balanceAfter: tx.balanceAfter,
+        createdAt: tx.createdAt,
+      },
+    });
   } catch (err) {
-    console.error('Admin grant coins error:', err);
+    console.error('Admin coin adjustment error:', err);
     res.status(500).json({ error: 'Failed to update user coin balance' });
+  }
+});
+
+router.get('/coins/activity', async (req, res) => {
+  try {
+    const { User, CoinTransaction } = getUserModels();
+    const list = await CoinTransaction.find({ type: { $in: ['admin_grant', 'refund'] } })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .lean();
+
+    const userIds = [...new Set(list.map((t) => String(t.userId)))];
+    const users = await User.find({ _id: { $in: userIds } })
+      .select('displayName mobileNumber')
+      .lean();
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+    res.json(
+      list.map((tx) => {
+        const u = userMap.get(String(tx.userId));
+        return {
+          id: String(tx._id),
+          userId: String(tx.userId),
+          userName: u?.displayName || 'User',
+          userMobile: u?.mobileNumber || '',
+          coins: tx.coins,
+          direction: tx.direction,
+          description: tx.description,
+          performedByName: tx.performedByName || 'Administrator',
+          balanceAfter: tx.balanceAfter,
+          createdAt: tx.createdAt,
+        };
+      })
+    );
+  } catch {
+    res.status(500).json({ error: 'Failed to load admin coin activity' });
   }
 });
 

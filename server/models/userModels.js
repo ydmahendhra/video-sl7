@@ -4,6 +4,7 @@ const { getUserDb } = require('../config/db');
 const userSchema = new mongoose.Schema(
   {
     mobileNumber: { type: String, required: true, unique: true, trim: true },
+    email: { type: String, default: '', trim: true },
     passwordHash: { type: String, required: true },
     displayName: { type: String, default: 'Donghua Fan', trim: true },
     bio: { type: String, default: 'Watching Donghua & Donghua Movies in Tamil.', trim: true },
@@ -96,6 +97,7 @@ const coinTransactionSchema = new mongoose.Schema(
     targetType: { type: String, default: '', trim: true },
     targetId: { type: String, default: '', trim: true },
     purchaseId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    performedByName: { type: String, default: '', trim: true },
     balanceAfter: { type: Number, required: true, min: 0 },
   },
   { timestamps: true, collection: 'coinTransactions' }

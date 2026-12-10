@@ -15,6 +15,7 @@ function sanitizeAccount(doc) {
   return {
     id: String(obj._id),
     mobileNumber: obj.mobileNumber,
+    email: obj.email || '',
     role: obj.role,
     displayName: obj.displayName || (obj.role === 'admin' ? 'Administrator' : 'Donghua Fan'),
     bio: obj.bio || '',

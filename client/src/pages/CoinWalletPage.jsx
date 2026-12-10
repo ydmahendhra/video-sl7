@@ -79,11 +79,11 @@ export default function CoinWalletPage() {
         </div>
 
         {/* Summary Cards */}
-        <div className="mt-7 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <div className="mt-7 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
           <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
               <Coins className="h-4 w-4 text-amber-300" />
-              Remaining Balance
+              Available Balance
             </div>
             <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
               {currentBalance} Coins
@@ -93,7 +93,7 @@ export default function CoinWalletPage() {
           <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
               <TrendingUp className="h-4 w-4 text-emerald-300" />
-              Total Coins Purchased
+              Total Purchased
             </div>
             <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
               {totalPurchased} Coins
@@ -103,10 +103,20 @@ export default function CoinWalletPage() {
           <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
               <TrendingDown className="h-4 w-4 text-sky-300" />
-              Coins Spent on Episodes
+              Coins Spent
             </div>
             <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
               {totalSpent} Coins
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
+              <Wallet className="h-4 w-4 text-sky-200" />
+              Unlocked Episodes
+            </div>
+            <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
+              {wallet?.unlockedCount ?? 0}
             </p>
           </div>
         </div>

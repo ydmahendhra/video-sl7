@@ -73,9 +73,16 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                       )}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-slate-900">
-                        {tx.episodeName || tx.description}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate font-semibold text-slate-900">
+                          {tx.episodeName || tx.description}
+                        </p>
+                        {tx.type === 'admin_grant' && (
+                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                            Admin{tx.performedByName ? ` • ${tx.performedByName}` : ''}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-xs text-slate-500">
                         <span className="capitalize">{tx.type.replace('_', ' ')}</span> •{' '}
                         {formatTxDate(tx.createdAt)}

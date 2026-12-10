@@ -374,11 +374,19 @@ export const api = {
     return request('/admin/users');
   },
 
+  getAdminUserDetail(userId) {
+    return request(`/admin/users/${encodeURIComponent(userId)}`);
+  },
+
   grantAdminUserCoins(userId, payload) {
     return request(`/admin/users/${encodeURIComponent(userId)}/coins`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  getAdminCoinActivity() {
+    return request('/admin/coins/activity');
   },
 
   deleteAdminUser(userId) {

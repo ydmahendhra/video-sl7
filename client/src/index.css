@@ -2,14 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --brand-navy: #0b1b3b;
+  --brand-royal: #1d4ed8;
+  --brand-blue: #2563eb;
+  --brand-sky: #38bdf8;
+  --brand-ice: #eff6ff;
+  --brand-border: #dbeafe;
+  --brand-surface: #ffffff;
+  --brand-bg: #f8fafc;
+  --brand-text: #0f172a;
+}
+
 @layer base {
   html {
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--brand-bg);
+    color: var(--brand-text);
   }
 
   body {
-    background-color: #f8fafc;
+    background-color: var(--brand-bg);
     min-height: 100vh;
   }
 }

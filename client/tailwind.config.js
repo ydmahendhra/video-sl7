@@ -5,12 +5,15 @@ export default {
     extend: {
       colors: {
         brand: {
-          navy: '#0B1B3B',
-          royal: '#1D4ED8',
-          blue: '#2563EB',
-          sky: '#38BDF8',
-          ice: '#EFF6FF',
-          border: '#DBEAFE',
+          navy: 'var(--brand-navy, #0B1B3B)',
+          royal: 'var(--brand-royal, #1D4ED8)',
+          blue: 'var(--brand-blue, #2563EB)',
+          sky: 'var(--brand-sky, #38BDF8)',
+          ice: 'var(--brand-ice, #EFF6FF)',
+          border: 'var(--brand-border, #DBEAFE)',
+          surface: 'var(--brand-surface, #FFFFFF)',
+          bg: 'var(--brand-bg, #F8FAFC)',
+          text: 'var(--brand-text, #0F172A)',
         },
       },
       fontFamily: {

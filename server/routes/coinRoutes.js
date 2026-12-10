@@ -49,6 +49,7 @@ function serializeTransaction(doc) {
     episodeName: doc.episodeName || '',
     targetType: doc.targetType || '',
     targetId: doc.targetId || '',
+    performedByName: doc.performedByName || '',
     balanceAfter: doc.balanceAfter,
     createdAt: doc.createdAt,
   };
