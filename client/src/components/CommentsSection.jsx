@@ -68,7 +68,7 @@ const CommentCard = memo(function CommentCard({
     <div
       className={
         isReply
-          ? 'rounded-xl border border-blue-100 bg-[#F8FAFC] p-3.5'
+          ? 'rounded-xl border border-blue-100 bg-[#F4F7FB] p-3.5'
           : 'rounded-xl border border-blue-100 bg-white p-4 shadow-sm'
       }
     >
@@ -76,7 +76,7 @@ const CommentCard = memo(function CommentCard({
         <div className="flex min-w-0 items-center gap-2.5">
           <div
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr ${
-              comment.authorAvatarColor || 'from-[#1D4ED8] to-[#38BDF8]'
+              comment.authorAvatarColor || 'from-[#1045A1] to-[#D4FF24]'
             } text-white shadow-sm`}
           >
             <User className="h-4 w-4" />
@@ -87,8 +87,8 @@ const CommentCard = memo(function CommentCard({
                 {comment.authorName}
               </span>
               {comment.authorRole === 'admin' ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-bold text-white">
-                  <ShieldCheck className="h-2.5 w-2.5 text-sky-300" />
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#030407] px-2 py-0.5 text-[10px] font-bold text-white">
+                  <ShieldCheck className="h-2.5 w-2.5 text-[#D4FF24]" />
                   Admin
                 </span>
               ) : comment.authorPremium ? (
@@ -147,7 +147,7 @@ const CommentCard = memo(function CommentCard({
             maxLength={1000}
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
-            className="w-full rounded-xl border border-blue-300 bg-[#F8FAFC] p-2.5 text-sm text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-blue-300 bg-[#F4F7FB] p-2.5 text-sm text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
           />
           <div className="flex items-center justify-end gap-2">
             <button
@@ -161,7 +161,7 @@ const CommentCard = memo(function CommentCard({
             <button
               type="submit"
               disabled={isBusy || !editText.trim()}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#1558C9] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1045A1] disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
               Save
@@ -198,7 +198,7 @@ const CommentCard = memo(function CommentCard({
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
             placeholder={`Reply to ${comment.authorName}...`}
-            className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] p-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] p-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
           />
           <div className="flex justify-end gap-2">
             <button
@@ -211,7 +211,7 @@ const CommentCard = memo(function CommentCard({
             <button
               type="submit"
               disabled={isBusy || !replyText.trim()}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#1558C9] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1045A1] disabled:opacity-50"
             >
               <Send className="h-3 w-3" />
               Post Reply
@@ -402,7 +402,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
     <section className="mt-6 rounded-2xl border border-blue-100 bg-white p-5 shadow-cardBlue sm:p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-[#1558C9]">
             <MessageSquare className="h-4.5 w-4.5" />
           </span>
           <div>
@@ -427,12 +427,12 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
       {account ? (
         <form
           onSubmit={handlePostComment}
-          className="mb-6 rounded-xl border border-blue-100 bg-[#F8FAFC] p-4"
+          className="mb-6 rounded-xl border border-blue-100 bg-[#F4F7FB] p-4"
         >
           <div className="mb-2.5 flex items-center gap-2">
             <div
               className={`flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-tr ${
-                account.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]'
+                account.avatarColor || 'from-[#1045A1] to-[#D4FF24]'
               } text-white`}
             >
               <User className="h-3.5 w-3.5" />
@@ -447,7 +447,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
             value={newComment}
             onChange={(e) => setNewComment(e.target.value)}
             placeholder="Write your comment here..."
-            className="w-full rounded-xl border border-blue-200 bg-white p-3 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+            className="w-full rounded-xl border border-blue-200 bg-white p-3 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:outline-none focus:ring-2 focus:ring-blue-500/15"
           />
 
           <div className="mt-2.5 flex items-center justify-between">
@@ -455,7 +455,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
             <button
               type="submit"
               disabled={posting || !newComment.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:from-[#1E40AF] hover:to-[#1D4ED8] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1045A1] to-[#1558C9] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:from-[#0E3B8A] hover:to-[#1045A1] disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               {posting ? 'Posting...' : 'Post Comment'}
@@ -470,7 +470,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
           <Link
             to="/login"
             state={{ from: returnPath }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#1045A1]"
           >
             <LogIn className="h-3.5 w-3.5" />
             Login to Comment
@@ -485,7 +485,7 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
           <div className="h-20 rounded-xl skeleton-shimmer" />
         </div>
       ) : comments.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-blue-200 bg-[#F8FAFC] px-4 py-8 text-center">
+        <div className="rounded-xl border border-dashed border-blue-200 bg-[#F4F7FB] px-4 py-8 text-center">
           <MessageSquare className="mx-auto h-7 w-7 text-blue-300" />
           <p className="mt-2 text-sm font-semibold text-slate-700">No comments yet.</p>
           <p className="mt-0.5 text-xs text-slate-500">

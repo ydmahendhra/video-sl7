@@ -12,7 +12,7 @@ export default function EmptyState({
 
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200 bg-white px-6 py-16 text-center shadow-cardBlue">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#1558C9]">
         <Film className="h-7 w-7" />
       </div>
       <h3 className="font-display text-xl font-bold text-slate-900">{title}</h3>
@@ -20,7 +20,7 @@ export default function EmptyState({
       {showAdminLink && isAdmin && (
         <Link
           to="/admin"
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#2563EB] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#1558C9] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1045A1]"
         >
           <ShieldCheck className="h-4 w-4" />
           Open Admin Panel

@@ -102,7 +102,7 @@ export default function AdminUserDetailView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-bold text-[#1D4ED8] shadow-sm transition hover:bg-blue-50"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-bold text-[#1045A1] shadow-sm transition hover:bg-blue-50"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Users List
@@ -110,12 +110,12 @@ export default function AdminUserDetailView({
       </div>
 
       {/* User Account Overview */}
-      <div className="rounded-3xl border border-blue-200 bg-gradient-to-r from-[#0B1B3B] to-[#1D4ED8] p-6 text-white shadow-blueGlow sm:p-7">
+      <div className="rounded-3xl border border-blue-200 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-7">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
             <div
               className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr ${
-                user.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]'
+                user.avatarColor || 'from-[#1045A1] to-[#D4FF24]'
               } text-white shadow-lg ring-2 ring-white/30`}
             >
               <User className="h-7 w-7" />
@@ -127,17 +127,17 @@ export default function AdminUserDetailView({
               {user.bio && <p className="mt-1 text-xs text-blue-100">{user.bio}</p>}
               <div className="mt-2.5 flex flex-wrap gap-3 text-xs text-blue-100">
                 <span className="inline-flex items-center gap-1">
-                  <Phone className="h-3.5 w-3.5 text-sky-300" />
+                  <Phone className="h-3.5 w-3.5 text-[#D4FF24]" />
                   {user.mobileNumber}
                 </span>
                 {user.email && (
                   <span className="inline-flex items-center gap-1">
-                    <Mail className="h-3.5 w-3.5 text-sky-300" />
+                    <Mail className="h-3.5 w-3.5 text-[#D4FF24]" />
                     {user.email}
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5 text-sky-300" />
+                  <Calendar className="h-3.5 w-3.5 text-[#D4FF24]" />
                   Joined {formatDateTime(user.createdAt)}
                 </span>
                 <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">
@@ -151,7 +151,7 @@ export default function AdminUserDetailView({
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-white/15 bg-white/10 p-3.5">
             <p className="text-[11px] text-blue-200">Current Coin Balance</p>
-            <p className="mt-1 font-display text-2xl font-extrabold text-amber-300">
+            <p className="mt-1 font-display text-2xl font-extrabold text-[#D4FF24]">
               {currentBalance}
             </p>
           </div>
@@ -169,7 +169,7 @@ export default function AdminUserDetailView({
           </div>
           <div className="rounded-2xl border border-white/15 bg-white/10 p-3.5">
             <p className="text-[11px] text-blue-200">Episodes Unlocked</p>
-            <p className="mt-1 font-display text-2xl font-extrabold text-sky-300">
+            <p className="mt-1 font-display text-2xl font-extrabold text-[#D4FF24]">
               {detail.unlockedCount ?? unlockedItems.length}
             </p>
           </div>
@@ -180,7 +180,7 @@ export default function AdminUserDetailView({
         {/* Manual Coin Management (Add / Adjust Coins with Confirmation) */}
         <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-5">
           <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
-            <Coins className="h-5 w-5 text-amber-500" />
+            <Coins className="h-5 w-5 text-[#1558C9]" />
             Add / Manage User Coins
           </h3>
           <p className="mt-1 text-xs text-slate-500">
@@ -203,8 +203,8 @@ export default function AdminUserDetailView({
                   }}
                   className={`rounded-xl border py-2 text-xs font-bold transition ${
                     operation === opt.id
-                      ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                      : 'border-blue-200 bg-[#F8FAFC] text-slate-700'
+                      ? 'border-[#1558C9] bg-[#1558C9] text-white'
+                      : 'border-blue-200 bg-[#F4F7FB] text-slate-700'
                   }`}
                 >
                   {opt.label}
@@ -227,7 +227,7 @@ export default function AdminUserDetailView({
                   setConfirming(false);
                 }}
                 placeholder="e.g. 50"
-                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -241,7 +241,7 @@ export default function AdminUserDetailView({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g. Manual top-up, Support bonus"
-                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2 text-xs text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3.5 py-2 text-xs text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -254,9 +254,9 @@ export default function AdminUserDetailView({
             {!confirming ? (
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1045A1] to-[#1558C9] py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110"
               >
-                <Coins className="h-4 w-4 text-amber-300" />
+                <Coins className="h-4 w-4 text-[#D4FF24]" />
                 {operation === 'add' ? 'Add Coins' : 'Deduct Coins'}
               </button>
             ) : (
@@ -267,14 +267,14 @@ export default function AdminUserDetailView({
                 </p>
                 <p>
                   Balance change: <strong>{currentBalance}</strong> →{' '}
-                  <strong className="text-[#1D4ED8]">{projectedBalance} Coins</strong>
+                  <strong className="text-[#1045A1]">{projectedBalance} Coins</strong>
                 </p>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={handleConfirmSubmit}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] py-2 text-xs font-extrabold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#1558C9] py-2 text-xs font-extrabold text-white hover:bg-[#1045A1] disabled:opacity-60"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {busy ? 'Applying...' : 'Confirm & Apply'}
@@ -296,12 +296,12 @@ export default function AdminUserDetailView({
         {/* User Coin Transaction History */}
         <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-7">
           <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
-            <Receipt className="h-5 w-5 text-[#2563EB]" />
+            <Receipt className="h-5 w-5 text-[#1558C9]" />
             User Coin Transactions ({transactions.length})
           </h3>
 
           {transactions.length === 0 ? (
-            <p className="mt-4 rounded-xl border border-dashed border-blue-200 bg-[#F8FAFC] p-6 text-center text-xs text-slate-500">
+            <p className="mt-4 rounded-xl border border-dashed border-blue-200 bg-[#F4F7FB] p-6 text-center text-xs text-slate-500">
               No coin transactions recorded for this user yet.
             </p>
           ) : (
@@ -319,7 +319,7 @@ export default function AdminUserDetailView({
                           {tx.episodeName || tx.description}
                         </span>
                         {tx.type === 'admin_grant' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#1045A1]">
                             <ShieldCheck className="h-2.5 w-2.5" />
                             Admin{tx.performedByName ? `: ${tx.performedByName}` : ''}
                           </span>
@@ -332,7 +332,7 @@ export default function AdminUserDetailView({
                     <div className="text-right">
                       <p
                         className={`font-display text-sm font-extrabold ${
-                          isCredit ? 'text-emerald-600' : 'text-[#1D4ED8]'
+                          isCredit ? 'text-emerald-600' : 'text-[#1045A1]'
                         }`}
                       >
                         {isCredit ? '+' : '-'}
@@ -349,14 +349,14 @@ export default function AdminUserDetailView({
           {unlockedItems.length > 0 && (
             <div className="mt-6">
               <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
-                <Unlock className="h-3.5 w-3.5 text-[#2563EB]" />
+                <Unlock className="h-3.5 w-3.5 text-[#1558C9]" />
                 Unlocked Premium Content ({unlockedItems.length})
               </h4>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {unlockedItems.slice(0, 12).map((item) => (
                   <span
                     key={item.id}
-                    className="rounded-lg border border-blue-100 bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                    className="rounded-lg border border-blue-100 bg-[#F4F7FB] px-2.5 py-1 text-[11px] font-semibold text-slate-700"
                   >
                     {item.title} ({item.coinsSpent} Coins)
                   </span>

@@ -51,7 +51,7 @@ export default function InfoPage({ type = 'about' }) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <div className="rounded-3xl border border-blue-100 bg-white p-8 shadow-cardBlue sm:p-10">
-        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]">
+        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#1558C9]">
           <Icon className="h-6 w-6" />
         </div>
         <h1 className="font-display text-3xl font-extrabold text-slate-900">{info.title}</h1>
@@ -63,7 +63,7 @@ export default function InfoPage({ type = 'about' }) {
         <div className="mt-8">
           <Link
             to="/"
-            className="inline-flex items-center rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#1D4ED8]"
+            className="inline-flex items-center rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#1045A1]"
           >
             Back to Home
           </Link>

@@ -5,15 +5,15 @@ export default {
     extend: {
       colors: {
         brand: {
-          navy: 'var(--brand-navy, #0B1B3B)',
-          royal: 'var(--brand-royal, #1D4ED8)',
-          blue: 'var(--brand-blue, #2563EB)',
-          sky: 'var(--brand-sky, #38BDF8)',
-          ice: 'var(--brand-ice, #EFF6FF)',
-          border: 'var(--brand-border, #DBEAFE)',
+          obsidian: 'var(--brand-obsidian, #030407)',
+          cobalt: 'var(--brand-cobalt, #1558C9)',
+          cobaltDark: 'var(--brand-cobalt-dark, #1045A1)',
+          volt: 'var(--brand-volt, #D4FF24)',
+          ice: 'var(--brand-ice, #EEF3FC)',
+          border: 'var(--brand-border, #DCE6F9)',
           surface: 'var(--brand-surface, #FFFFFF)',
-          bg: 'var(--brand-bg, #F8FAFC)',
-          text: 'var(--brand-text, #0F172A)',
+          bg: 'var(--brand-bg, #F4F7FB)',
+          text: 'var(--brand-text, #030407)',
         },
       },
       fontFamily: {
@@ -21,8 +21,8 @@ export default {
         display: ['Outfit', 'Inter', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        blueGlow: '0 10px 30px rgba(37, 99, 235, 0.18)',
-        cardBlue: '0 4px 20px rgba(15, 23, 42, 0.06)',
+        blueGlow: '0 10px 30px rgba(21, 88, 201, 0.22)',
+        cardBlue: '0 4px 20px rgba(3, 4, 7, 0.06)',
       },
     },
   },

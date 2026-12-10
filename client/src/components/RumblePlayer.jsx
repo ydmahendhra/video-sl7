@@ -228,7 +228,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
 
   if (embedError || !embedUrl || iframeFailed) {
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-[#0B1B3B] p-6 text-center shadow-cardBlue">
+      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-[#030407] p-6 text-center shadow-cardBlue">
         <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
           <AlertCircle className="h-7 w-7" />
         </div>
@@ -245,8 +245,8 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
   return (
     <div className="relative aspect-video w-full overflow-hidden bg-black">
       {!playerReady && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0B1B3B]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#38BDF8] border-t-transparent" />
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#030407]">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#D4FF24] border-t-transparent" />
           <p className="mt-3 text-xs font-semibold text-blue-100">Loading Player...</p>
         </div>
       )}
@@ -281,7 +281,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
 
       {/* Clean end-of-video screen prevents any Up Next suggestion or automatic next video */}
       {hasEnded && (
-        <div className="absolute inset-0 z-[980] flex flex-col items-center justify-center bg-[#050814]/95 p-6 text-center">
+        <div className="absolute inset-0 z-[980] flex flex-col items-center justify-center bg-[#030407]/95 p-6 text-center">
           <p className="font-display text-lg font-bold text-white sm:text-xl">
             Playback Finished
           </p>
@@ -291,7 +291,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
           <button
             type="button"
             onClick={handleReplay}
-            className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#2563EB] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1558C9] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1045A1]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Watch Again

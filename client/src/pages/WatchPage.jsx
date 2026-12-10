@@ -287,7 +287,7 @@ export default function WatchPage({ isMovieMode = false }) {
           </p>
           <Link
             to="/"
-            className="mt-6 inline-flex rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-bold text-white"
+            className="mt-6 inline-flex rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-bold text-white"
           >
             Go Back Home
           </Link>
@@ -313,21 +313,21 @@ export default function WatchPage({ isMovieMode = false }) {
     <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
       {/* Breadcrumb */}
       <nav className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <Link to="/" className="hover:text-[#2563EB]">
+        <Link to="/" className="hover:text-[#1558C9]">
           Home
         </Link>
         <span>/</span>
-        <Link to={isMovieMode ? '/movies' : '/donghua'} className="hover:text-[#2563EB]">
+        <Link to={isMovieMode ? '/movies' : '/donghua'} className="hover:text-[#1558C9]">
           {isMovieMode ? 'Donghua Movies' : 'Donghua'}
         </Link>
         <span>/</span>
-        <Link to={detailPath} className="hover:text-[#2563EB]">
+        <Link to={detailPath} className="hover:text-[#1558C9]">
           {item.title}
         </Link>
         {!isMovieMode && activeEpisodeMeta && (
           <>
             <span>/</span>
-            <span className="font-bold text-[#2563EB]">
+            <span className="font-bold text-[#1558C9]">
               Episode {activeEpisodeMeta.episodeNumber}
             </span>
           </>
@@ -338,15 +338,15 @@ export default function WatchPage({ isMovieMode = false }) {
         {/* Left: Player + Episode Details + Comments */}
         <div className="lg:col-span-8">
           {verifyingAccess ? (
-            <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-[#0B1B3B] text-white">
-              <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#38BDF8] border-t-transparent" />
+            <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-[#030407] text-white">
+              <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#D4FF24] border-t-transparent" />
               <p className="mt-3 text-xs font-semibold text-blue-100">
                 Verifying playback access...
               </p>
             </div>
           ) : accessGate ? (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-blue-200 bg-white p-6 text-center shadow-cardBlue">
-              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]">
+              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#1558C9]">
                 {accessGate.requiresAuth ? (
                   <Lock className="h-7 w-7" />
                 ) : (
@@ -362,12 +362,12 @@ export default function WatchPage({ isMovieMode = false }) {
 
               {accessGate.requiredCoins > 0 && (
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs">
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 font-extrabold text-[#1D4ED8]">
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 font-extrabold text-[#1045A1]">
                     <Coins className="h-4 w-4 text-amber-500" />
                     Required: {accessGate.requiredCoins} Coins
                   </span>
                   {account && (
-                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2 font-bold text-slate-700">
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F4F7FB] px-3.5 py-2 font-bold text-slate-700">
                       Your Balance: {account.coinBalance ?? accessGate.coinBalance ?? 0} Coins
                     </span>
                   )}
@@ -383,7 +383,7 @@ export default function WatchPage({ isMovieMode = false }) {
                   <Link
                     to="/login"
                     state={{ from: currentWatchPath }}
-                    className="rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1D4ED8]"
+                    className="rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1045A1]"
                   >
                     Sign In to Unlock
                   </Link>
@@ -393,7 +393,7 @@ export default function WatchPage({ isMovieMode = false }) {
                     type="button"
                     disabled={unlocking}
                     onClick={handleUnlockWithCoins}
-                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] px-6 py-2.5 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1045A1] to-[#1558C9] px-6 py-2.5 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-60"
                   >
                     <Unlock className="h-4 w-4" />
                     {unlocking
@@ -414,9 +414,9 @@ export default function WatchPage({ isMovieMode = false }) {
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <Link
                         to="/coins"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1D4ED8]"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1045A1]"
                       >
-                        <Coins className="h-4 w-4 text-amber-300" />
+                        <Coins className="h-4 w-4 text-[#D4FF24]" />
                         Buy Coins
                       </Link>
                       <Link
@@ -463,11 +463,11 @@ export default function WatchPage({ isMovieMode = false }) {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-white p-4 shadow-cardBlue">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-[#1D4ED8]">
+                <span className="rounded bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-[#1045A1]">
                   {isMovieMode ? 'MOVIE' : `EPISODE ${activeEpisodeMeta?.episodeNumber || 1}`}
                 </span>
                 {(isMovieMode ? item.accessType : activeEpisodeMeta?.accessType) === 'premium' ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
+                  <span className="inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold text-[#D4FF24]">
                     <Coins className="h-2.5 w-2.5" />
                     {(isMovieMode ? item.coinPrice : activeEpisodeMeta?.coinPrice) || 10} COINS
                   </span>
@@ -478,7 +478,7 @@ export default function WatchPage({ isMovieMode = false }) {
                   </span>
                 )}
                 {activePlaybackDoc && (
-                  <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#2563EB]">
+                  <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#1558C9]">
                     HD Stream
                   </span>
                 )}
@@ -495,7 +495,7 @@ export default function WatchPage({ isMovieMode = false }) {
                   type="button"
                   disabled={!prevEp}
                   onClick={() => prevEp && navigate(`/watch/${item.id}/${prevEp.episodeNumber}`)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#2563EB] hover:text-[#2563EB] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#1558C9] hover:text-[#1558C9] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
                   Prev
@@ -504,7 +504,7 @@ export default function WatchPage({ isMovieMode = false }) {
                   type="button"
                   disabled={!nextEp}
                   onClick={() => nextEp && navigate(`/watch/${item.id}/${nextEp.episodeNumber}`)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#1558C9] px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-[#1045A1] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Next
                   <ChevronRight className="h-4 w-4" />
@@ -537,7 +537,7 @@ export default function WatchPage({ isMovieMode = false }) {
                 className="h-28 w-20 shrink-0 rounded-xl object-cover"
               />
               <div className="min-w-0 flex-1">
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#1558C9]">
                   {isMovieMode ? (
                     <>
                       <Film className="h-3 w-3" /> Donghua Movie
@@ -558,7 +558,7 @@ export default function WatchPage({ isMovieMode = false }) {
                   <button
                     type="button"
                     onClick={handleToggleWatchlist}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition hover:bg-[#2563EB] hover:text-white"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#1045A1] transition hover:bg-[#1558C9] hover:text-white"
                   >
                     {savedInWatchlist ? (
                       <>
@@ -586,12 +586,12 @@ export default function WatchPage({ isMovieMode = false }) {
             <div className="rounded-2xl border border-blue-100 bg-white p-5 shadow-cardBlue">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="flex items-center gap-2 font-display text-sm font-bold text-slate-900">
-                  <ListVideo className="h-4 w-4 text-[#2563EB]" />
+                  <ListVideo className="h-4 w-4 text-[#1558C9]" />
                   Episodes ({episodes.length})
                 </h3>
                 <Link
                   to={detailPath}
-                  className="text-xs font-semibold text-[#2563EB] hover:underline"
+                  className="text-xs font-semibold text-[#1558C9] hover:underline"
                 >
                   All Details
                 </Link>
@@ -609,12 +609,12 @@ export default function WatchPage({ isMovieMode = false }) {
                         to={`/watch/${item.id}/${ep.episodeNumber}`}
                         className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition ${
                           isActive
-                            ? 'border-[#2563EB] bg-[#2563EB] font-semibold text-white'
-                            : 'border-blue-100 bg-[#F8FAFC] text-slate-700 hover:border-blue-300 hover:bg-blue-50'
+                            ? 'border-[#1558C9] bg-[#1558C9] font-semibold text-white'
+                            : 'border-blue-100 bg-[#F4F7FB] text-slate-700 hover:border-blue-300 hover:bg-blue-50'
                         }`}
                       >
                         <div className="min-w-0 flex-1 pr-2">
-                          <span className={isActive ? 'font-bold text-sky-200' : 'font-bold text-[#2563EB]'}>
+                          <span className={isActive ? 'font-bold text-[#D4FF24]' : 'font-bold text-[#1558C9]'}>
                             EP {ep.episodeNumber}
                           </span>
                           <span className={isActive ? 'mx-1.5 text-blue-200' : 'mx-1.5 text-slate-400'}>
@@ -626,7 +626,7 @@ export default function WatchPage({ isMovieMode = false }) {
                           {ep.accessType === 'premium' && (
                             <span
                               className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                                isActive ? 'bg-white/15 text-amber-200' : 'bg-amber-50 text-amber-700'
+                                isActive ? 'bg-white/15 text-[#D4FF24]' : 'bg-amber-50 text-amber-700'
                               }`}
                             >
                               <Coins className="h-3 w-3" />

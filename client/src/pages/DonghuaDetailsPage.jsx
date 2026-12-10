@@ -96,7 +96,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
   return (
     <main className="pb-16">
       {/* Banner Header */}
-      <div className="relative border-b border-blue-900/20 bg-[#0B1B3B] text-white">
+      <div className="relative border-b border-blue-900/20 bg-[#030407] text-white">
         <div className="absolute inset-0 overflow-hidden">
           <img
             src={getOptimizedImageUrl(item.banner || item.cover || item.poster, 1280)}
@@ -105,14 +105,14 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
             onError={handleImageFallback}
             className="h-full w-full object-cover opacity-25 blur-sm"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B1B3B] via-[#0B1B3B]/80 to-[#0B1B3B]/60" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#030407] via-[#030407]/80 to-[#030407]/60" />
         </div>
 
         <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-8 md:flex-row">
             {/* Poster / Cover Card */}
             <div className="mx-auto w-56 shrink-0 md:mx-0 md:w-64">
-              <div className="overflow-hidden rounded-2xl border-2 border-white/25 bg-[#091530] shadow-2xl">
+              <div className="overflow-hidden rounded-2xl border-2 border-white/25 bg-[#0A0D14] shadow-2xl">
                 <img
                   src={getOptimizedImageUrl(item.cover || item.poster, 520)}
                   alt={item.title}
@@ -126,17 +126,17 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
             {/* Metadata */}
             <div className="flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#2563EB] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">
+                <span className="rounded-full bg-[#1558C9] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">
                   {isMovieMode ? 'Donghua Movie' : 'Donghua'}
                 </span>
-                <span className="rounded-full border border-sky-300/40 bg-sky-400/20 px-3 py-1 text-xs font-semibold text-sky-200">
+                <span className="rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-3 py-1 text-xs font-semibold text-[#D4FF24]">
                   {item.subDub || 'SUB • DUB'}
                 </span>
                 <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-medium text-white">
                   {item.status || 'Ongoing'}
                 </span>
                 {isMovieMode && item.accessType === 'premium' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#0B1B3B]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#030407]">
                     <Coins className="h-3.5 w-3.5 text-amber-500" />
                     {item.coinPrice || 10} Coins
                   </span>
@@ -158,7 +158,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
               <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
                   <div className="flex items-center gap-1.5 text-xs text-blue-200">
-                    <Star className="h-3.5 w-3.5 text-sky-300" />
+                    <Star className="h-3.5 w-3.5 text-[#D4FF24]" />
                     Rating
                   </div>
                   <p className="mt-1 font-display text-base font-bold text-white">
@@ -168,7 +168,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
 
                 <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
                   <div className="flex items-center gap-1.5 text-xs text-blue-200">
-                    <Calendar className="h-3.5 w-3.5 text-sky-300" />
+                    <Calendar className="h-3.5 w-3.5 text-[#D4FF24]" />
                     Year
                   </div>
                   <p className="mt-1 font-display text-base font-bold text-white">
@@ -178,7 +178,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
 
                 <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
                   <div className="flex items-center gap-1.5 text-xs text-blue-200">
-                    <Film className="h-3.5 w-3.5 text-sky-300" />
+                    <Film className="h-3.5 w-3.5 text-[#D4FF24]" />
                     {isMovieMode ? 'Runtime' : 'Episodes'}
                   </div>
                   <p className="mt-1 font-display text-base font-bold text-white">
@@ -190,7 +190,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
 
                 <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
                   <div className="flex items-center gap-1.5 text-xs text-blue-200">
-                    <Languages className="h-3.5 w-3.5 text-sky-300" />
+                    <Languages className="h-3.5 w-3.5 text-[#D4FF24]" />
                     Languages
                   </div>
                   <p className="mt-1 truncate font-display text-sm font-bold text-white">
@@ -206,7 +206,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                     <Link
                       key={genre}
                       to={`/search?q=${encodeURIComponent(genre)}`}
-                      className="rounded-lg border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-blue-100 transition hover:bg-white hover:text-[#0B1B3B]"
+                      className="rounded-lg border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-blue-100 transition hover:bg-white hover:text-[#030407]"
                     >
                       {genre}
                     </Link>
@@ -218,7 +218,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link
                   to={watchTarget}
-                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#2563EB] to-[#38BDF8] px-7 py-3 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#D4FF24] px-7 py-3 text-sm font-extrabold text-[#030407] shadow-lg transition hover:brightness-95"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   {isMovieMode
@@ -234,8 +234,8 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                     onClick={handleToggleWatchlist}
                     className={`inline-flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-semibold transition ${
                       savedInWatchlist
-                        ? 'border-white bg-white text-[#1D4ED8]'
-                        : 'border-white/25 bg-white/10 text-white hover:bg-white hover:text-[#0B1B3B]'
+                        ? 'border-white bg-white text-[#1045A1]'
+                        : 'border-white/25 bg-white/10 text-white hover:bg-white hover:text-[#030407]'
                     }`}
                   >
                     {savedInWatchlist ? (
@@ -277,15 +277,15 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                 <Link
                   key={ep.id}
                   to={`/watch/${item.id}/${ep.episodeNumber}`}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-white p-4 shadow-cardBlue transition hover:border-[#2563EB] hover:bg-blue-50/40"
+                  className="group flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-white p-4 shadow-cardBlue transition hover:border-[#1558C9] hover:bg-blue-50/40"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-[#1D4ED8]">
+                      <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-[#1045A1]">
                         EP {ep.episodeNumber}
                       </span>
                       {ep.accessType === 'premium' ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
+                        <span className="inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold text-[#D4FF24]">
                           <Coins className="h-2.5 w-2.5" />
                           {ep.coinPrice || 10} COINS
                         </span>
@@ -295,7 +295,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-1.5 truncate font-display text-sm font-semibold text-slate-900 group-hover:text-[#2563EB]">
+                    <h3 className="mt-1.5 truncate font-display text-sm font-semibold text-slate-900 group-hover:text-[#1558C9]">
                       {ep.title}
                     </h3>
                     <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
@@ -304,7 +304,7 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                     </p>
                   </div>
 
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#2563EB] transition group-hover:bg-[#2563EB] group-hover:text-white">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#1558C9] transition group-hover:bg-[#1558C9] group-hover:text-white">
                     <Play className="ml-0.5 h-4 w-4 fill-current" />
                   </span>
                 </Link>

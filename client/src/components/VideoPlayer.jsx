@@ -196,7 +196,7 @@ export default function VideoPlayer({
   } else {
     const DirectComponent = PROVIDER_PLAYERS.direct;
     playerElement = (
-      <Suspense fallback={<div className="aspect-video w-full bg-[#0B1B3B]" />}>
+      <Suspense fallback={<div className="aspect-video w-full bg-[#030407]" />}>
         <DirectComponent
           sources={sources}
           poster={poster}
@@ -272,7 +272,7 @@ export default function VideoPlayer({
             onClick={toggleFullscreen}
             title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="absolute right-2 top-1 z-[1010] flex h-6 w-6 items-center justify-center rounded-full border border-blue-300/40 bg-[#0B1B3B]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#2563EB] sm:right-3 sm:top-2 sm:h-8 sm:w-8"
+            className="absolute right-2 top-1 z-[1010] flex h-6 w-6 items-center justify-center rounded-full border border-blue-300/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#1558C9] sm:right-3 sm:top-2 sm:h-8 sm:w-8"
           >
             {activeFullscreen ? (
               <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

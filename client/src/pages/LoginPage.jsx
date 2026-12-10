@@ -57,7 +57,7 @@ export default function LoginPage() {
       <div className="rounded-3xl border border-blue-100 bg-white p-7 shadow-blueGlow sm:p-8">
         {/* Custom Logo framed cleanly for Blue + White card */}
         <div className="mb-6 text-center">
-          <div className="mx-auto inline-flex items-center rounded-xl bg-[#0B1B3B] px-4 py-2 shadow-sm">
+          <div className="mx-auto inline-flex items-center rounded-xl bg-[#030407] px-4 py-2 shadow-sm">
             <img
               src={brandLogo || '/logo.png'}
               alt="DONGHUA TAMIL"
@@ -78,7 +78,7 @@ export default function LoginPage() {
         </div>
 
         {/* Mode Tabs */}
-        <div className="mb-6 grid grid-cols-2 rounded-xl border border-blue-100 bg-[#F8FAFC] p-1">
+        <div className="mb-6 grid grid-cols-2 rounded-xl border border-blue-100 bg-[#F4F7FB] p-1">
           <button
             type="button"
             onClick={() => {
@@ -87,8 +87,8 @@ export default function LoginPage() {
             }}
             className={`rounded-lg py-2 text-xs font-bold transition ${
               mode === 'login'
-                ? 'bg-[#2563EB] text-white shadow-sm'
-                : 'text-slate-600 hover:text-[#1D4ED8]'
+                ? 'bg-[#1558C9] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#1045A1]'
             }`}
           >
             Login
@@ -101,8 +101,8 @@ export default function LoginPage() {
             }}
             className={`rounded-lg py-2 text-xs font-bold transition ${
               mode === 'register'
-                ? 'bg-[#2563EB] text-white shadow-sm'
-                : 'text-slate-600 hover:text-[#1D4ED8]'
+                ? 'bg-[#1558C9] text-white shadow-sm'
+                : 'text-slate-600 hover:text-[#1045A1]'
             }`}
           >
             Register
@@ -129,7 +129,7 @@ export default function LoginPage() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Optional display name"
-                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -147,7 +147,7 @@ export default function LoginPage() {
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
                 placeholder="Enter your mobile number"
-                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -162,7 +162,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -180,7 +180,7 @@ export default function LoginPage() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
-                  className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -189,7 +189,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] py-3 text-sm font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-60"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1045A1] to-[#1558C9] py-3 text-sm font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-60"
           >
             <span>
               {submitting

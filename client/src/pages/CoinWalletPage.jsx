@@ -35,14 +35,14 @@ export default function CoinWalletPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/user"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1045A1] hover:underline"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Profile
         </Link>
         <Link
           to="/coins"
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] px-5 py-2.5 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110"
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1045A1] to-[#1558C9] px-5 py-2.5 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110"
         >
           <ShoppingBag className="h-4 w-4" />
           Buy Coin Packages
@@ -50,14 +50,14 @@ export default function CoinWalletPage() {
       </div>
 
       {/* Wallet Hero */}
-      <section className="rounded-3xl border border-blue-200 bg-gradient-to-r from-[#0B1B3B] via-[#17306B] to-[#1D4ED8] p-6 text-white shadow-blueGlow sm:p-8">
+      <section className="rounded-3xl border border-blue-200 bg-gradient-to-r from-[#030407] via-[#0B2C66] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-300/40 bg-amber-400/20 text-amber-300 shadow-lg">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D4FF24]/45 bg-[#D4FF24]/15 text-[#D4FF24] shadow-lg">
               <Wallet className="h-8 w-8" />
             </div>
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-300">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#D4FF24]">
                 Donghua Tamil Coin Wallet
               </span>
               <h1 className="mt-1 font-display text-3xl font-extrabold text-white sm:text-4xl">
@@ -71,9 +71,9 @@ export default function CoinWalletPage() {
 
           <Link
             to="/coins"
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3 text-sm font-extrabold text-[#0B1B3B] shadow-md transition hover:bg-blue-50"
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D4FF24] px-6 py-3 text-sm font-extrabold text-[#030407] shadow-md transition hover:brightness-95"
           >
-            <Coins className="h-4 w-4 text-amber-500" />
+            <Coins className="h-4 w-4 text-[#030407]" />
             Add More Coins
           </Link>
         </div>
@@ -82,7 +82,7 @@ export default function CoinWalletPage() {
         <div className="mt-7 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
           <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
-              <Coins className="h-4 w-4 text-amber-300" />
+              <Coins className="h-4 w-4 text-[#D4FF24]" />
               Available Balance
             </div>
             <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
@@ -102,7 +102,7 @@ export default function CoinWalletPage() {
 
           <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
-              <TrendingDown className="h-4 w-4 text-sky-300" />
+              <TrendingDown className="h-4 w-4 text-[#D4FF24]" />
               Coins Spent
             </div>
             <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
@@ -112,7 +112,7 @@ export default function CoinWalletPage() {
 
           <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
-              <Wallet className="h-4 w-4 text-sky-200" />
+              <Wallet className="h-4 w-4 text-[#D4FF24]" />
               Unlocked Episodes
             </div>
             <p className="mt-1.5 font-display text-2xl font-extrabold text-white">

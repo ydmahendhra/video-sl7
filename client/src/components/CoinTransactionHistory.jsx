@@ -28,12 +28,12 @@ function CoinTransactionHistory({ wallet, loading = false }) {
       <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-            <Receipt className="h-5 w-5 text-[#2563EB]" />
+            <Receipt className="h-5 w-5 text-[#1558C9]" />
             Coin Transaction History ({transactions.length})
           </h2>
           <Link
             to="/coins"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1045A1]"
           >
             <Coins className="h-3.5 w-3.5" />
             Buy Coins
@@ -46,7 +46,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
             <div className="h-14 rounded-xl skeleton-shimmer" />
           </div>
         ) : transactions.length === 0 ? (
-          <p className="mt-5 rounded-xl border border-dashed border-blue-200 bg-[#F8FAFC] p-6 text-center text-sm text-slate-500">
+          <p className="mt-5 rounded-xl border border-dashed border-blue-200 bg-[#F4F7FB] p-6 text-center text-sm text-slate-500">
             No coin transactions yet. Purchased coins and episode unlocks will appear here.
           </p>
         ) : (
@@ -63,7 +63,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         isCredit
                           ? 'bg-emerald-50 text-emerald-600'
-                          : 'bg-blue-50 text-[#2563EB]'
+                          : 'bg-blue-50 text-[#1558C9]'
                       }`}
                     >
                       {isCredit ? (
@@ -78,7 +78,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                           {tx.episodeName || tx.description}
                         </p>
                         {tx.type === 'admin_grant' && (
-                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
+                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#1045A1]">
                             Admin{tx.performedByName ? ` • ${tx.performedByName}` : ''}
                           </span>
                         )}
@@ -93,7 +93,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                   <div className="text-right">
                     <p
                       className={`font-display text-sm font-extrabold ${
-                        isCredit ? 'text-emerald-600' : 'text-[#1D4ED8]'
+                        isCredit ? 'text-emerald-600' : 'text-[#1045A1]'
                       }`}
                     >
                       {isCredit ? '+' : '-'}
@@ -115,7 +115,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
         {/* Coin Purchase History */}
         <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue">
           <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
-            <Sparkles className="h-4.5 w-4.5 text-[#2563EB]" />
+            <Sparkles className="h-4.5 w-4.5 text-[#1558C9]" />
             Coin Purchase History ({purchases.length})
           </h3>
           {purchases.length === 0 ? (
@@ -127,7 +127,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
               {purchases.map((order) => (
                 <div
                   key={order.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-[#F8FAFC] px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-[#F4F7FB] px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-slate-900">
@@ -138,7 +138,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-extrabold text-[#1D4ED8]">₹{order.amount}</p>
+                    <p className="text-xs font-extrabold text-[#1045A1]">₹{order.amount}</p>
                     <span
                       className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                         order.status === 'completed'
@@ -160,7 +160,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
         {/* Permanently Unlocked Premium Episodes */}
         <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue">
           <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
-            <Unlock className="h-4.5 w-4.5 text-[#2563EB]" />
+            <Unlock className="h-4.5 w-4.5 text-[#1558C9]" />
             Unlocked Premium Episodes ({unlockedItems.length})
           </h3>
           {unlockedItems.length === 0 ? (
@@ -179,7 +179,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                   <Link
                     key={u.id}
                     to={targetUrl}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-[#F8FAFC] px-3.5 py-2.5 transition hover:border-[#2563EB] hover:bg-blue-50/40"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-[#F4F7FB] px-3.5 py-2.5 transition hover:border-[#1558C9] hover:bg-blue-50/40"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-xs font-bold text-slate-900">{u.title}</p>
@@ -187,7 +187,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                         Unlocked {formatTxDate(u.unlockedAt)}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
+                    <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-[#1045A1]">
                       {u.coinsSpent} Coins
                     </span>
                   </Link>

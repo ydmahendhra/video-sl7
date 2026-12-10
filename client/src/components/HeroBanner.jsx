@@ -46,7 +46,7 @@ export default function HeroBanner({ items = [] }) {
 
   if (!items.length) {
     return (
-      <section className="relative overflow-hidden rounded-2xl border border-blue-200 bg-gradient-to-br from-[#0B1B3B] via-[#1E3A8A] to-[#2563EB] p-8 text-white shadow-blueGlow sm:p-12">
+      <section className="relative overflow-hidden rounded-2xl border border-blue-200 bg-gradient-to-br from-[#030407] via-[#0D3478] to-[#1558C9] p-8 text-white shadow-blueGlow sm:p-12">
         <div className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-16 left-1/3 h-64 w-64 rounded-full bg-sky-300/20 blur-3xl" />
         <div className="relative max-w-2xl">
@@ -63,7 +63,7 @@ export default function HeroBanner({ items = [] }) {
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
               to="/donghua"
-              className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-[#0B1B3B] shadow-md transition hover:bg-blue-50"
+              className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-[#030407] shadow-md transition hover:bg-blue-50"
             >
               Browse Donghua
             </Link>
@@ -85,7 +85,7 @@ export default function HeroBanner({ items = [] }) {
   const watchPath = isMovie ? `/watch/movie/${current.id}` : `/watch/${current.id}/1`;
 
   return (
-    <section className="relative h-[430px] w-full overflow-hidden rounded-2xl border border-blue-200 bg-[#0B1B3B] shadow-blueGlow sm:h-[490px]">
+    <section className="relative h-[430px] w-full overflow-hidden rounded-2xl border border-blue-200 bg-[#030407] shadow-blueGlow sm:h-[490px]">
       {/* Banner Backdrop */}
       <img
         src={getOptimizedImageUrl(current.banner || current.cover || current.poster, 1280)}
@@ -96,21 +96,21 @@ export default function HeroBanner({ items = [] }) {
       />
 
       {/* Deep Blue Cinema Gradients for Crisp White Text Readability */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B3B] via-[#0B1B3B]/85 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0B1B3B] via-transparent to-[#0B1B3B]/40" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#030407] via-[#030407]/85 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#030407] via-transparent to-[#030407]/40" />
 
       {/* Content Overlay */}
       <div className="absolute inset-0 flex items-end sm:items-center">
         <div className="max-w-2xl p-6 sm:p-10 lg:p-12">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[#2563EB] px-3 py-0.5 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm">
+            <span className="rounded-full bg-[#1558C9] px-3 py-0.5 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm">
               Featured {isMovie ? 'Donghua Movie' : 'Donghua'}
             </span>
-            <span className="flex items-center gap-1 rounded-full border border-white/20 bg-[#0B1B3B]/80 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur">
-              <Star className="h-3.5 w-3.5 fill-sky-300 text-sky-300" />
+            <span className="flex items-center gap-1 rounded-full border border-white/20 bg-[#030407]/80 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur">
+              <Star className="h-3.5 w-3.5 fill-[#D4FF24] text-[#D4FF24]" />
               {current.rating || '8.5'}
             </span>
-            <span className="rounded-full border border-sky-300/40 bg-sky-400/20 px-2.5 py-0.5 text-xs font-semibold text-sky-200">
+            <span className="rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-2.5 py-0.5 text-xs font-semibold text-[#D4FF24]">
               {current.subDub || 'SUB • DUB'}
             </span>
           </div>
@@ -138,16 +138,16 @@ export default function HeroBanner({ items = [] }) {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               to={watchPath}
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#2563EB] to-[#38BDF8] px-6 py-3 text-sm font-bold text-white shadow-lg transition hover:scale-[1.02] hover:brightness-110"
+              className="inline-flex items-center gap-2 rounded-full bg-[#D4FF24] px-6 py-3 text-sm font-extrabold text-[#030407] shadow-lg transition hover:scale-[1.02] hover:brightness-95"
             >
               <Play className="h-4 w-4 fill-current" />
               Watch Now
             </Link>
             <Link
               to={detailPath}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#0B1B3B] shadow-md transition hover:bg-blue-50"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#030407] shadow-md transition hover:bg-blue-50"
             >
-              <Info className="h-4 w-4 text-[#2563EB]" />
+              <Info className="h-4 w-4 text-[#1558C9]" />
               Details
             </Link>
           </div>
@@ -161,7 +161,7 @@ export default function HeroBanner({ items = [] }) {
             <button
               type="button"
               onClick={() => setActiveIndex((prev) => (prev - 1 + items.length) % items.length)}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0B1B3B]/80 text-white transition hover:border-white hover:bg-[#2563EB]"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#030407]/80 text-white transition hover:border-white hover:bg-[#1558C9]"
               aria-label="Previous Featured Donghua"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -169,7 +169,7 @@ export default function HeroBanner({ items = [] }) {
             <button
               type="button"
               onClick={() => setActiveIndex((prev) => (prev + 1) % items.length)}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0B1B3B]/80 text-white transition hover:border-white hover:bg-[#2563EB]"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#030407]/80 text-white transition hover:border-white hover:bg-[#1558C9]"
               aria-label="Next Featured Donghua"
             >
               <ChevronRight className="h-4 w-4" />
@@ -184,7 +184,7 @@ export default function HeroBanner({ items = [] }) {
                 onClick={() => setActiveIndex(idx)}
                 aria-label={`Slide ${idx + 1}`}
                 className={`h-1.5 rounded-full transition-all ${
-                  idx === activeIndex ? 'w-7 bg-[#38BDF8]' : 'w-2 bg-white/40 hover:bg-white/70'
+                  idx === activeIndex ? 'w-7 bg-[#D4FF24]' : 'w-2 bg-white/40 hover:bg-white/70'
                 }`}
               />
             ))}

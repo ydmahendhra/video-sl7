@@ -19,10 +19,10 @@ import DonghuaCard from '../components/DonghuaCard';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 
 const AVATAR_THEMES = [
-  'from-[#1D4ED8] to-[#38BDF8]',
-  'from-[#0B1B3B] to-[#2563EB]',
-  'from-[#2563EB] to-[#60A5FA]',
-  'from-[#0284C7] to-[#38BDF8]',
+  'from-[#1045A1] to-[#D4FF24]',
+  'from-[#030407] to-[#1558C9]',
+  'from-[#1558C9] to-[#3B7BE8]',
+  'from-[#0284C7] to-[#D4FF24]',
 ];
 
 export default function UserPage() {
@@ -123,7 +123,7 @@ export default function UserPage() {
   return (
     <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
       {/* Header Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-blue-200 bg-gradient-to-r from-[#0B1B3B] to-[#1D4ED8] p-6 text-white shadow-blueGlow sm:p-8">
+      <section className="relative overflow-hidden rounded-3xl border border-blue-200 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
             <div
@@ -137,16 +137,16 @@ export default function UserPage() {
                   {account?.displayName}
                 </h1>
                 {account?.role === 'admin' ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#0B1B3B]">
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#2563EB]" />
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#030407]">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#1558C9]" />
                     Admin
                   </span>
                 ) : (
                   <Link
                     to="/wallet"
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-0.5 text-xs font-extrabold text-amber-200 transition hover:bg-amber-400/30"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-2.5 py-0.5 text-xs font-extrabold text-[#D4FF24] transition hover:bg-[#D4FF24]/30"
                   >
-                    <Coins className="h-3.5 w-3.5 text-amber-300" />
+                    <Coins className="h-3.5 w-3.5 text-[#D4FF24]" />
                     {coinBalance} Coins
                   </Link>
                 )}
@@ -162,7 +162,7 @@ export default function UserPage() {
                 className="group flex items-center justify-between gap-3 rounded-xl bg-white/10 p-2.5 transition hover:bg-white/20"
               >
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-[#0B1B3B] shadow">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4FF24] text-[#030407] shadow">
                     <Coins className="h-5 w-5" />
                   </span>
                   <div>
@@ -174,7 +174,7 @@ export default function UserPage() {
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white group-hover:bg-white group-hover:text-[#0B1B3B]">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white group-hover:bg-white group-hover:text-[#030407]">
                   <Wallet className="h-3 w-3" />
                   Open
                 </span>
@@ -193,9 +193,9 @@ export default function UserPage() {
 
               <Link
                 to="/coins"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2 text-xs font-extrabold text-[#1D4ED8] shadow-sm transition hover:bg-blue-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-2 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95"
               >
-                <Coins className="h-3.5 w-3.5 text-amber-500" />
+                <Coins className="h-3.5 w-3.5 text-[#030407]" />
                 Buy Coins
               </Link>
             </div>
@@ -223,7 +223,7 @@ export default function UserPage() {
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -236,7 +236,7 @@ export default function UserPage() {
                   <select
                     value={preferredLanguage}
                     onChange={(e) => setPreferredLanguage(e.target.value)}
-                    className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
                   >
                     <option value="Tamil">Tamil</option>
                     <option value="Chinese">Chinese</option>
@@ -250,7 +250,7 @@ export default function UserPage() {
                     rows={3}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
-                    className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1558C9] focus:bg-white focus:outline-none"
                   />
                 </div>
 
@@ -266,7 +266,7 @@ export default function UserPage() {
                         onClick={() => setAvatarColor(theme)}
                         className={`h-8 w-8 rounded-full bg-gradient-to-tr ${theme} ring-2 transition ${
                           avatarColor === theme
-                            ? 'scale-110 ring-[#2563EB] ring-offset-2'
+                            ? 'scale-110 ring-[#1558C9] ring-offset-2'
                             : 'ring-transparent opacity-75'
                         }`}
                       />
@@ -279,7 +279,7 @@ export default function UserPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#1558C9] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#1045A1]"
             >
               <Save className="h-3.5 w-3.5" />
               {saving ? 'Saving...' : 'Save Changes'}
@@ -291,7 +291,7 @@ export default function UserPage() {
         <section className="rounded-2xl border border-blue-100 bg-white p-6 shadow-cardBlue lg:col-span-7">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-              <Clock className="h-5 w-5 text-[#2563EB]" />
+              <Clock className="h-5 w-5 text-[#1558C9]" />
               Continue Watching ({history.length})
             </h2>
             {history.length > 0 && (
@@ -319,7 +319,7 @@ export default function UserPage() {
                 return (
                   <div
                     key={entry.contentId}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-[#F8FAFC] p-3"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-[#F4F7FB] p-3"
                   >
                     <Link to={targetUrl} className="flex min-w-0 flex-1 items-center gap-3">
                       <img
@@ -331,7 +331,7 @@ export default function UserPage() {
                         className="h-14 w-10 rounded-lg object-cover"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-display text-sm font-bold text-slate-900 hover:text-[#2563EB]">
+                        <p className="truncate font-display text-sm font-bold text-slate-900 hover:text-[#1558C9]">
                           {entry.contentTitle}
                         </p>
                         <p className="text-xs text-slate-500">
@@ -344,7 +344,7 @@ export default function UserPage() {
                     <div className="flex items-center gap-2">
                       <Link
                         to={targetUrl}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-[#2563EB] hover:bg-[#2563EB] hover:text-white"
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-[#1558C9] hover:bg-[#1558C9] hover:text-white"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
                       </Link>
@@ -372,7 +372,7 @@ export default function UserPage() {
       {/* Watchlist */}
       <section>
         <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-bold text-slate-900">
-          <Bookmark className="h-5 w-5 text-[#2563EB]" />
+          <Bookmark className="h-5 w-5 text-[#1558C9]" />
           My Saved Watchlist ({watchlist.length})
         </h2>
         {watchlist.length === 0 ? (

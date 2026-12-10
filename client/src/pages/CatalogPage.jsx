@@ -133,7 +133,7 @@ export default function CatalogPage({
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}
               placeholder="Search Donghua or Movies by title, genre..."
-              className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1558C9] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -142,7 +142,7 @@ export default function CatalogPage({
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#1558C9] focus:bg-white focus:outline-none"
               >
                 <option value="all">All Content</option>
                 <option value="donghua">Donghua Only</option>
@@ -156,7 +156,7 @@ export default function CatalogPage({
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-[#1558C9] focus:bg-white focus:outline-none"
               >
                 <option value="all">All Status</option>
                 <option value="Ongoing">Ongoing</option>
@@ -170,7 +170,7 @@ export default function CatalogPage({
             <select
               value={selectedGenre}
               onChange={(e) => setSelectedGenre(e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm font-medium text-slate-800 focus:border-[#2563EB] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#F4F7FB] py-2.5 pl-9 pr-3 text-sm font-medium text-slate-800 focus:border-[#1558C9] focus:bg-white focus:outline-none"
             >
               {availableGenres.map((genre) => (
                 <option key={genre} value={genre}>

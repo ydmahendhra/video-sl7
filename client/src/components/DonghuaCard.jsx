@@ -14,7 +14,7 @@ function DonghuaCard({ item, badgeText }) {
   return (
     <Link
       to={detailPath}
-      className="group relative flex flex-col overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[#2563EB] hover:shadow-blueGlow"
+      className="group relative flex flex-col overflow-hidden rounded-xl border border-blue-100 bg-white shadow-cardBlue transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[#1558C9] hover:shadow-blueGlow"
     >
       {/* Poster Container */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-blue-50">
@@ -28,21 +28,21 @@ function DonghuaCard({ item, badgeText }) {
         />
 
         {/* Subtle Dark Blue Bottom Scrim for Poster Overlay Readability */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0B1B3B]/90 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#030407]/90 via-transparent to-transparent" />
 
         {/* Top Left Tag */}
         <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
           {badgeText ? (
-            <span className="rounded-md bg-[#2563EB] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+            <span className="rounded-md bg-[#1558C9] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
               {badgeText}
             </span>
           ) : isMovie ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#1D4ED8] shadow">
+            <span className="inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#1045A1] shadow">
               <Film className="h-2.5 w-2.5" />
               Movie
             </span>
           ) : (
-            <span className="rounded-md bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow">
+            <span className="rounded-md bg-[#1558C9] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow">
               Donghua
             </span>
           )}
@@ -50,30 +50,30 @@ function DonghuaCard({ item, badgeText }) {
 
         {/* Top Right Badge */}
         {isMovie && data.accessType === 'premium' ? (
-          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-[#0B1B3B] px-2 py-0.5 text-[10px] font-extrabold text-amber-300 shadow">
+          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold text-[#D4FF24] shadow">
             <Coins className="h-2.5 w-2.5" />
             {data.coinPrice || 10}
           </span>
         ) : (
-          <span className="absolute right-2.5 top-2.5 rounded-md border border-white/25 bg-[#0B1B3B]/85 px-2 py-0.5 text-[10px] font-medium text-white">
+          <span className="absolute right-2.5 top-2.5 rounded-md border border-white/25 bg-[#030407]/85 px-2 py-0.5 text-[10px] font-medium text-white">
             {data.subDub || 'SUB • DUB'}
           </span>
         )}
 
         {/* Hover Play Overlay */}
-        <div className="absolute inset-0 flex items-center justify-center bg-[#0B1B3B]/40 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#2563EB] shadow-xl transition-transform duration-300 group-hover:scale-110">
+        <div className="absolute inset-0 flex items-center justify-center bg-[#030407]/40 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#1558C9] shadow-xl transition-transform duration-300 group-hover:scale-110">
             <Play className="ml-0.5 h-5 w-5 fill-current" />
           </span>
         </div>
 
         {/* Bottom Metadata Overlay */}
         <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-xs font-medium text-white">
-          <span className="flex items-center gap-1 rounded bg-[#0B1B3B]/85 px-1.5 py-0.5">
-            <Star className="h-3 w-3 fill-sky-300 text-sky-300" />
+          <span className="flex items-center gap-1 rounded bg-[#030407]/85 px-1.5 py-0.5">
+            <Star className="h-3 w-3 fill-[#D4FF24] text-[#D4FF24]" />
             {data.rating || '8.0'}
           </span>
-          <span className="rounded bg-[#0B1B3B]/85 px-1.5 py-0.5 text-[11px]">
+          <span className="rounded bg-[#030407]/85 px-1.5 py-0.5 text-[11px]">
             {isMovie ? data.duration || 'Movie' : `EP ${data.episodeCount || data.totalEpisodes || 0}`}
           </span>
         </div>
@@ -82,7 +82,7 @@ function DonghuaCard({ item, badgeText }) {
       {/* Info Footer */}
       <div className="flex flex-1 flex-col justify-between p-3">
         <div>
-          <h3 className="line-clamp-1 font-display text-sm font-bold text-slate-900 transition-colors group-hover:text-[#2563EB]">
+          <h3 className="line-clamp-1 font-display text-sm font-bold text-slate-900 transition-colors group-hover:text-[#1558C9]">
             {data.title}
           </h3>
           <p className="mt-1 line-clamp-1 text-xs text-slate-500">
@@ -94,7 +94,7 @@ function DonghuaCard({ item, badgeText }) {
           <span>{data.releaseYear}</span>
           <span
             className={`font-semibold ${
-              data.status === 'Ongoing' ? 'text-[#2563EB]' : 'text-emerald-600'
+              data.status === 'Ongoing' ? 'text-[#1558C9]' : 'text-emerald-600'
             }`}
           >
             {isMovie ? (data.accessType === 'premium' ? `${data.coinPrice || 10} Coins` : 'Free') : data.status}

@@ -3,15 +3,15 @@
 @tailwind utilities;
 
 :root {
-  --brand-navy: #0b1b3b;
-  --brand-royal: #1d4ed8;
-  --brand-blue: #2563eb;
-  --brand-sky: #38bdf8;
-  --brand-ice: #eff6ff;
-  --brand-border: #dbeafe;
+  --brand-obsidian: #030407;
+  --brand-cobalt: #1558c9;
+  --brand-cobalt-dark: #1045a1;
+  --brand-volt: #d4ff24;
+  --brand-ice: #eef3fc;
+  --brand-border: #dce6f9;
   --brand-surface: #ffffff;
-  --brand-bg: #f8fafc;
-  --brand-text: #0f172a;
+  --brand-bg: #f4f7fb;
+  --brand-text: #030407;
 }
 
 @layer base {
@@ -26,23 +26,23 @@
   }
 }
 
-/* Custom crisp Blue + White scrollbars */
+/* Custom #030407 / #1558C9 / #D4FF24 scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #eff6ff;
+  background: #eef3fc;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #93c5fd;
+  background: #1558c9;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2563eb;
+  background: #030407;
 }
 
 @keyframes shimmer {
@@ -55,7 +55,7 @@
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #e2e8f0 25%, #eff6ff 50%, #e2e8f0 75%);
+  background: linear-gradient(90deg, #e2e8f0 25%, #eef3fc 50%, #e2e8f0 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
 }

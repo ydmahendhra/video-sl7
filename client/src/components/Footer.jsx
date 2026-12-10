@@ -6,7 +6,7 @@ export default function Footer() {
   const { brandLogo } = useAuth();
 
   return (
-    <footer className="mt-20 border-t border-blue-900/40 bg-[#0B1B3B] text-blue-100">
+    <footer className="mt-20 border-t border-blue-900/40 bg-[#030407] text-blue-100">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand Column */}
@@ -29,21 +29,21 @@ export default function Footer() {
               <Link
                 to="/contact"
                 aria-label="Telegram Community"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#2563EB]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#1558C9]"
               >
                 <Send className="h-4 w-4" />
               </Link>
               <Link
                 to="/contact"
                 aria-label="Discord Community"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#2563EB]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#1558C9]"
               >
                 <MessageSquare className="h-4 w-4" />
               </Link>
               <Link
                 to="/contact"
                 aria-label="Support Email"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#2563EB]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#1558C9]"
               >
                 <Mail className="h-4 w-4" />
               </Link>
@@ -101,14 +101,14 @@ export default function Footer() {
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
-                <Link to="/dmca" className="font-semibold text-sky-300 transition hover:text-white">
+                <Link to="/dmca" className="font-semibold text-[#D4FF24] transition hover:text-white">
                   DMCA &amp; Copyright Policy
                 </Link>
               </li>
               <li>
                 <Link
                   to="/privacy"
-                  className="font-semibold text-sky-300 transition hover:text-white"
+                  className="font-semibold text-[#D4FF24] transition hover:text-white"
                 >
                   Privacy Policy
                 </Link>
@@ -137,19 +137,19 @@ export default function Footer() {
             </p>
             <Link
               to="/contact"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#0B1B3B] shadow-sm transition hover:bg-blue-50"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-blue-50"
             >
-              <Mail className="h-3.5 w-3.5 text-[#2563EB]" />
+              <Mail className="h-3.5 w-3.5 text-[#1558C9]" />
               Need Support? Contact Us
             </Link>
           </div>
         </div>
 
         {/* Disclaimer Bar */}
-        <div className="mt-10 rounded-xl border border-blue-800/70 bg-[#07132B] px-4 py-3.5">
+        <div className="mt-10 rounded-xl border border-blue-800/70 bg-[#07090F] px-4 py-3.5">
           <div className="flex flex-col gap-2 text-xs text-blue-200 sm:flex-row sm:items-center sm:justify-between">
             <p className="flex items-start gap-2 leading-relaxed sm:items-center">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-sky-300 sm:mt-0" />
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24] sm:mt-0" />
               <span>
                 <strong className="text-white">Disclaimer:</strong> This site{' '}
                 <strong className="text-white">DONGHUA TAMIL</strong> does not host or store any

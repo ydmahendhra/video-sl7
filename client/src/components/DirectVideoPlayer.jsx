@@ -231,7 +231,7 @@ export default function DirectVideoPlayer({
             type="button"
             onClick={togglePlay}
             aria-label={`Play ${title || 'video'}`}
-            className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#2563EB]/95 text-white shadow-blueGlow transition duration-200 hover:scale-110 hover:bg-[#1D4ED8]"
+            className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#1558C9]/95 text-white shadow-blueGlow transition duration-200 hover:scale-110 hover:bg-[#1045A1]"
           >
             <Play className="h-7 w-7 fill-white ml-1" />
           </button>
@@ -239,7 +239,7 @@ export default function DirectVideoPlayer({
       </div>
 
       {/* Controls Bar */}
-      <div className="bg-gradient-to-t from-[#050C1C] via-[#0B1B3B]/95 to-transparent px-4 pb-3 pt-4">
+      <div className="bg-gradient-to-t from-[#030407] via-[#030407]/95 to-transparent px-4 pb-3 pt-4">
         <div className="mb-2 flex items-center gap-3">
           <span className="w-12 text-right font-mono text-[11px] text-blue-100">
             {formatTime(currentTime)}
@@ -252,7 +252,7 @@ export default function DirectVideoPlayer({
             value={currentTime}
             onChange={handleSeek}
             aria-label="Seek video"
-            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-white/20 accent-[#38BDF8]"
+            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-white/20 accent-[#D4FF24]"
           />
           <span className="w-12 font-mono text-[11px] text-blue-200">
             {formatTime(duration)}
@@ -265,7 +265,7 @@ export default function DirectVideoPlayer({
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#2563EB]"
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#1558C9]"
             >
               {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-white" />}
             </button>
@@ -311,15 +311,15 @@ export default function DirectVideoPlayer({
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
                 aria-label="Volume"
-                className="w-16 sm:w-20 cursor-pointer accent-[#2563EB]"
+                className="w-16 sm:w-20 cursor-pointer accent-[#1558C9]"
               />
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             {hasMultipleQualities && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-blue-400/20 bg-[#0B1B3B] px-2 py-1">
-                <Settings className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <div className="flex items-center gap-1.5 rounded-lg border border-blue-400/20 bg-[#030407] px-2 py-1">
+                <Settings className="h-3.5 w-3.5 text-[#D4FF24]" />
                 <span className="hidden text-[11px] font-medium text-blue-200 sm:inline">
                   Quality:
                 </span>
@@ -331,7 +331,7 @@ export default function DirectVideoPlayer({
                       onClick={() => handleQualityChange(idx)}
                       className={`rounded-md px-2 py-0.5 text-xs font-bold transition ${
                         idx === selectedIdx
-                          ? 'bg-[#2563EB] text-white'
+                          ? 'bg-[#1558C9] text-white'
                           : 'text-blue-100 hover:bg-white/10'
                       }`}
                     >
@@ -347,7 +347,7 @@ export default function DirectVideoPlayer({
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#2563EB]"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#1558C9]"
               >
                 {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
               </button>
