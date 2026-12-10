@@ -138,8 +138,8 @@ coinPackageSchema.index({ active: 1, sortOrder: 1 });
 const paymentConfigSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'default', unique: true, trim: true },
-    merchantUpiId: { type: String, default: '', trim: true },
-    merchantName: { type: String, default: 'DONGHUA TAMIL', trim: true },
+    merchantUpiId: { type: String, default: 'paytm.s1lll7z@pty', trim: true },
+    merchantName: { type: String, default: 'M Vasudevan', trim: true },
     verificationProvider: {
       type: String,
       enum: ['none', 'razorpay', 'cashfree', 'custom_webhook'],
