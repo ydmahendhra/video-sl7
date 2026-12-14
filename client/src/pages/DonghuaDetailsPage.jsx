@@ -15,6 +15,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import EmptyState from '../components/EmptyState';
+import { AdsterraUnit, ResponsiveAdBanner } from '../components/AdsterraSlot';
 
 export default function DonghuaDetailsPage({ isMovieMode = false }) {
   const { id } = useParams();
@@ -313,6 +314,14 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
           )}
         </section>
       )}
+
+      {/* Responsive Details Page Ad Placement */}
+      <section className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
+        <ResponsiveAdBanner />
+        <div className="flex justify-center">
+          <AdsterraUnit unitKey="rect300x250" />
+        </div>
+      </section>
     </main>
   );
 }

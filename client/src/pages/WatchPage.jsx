@@ -17,6 +17,7 @@ import {
 import VideoPlayer from '../components/VideoPlayer';
 import DonghuaCard from '../components/DonghuaCard';
 import CommentsSection from '../components/CommentsSection';
+import { AdsterraUnit, ResponsiveAdBanner } from '../components/AdsterraSlot';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
@@ -641,8 +642,18 @@ export default function WatchPage({ isMovieMode = false }) {
               )}
             </div>
           )}
+
+          {/* Sidebar Ads (non-intrusive, balanced with left column height) */}
+          <div className="flex flex-col items-center gap-6 pt-2">
+            <AdsterraUnit unitKey="rect300x250" />
+            <AdsterraUnit unitKey="sky160x300" className="hidden lg:flex xl:hidden" />
+            <AdsterraUnit unitKey="sky160x600" className="hidden xl:flex" />
+          </div>
         </aside>
       </div>
+
+      {/* Responsive Banner Between Player/Comments & Related */}
+      <ResponsiveAdBanner className="mt-10" />
 
       {/* Related Section */}
       {related.length > 0 && (

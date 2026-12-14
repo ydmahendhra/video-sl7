@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import DonghuaCard from '../components/DonghuaCard';
 import EmptyState from '../components/EmptyState';
 import { SkeletonGrid } from '../components/SkeletonCard';
+import { ResponsiveAdBanner } from '../components/AdsterraSlot';
 
 export default function CatalogPage({
   title,
@@ -206,6 +207,9 @@ export default function CatalogPage({
           }
         />
       )}
+
+      {/* Bottom Responsive Ad Banner */}
+      <ResponsiveAdBanner className="mt-10" />
     </main>
   );
 }

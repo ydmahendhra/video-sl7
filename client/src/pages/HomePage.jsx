@@ -8,6 +8,7 @@ import HeroBanner from '../components/HeroBanner';
 import DonghuaCard from '../components/DonghuaCard';
 import EmptyState from '../components/EmptyState';
 import { SkeletonGrid } from '../components/SkeletonCard';
+import { AdsterraUnit, ResponsiveAdBanner } from '../components/AdsterraSlot';
 
 const SectionHeader = memo(function SectionHeader({
   icon: Icon,
@@ -241,6 +242,9 @@ export default function HomePage() {
         </section>
       )}
 
+      {/* Responsive Mid-Page Ad Banner */}
+      <ResponsiveAdBanner />
+
       {/* Popular Donghua */}
       <section>
         <SectionHeader
@@ -287,6 +291,11 @@ export default function HomePage() {
             description="Admins can add Donghua Movies with Rumble or YouTube playback links."
           />
         )}
+      </section>
+
+      {/* Bottom Balanced Ad Slot */}
+      <section className="flex justify-center pt-2">
+        <AdsterraUnit unitKey="rect300x250" />
       </section>
     </main>
   );
