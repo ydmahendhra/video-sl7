@@ -120,7 +120,7 @@ export default function CoinWalletPage() {
                 {goldBalance} Gold · {silverBalance} Silver
               </h1>
               <p className="mt-1 text-xs text-blue-100">
-                Earn Silver Coins free by watching ads • Purchase Gold Coins via Cashfree
+                Earn Silver Coins free by watching ads • Buy Gold Coins to unlock premium episodes
               </p>
             </div>
           </div>

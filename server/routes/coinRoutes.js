@@ -182,7 +182,7 @@ async function verifyAndCompleteCoinPurchase(
     coinType: 'gold',
     coins: completedOrder.coins,
     type: 'purchase',
-    description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Gold Coins via Cashfree)`,
+    description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Gold Coins)`,
     purchaseId: completedOrder._id,
   });
 
@@ -666,9 +666,9 @@ router.post('/orders', requireAuth, async (req, res) => {
       gatewayError,
       message: config.cashfreeConfigured
         ? paymentSessionId
-          ? 'Cashfree order created. Proceed to Cashfree checkout to complete payment.'
-          : gatewayError || 'Could not initialize Cashfree payment session.'
-        : 'Cashfree credentials (CASHFREE_CLIENT_ID & CASHFREE_CLIENT_SECRET) are not configured in backend environment variables yet.',
+          ? 'Payment order created. Click Pay Now to complete your purchase.'
+          : gatewayError || 'Unable to start payment right now.'
+        : 'Online payments are temporarily unavailable. Please try again later.',
     });
   } catch (err) {
     console.error('Create coin order error:', err);

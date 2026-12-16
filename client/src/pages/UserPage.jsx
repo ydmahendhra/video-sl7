@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bookmark,
   CheckCircle2,
@@ -32,6 +32,8 @@ const AVATAR_THEMES = [
 
 export default function UserPage() {
   const { account, setAccount } = useAuth();
+  const [searchParams] = useSearchParams();
+  const activeCoinFocus = searchParams.get('coin');
 
   const [displayName, setDisplayName] = useState(account?.displayName || '');
   const [bio, setBio] = useState(account?.bio || '');
@@ -130,6 +132,14 @@ export default function UserPage() {
     }
   }
 
+  useEffect(() => {
+    if (activeCoinFocus === 'silver') {
+      document.getElementById('silver-coins-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (activeCoinFocus === 'gold') {
+      document.getElementById('gold-coins-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [activeCoinFocus]);
+
   const silverBalance = wallet?.silverBalance ?? account?.silverBalance ?? 0;
   const totalSilverEarned = wallet?.totalSilverEarned ?? account?.totalSilverEarned ?? 0;
   const totalSilverSpent = wallet?.totalSilverSpent ?? account?.totalSilverSpent ?? 0;
@@ -215,13 +225,32 @@ export default function UserPage() {
                     Admin
                   </span>
                 ) : (
-                  <Link
-                    to="/wallet"
-                    className="inline-flex items-center gap-1 rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-2.5 py-0.5 text-xs font-extrabold text-[#D4FF24] transition hover:bg-[#D4FF24]/30"
-                  >
-                    <Coins className="h-3.5 w-3.5 text-[#D4FF24]" />
-                    {goldBalance} Gold · {silverBalance} Silver
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        document
+                          .getElementById('silver-coins-section')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-slate-300/40 bg-slate-200/15 px-2.5 py-0.5 text-xs font-extrabold text-slate-100 transition hover:bg-slate-200/25"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-slate-200" />
+                      {silverBalance} Silver
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        document
+                          .getElementById('gold-coins-section')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-400/15 px-2.5 py-0.5 text-xs font-extrabold text-amber-300 transition hover:bg-amber-400/25"
+                    >
+                      <Coins className="h-3.5 w-3.5 text-amber-300" />
+                      {goldBalance} Gold
+                    </button>
+                  </div>
                 )}
               </div>
               <p className="mt-1 text-xs text-blue-200">Mobile: {account?.mobileNumber}</p>
@@ -440,9 +469,17 @@ export default function UserPage() {
       {/* Dual Coin Balance, Watch Ads & Earn Silver, Buy Gold Coins */}
       {account?.role === 'user' && (
         <section className="space-y-6">
-          {/* Color-Coded Dual Coin Balance Section */}
+          {/* Color-Coded Clickable Dual Coin Balance Section */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-slate-300/35 bg-gradient-to-br from-[#0B0E17] to-slate-800/35 p-5 shadow-cardBlue">
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById('silver-coins-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="rounded-2xl border border-slate-300/35 bg-gradient-to-br from-[#0B0E17] to-slate-800/35 p-5 text-left shadow-cardBlue transition hover:border-slate-200/60"
+            >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-300/35 bg-slate-200/15 text-slate-200">
@@ -450,13 +487,16 @@ export default function UserPage() {
                   </span>
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                      Silver Balance
+                      Silver Coins
                     </p>
                     <p className="font-display text-2xl font-extrabold text-white">
                       {silverBalance} Silver Coins
                     </p>
                   </div>
                 </div>
+                <span className="rounded-lg bg-slate-200/10 px-2.5 py-1 text-[11px] font-bold text-slate-200">
+                  Earn Free
+                </span>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
                 <div className="rounded-xl border border-slate-300/15 bg-[#030407]/60 px-3 py-2">
@@ -468,9 +508,17 @@ export default function UserPage() {
                   <strong className="text-slate-100">{totalSilverSpent} Silver</strong>
                 </div>
               </div>
-            </div>
+            </button>
 
-            <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#0B0E17] to-amber-500/15 p-5 shadow-cardBlue">
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById('gold-coins-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#0B0E17] to-amber-500/15 p-5 text-left shadow-cardBlue transition hover:border-amber-300/70"
+            >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/15 text-amber-300">
@@ -478,13 +526,16 @@ export default function UserPage() {
                   </span>
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                      Gold Balance
+                      Gold Coins
                     </p>
                     <p className="font-display text-2xl font-extrabold text-amber-300">
                       {goldBalance} Gold Coins
                     </p>
                   </div>
                 </div>
+                <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-300">
+                  Buy Coins
+                </span>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
                 <div className="rounded-xl border border-amber-400/15 bg-[#030407]/60 px-3 py-2">
@@ -496,14 +547,19 @@ export default function UserPage() {
                   <strong className="text-amber-200">{totalSpent} Gold</strong>
                 </div>
               </div>
-            </div>
+            </button>
           </div>
 
           {/* Watch Ads & Earn Silver Coins */}
-          <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />
+          <div id="silver-coins-section" className="scroll-mt-24">
+            <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />
+          </div>
 
           {/* Buy Gold Coins directly inside User Panel */}
-          <div className="rounded-2xl border border-amber-400/35 bg-[#0B0E17] p-6 shadow-cardBlue">
+          <div
+            id="gold-coins-section"
+            className="scroll-mt-24 rounded-2xl border border-amber-400/35 bg-[#0B0E17] p-6 shadow-cardBlue"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
@@ -511,7 +567,7 @@ export default function UserPage() {
                   Buy Gold Coins
                 </h2>
                 <p className="mt-0.5 text-xs text-[#8496B8]">
-                  Purchase Gold Coins securely via Cashfree without leaving your panel
+                  Select a Gold Coin package to complete your purchase securely
                 </p>
               </div>
               <div className="inline-flex rounded-xl border border-[#1C2640] bg-[#030407] p-1">

@@ -149,7 +149,7 @@ export default function CashfreeCheckoutModal({
         }
       }
     } catch (err) {
-      setError(err.message || 'Could not refresh Cashfree payment status.');
+      setError(err.message || 'Could not refresh payment status.');
     } finally {
       setChecking(false);
     }
@@ -171,7 +171,7 @@ export default function CashfreeCheckoutModal({
       }
       await handleManualRefresh();
     } catch (err) {
-      setError(err?.message || 'Unable to open Cashfree checkout.');
+      setError(err?.message || 'Unable to open payment window.');
     } finally {
       setLaunching(false);
     }
@@ -208,15 +208,15 @@ export default function CashfreeCheckoutModal({
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Cashfree Payment Checkout"
+      aria-label="Payment Details"
     >
       <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#1558C9]/50 bg-[#0B0E17] p-6 text-white shadow-blueGlow sm:p-7">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#1C2640] pb-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9]/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6DA2FF]">
-              <CreditCard className="h-3 w-3 text-[#D4FF24]" />
-              CASHFREE OFFICIAL CHECKOUT
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+              <CreditCard className="h-3 w-3 text-amber-300" />
+              PAYMENT DETAILS
             </span>
             <h2 className="mt-2 font-display text-xl font-extrabold text-white">
               {order.packageName} — {order.coins} Coins
@@ -267,12 +267,12 @@ export default function CashfreeCheckoutModal({
           <div className="mt-6 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 p-6 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
             <h3 className="mt-3 font-display text-xl font-extrabold text-white">
-              Payment Verified!
+              Payment Successful
             </h3>
             <p className="mt-1 text-sm text-emerald-200">
-              +{order.coins} Coins have been credited to your wallet automatically.
+              +{order.coins} Gold Coins have been credited to your wallet.
             </p>
-            <p className="mt-2 text-xs text-[#94A3C0]">Redirecting to your Coin Wallet...</p>
+            <p className="mt-2 text-xs text-[#94A3C0]">Updating your wallet...</p>
           </div>
         ) : ['failed', 'expired', 'cancelled'].includes(order.status) ? (
           <div className="mt-6 rounded-2xl border border-rose-500/35 bg-rose-500/15 p-6 text-center">
@@ -282,7 +282,7 @@ export default function CashfreeCheckoutModal({
             </h3>
             <p className="mt-1 text-xs text-rose-200">
               {order.failureReason ||
-                'No coins were deducted or credited. Please try starting a new Cashfree payment.'}
+                'No coins were deducted or credited. Please try again.'}
             </p>
             <button
               type="button"
@@ -295,16 +295,16 @@ export default function CashfreeCheckoutModal({
         ) : (
           <div className="mt-5 space-y-4">
             <div className="rounded-2xl border border-[#1558C9]/35 bg-[#111624] p-5 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1558C9]/20 text-[#D4FF24]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-300">
                 <Globe className="h-7 w-7" />
               </div>
               <h3 className="mt-3 text-sm font-bold text-white">
-                Secure Cashfree Payment Gateway ({countryLabel})
+                Buy Gold Coins ({countryLabel})
               </h3>
               <p className="mt-1 text-xs text-[#94A3C0]">
                 {order.paymentCountry === 'LK'
-                  ? 'Supports Sri Lanka international cards & methods enabled on your Cashfree merchant account.'
-                  : 'Supports GPay / UPI, Debit/Credit Cards, NetBanking, and Wallets via Cashfree.'}
+                  ? 'Supports international cards and approved payment methods.'
+                  : 'Supports UPI, Debit/Credit Cards, NetBanking, and Wallets.'}
               </p>
 
               {cashfreeConfigured && paymentSessionId ? (
@@ -312,18 +312,18 @@ export default function CashfreeCheckoutModal({
                   type="button"
                   disabled={launching}
                   onClick={handleLaunchCashfree}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
+                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
                 >
                   <ExternalLink className="h-4 w-4" />
                   {launching
-                    ? 'Opening Cashfree Checkout...'
-                    : `Pay ${formatAmount(order.amount, order.currency)} via Cashfree`}
+                    ? 'Processing Payment...'
+                    : `Pay Now — ${formatAmount(order.amount, order.currency)}`}
                 </button>
               ) : (
-                <div className="mt-4 rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3 text-xs text-[#E8EEFF]">
+                <div className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/10 p-3 text-xs text-[#E8EEFF]">
                   {cashfreeConfigured
-                    ? error || 'Cashfree session could not be initialized for this currency.'
-                    : 'Cashfree credentials (CASHFREE_CLIENT_ID & CASHFREE_CLIENT_SECRET) are not configured in backend environment variables yet.'}
+                    ? error || 'Unable to start payment right now. Please try again.'
+                    : 'Online payments are temporarily unavailable. Please try again later.'}
                 </div>
               )}
             </div>
@@ -347,10 +347,9 @@ export default function CashfreeCheckoutModal({
             </div>
 
             <div className="flex items-start gap-2 rounded-xl border border-[#1558C9]/30 bg-[#1558C9]/10 px-3.5 py-2.5 text-[11px] text-[#CBD5E8]">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24]" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
               <span>
-                Coins are credited automatically only after Cashfree confirms payment via signed
-                webhook (`x-webhook-signature`) or Order Fetch API.
+                Gold Coins are credited automatically once your payment is verified.
               </span>
             </div>
 

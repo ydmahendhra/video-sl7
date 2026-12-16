@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Coins, LogIn, LogOut, Menu, Search, ShieldCheck, User, X } from 'lucide-react';
+import { Coins, LogIn, LogOut, Menu, Search, ShieldCheck, Sparkles, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
@@ -101,12 +101,20 @@ export default function Navbar() {
               ) : (
                 <>
                   <Link
-                    to="/wallet"
-                    title="Coin Wallet"
-                    className="hidden items-center gap-1.5 rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-3 py-1.5 text-xs font-extrabold text-[#D4FF24] transition hover:border-[#D4FF24]/50 hover:bg-[#D4FF24]/25 sm:inline-flex"
+                    to="/user?coin=silver"
+                    title="Silver Coins — Watch Ads & Earn"
+                    className="hidden items-center gap-1.5 rounded-full border border-slate-300/40 bg-slate-200/15 px-2.5 py-1.5 text-xs font-extrabold text-slate-100 transition hover:border-slate-200 hover:bg-slate-200/25 sm:inline-flex"
                   >
-                    <Coins className="h-3.5 w-3.5 text-[#D4FF24]" />
-                    <span>{account.coinBalance ?? 0}</span>
+                    <Sparkles className="h-3.5 w-3.5 text-slate-200" />
+                    <span>{account.silverBalance ?? 0}</span>
+                  </Link>
+                  <Link
+                    to="/user?coin=gold"
+                    title="Gold Coins — Buy & Unlock"
+                    className="hidden items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-400/15 px-2.5 py-1.5 text-xs font-extrabold text-amber-300 transition hover:border-amber-300 hover:bg-amber-400/25 sm:inline-flex"
+                  >
+                    <Coins className="h-3.5 w-3.5 text-amber-300" />
+                    <span>{account.goldBalance ?? account.coinBalance ?? 0}</span>
                   </Link>
                   <Link
                     to="/user"
@@ -204,12 +212,20 @@ export default function Navbar() {
                 ) : (
                   <>
                     <Link
-                      to="/wallet"
+                      to="/user?coin=silver"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-3 py-2 text-xs font-extrabold text-[#D4FF24]"
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-300/40 bg-slate-200/15 px-3 py-2 text-xs font-extrabold text-slate-100"
                     >
-                      <Coins className="h-4 w-4 text-[#D4FF24]" />
-                      {account.coinBalance ?? 0}
+                      <Sparkles className="h-4 w-4 text-slate-200" />
+                      {account.silverBalance ?? 0}
+                    </Link>
+                    <Link
+                      to="/user?coin=gold"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-400/15 px-3 py-2 text-xs font-extrabold text-amber-300"
+                    >
+                      <Coins className="h-4 w-4 text-amber-300" />
+                      {account.goldBalance ?? account.coinBalance ?? 0}
                     </Link>
                     <Link
                       to="/user"

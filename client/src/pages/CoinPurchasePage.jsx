@@ -40,7 +40,7 @@ export default function CoinPurchasePage() {
   const [successBanner, setSuccessBanner] = useState('');
   const [error, setError] = useState(() => {
     if (searchParams.get('payment') === 'failed') {
-      return searchParams.get('reason') || 'Cashfree payment was not completed. No coins were credited.';
+      return searchParams.get('reason') || 'Payment was not completed. No coins were credited.';
     }
     return '';
   });
@@ -115,7 +115,7 @@ export default function CoinPurchasePage() {
       const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
       setCheckoutData(res);
     } catch (err) {
-      setError(err.message || 'Unable to create Cashfree checkout order.');
+      setError(err.message || 'Unable to create payment order.');
     } finally {
       setSubmitting(false);
     }
@@ -133,7 +133,7 @@ export default function CoinPurchasePage() {
           : prev
       );
       setSuccessBanner(
-        `Cashfree payment verified! +${completedOrder.coins} Coins credited to your wallet.`
+        `Payment Successful! +${completedOrder.coins} Gold Coins credited to your wallet.`
       );
       setTimeout(() => {
         setCheckoutData(null);
@@ -158,16 +158,16 @@ export default function CoinPurchasePage() {
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#030407] via-[#0E1E3F] to-[#1558C9] p-6 text-white shadow-blueGlow sm:p-10">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D4FF24]/15 px-3 py-1 text-xs font-bold text-[#D4FF24]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Donghua Tamil Coin Store · Powered by Cashfree
+              Donghua Tamil Gold Coin Store
             </span>
             <h1 className="mt-3 font-display text-3xl font-extrabold sm:text-4xl">
-              Buy Coins for Premium Episodes
+              Buy Gold Coins
             </h1>
             <p className="mt-2 max-w-xl text-sm text-blue-100">
-              Select a coin package, pay securely through Cashfree (India &amp; Sri Lanka), and
-              unlock Premium Donghua episodes automatically.
+              Select a Gold Coin package, complete your payment securely, and unlock Premium Donghua
+              episodes.
             </p>
           </div>
 
@@ -225,8 +225,8 @@ export default function CoinPurchasePage() {
             </h2>
             <p className="mt-0.5 text-xs text-[#8496B8]">
               {paymentCountry === 'LK'
-                ? `Sri Lanka — Cashfree International Checkout (${sriLankaCurrency})`
-                : 'India — Cashfree Checkout (INR ₹)'}
+                ? `Sri Lanka — International Payment (${sriLankaCurrency})`
+                : 'India — INR ₹'}
             </p>
           </div>
 
@@ -318,7 +318,7 @@ export default function CoinPurchasePage() {
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
                       }`}
                     >
-                      {submitting && isSelected ? 'Preparing...' : 'Pay with Cashfree'}
+                      {submitting && isSelected ? 'Processing Payment...' : 'Pay Now'}
                     </button>
                   </div>
                 </div>
@@ -339,11 +339,10 @@ export default function CoinPurchasePage() {
                 </span>
                 <div>
                   <h2 className="font-display text-xl font-bold text-white">
-                    Cashfree Official Checkout (
-                    {paymentCountry === 'LK' ? 'Sri Lanka' : 'India'})
+                    Payment Details ({paymentCountry === 'LK' ? 'Sri Lanka' : 'India'})
                   </h2>
                   <p className="text-xs text-[#8496B8]">
-                    Server-verified payment processing exclusively via Cashfree
+                    Fast and secure Gold Coin checkout
                   </p>
                 </div>
               </div>
@@ -379,31 +378,30 @@ export default function CoinPurchasePage() {
               </div>
 
               <div className="flex items-start gap-2.5 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 p-4 text-xs text-[#CBD5E8]">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#D4FF24]" />
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                 <p>
-                  All payments are processed exclusively through Cashfree and verified on the backend
-                  before coins are credited to your wallet.
+                  All payments are verified securely before Gold Coins are credited to your wallet.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col justify-between rounded-2xl border border-[#1C2640] bg-[#111624] p-5 lg:col-span-5">
               <div>
-                <h3 className="font-display text-sm font-bold text-white">Payment Gateway</h3>
+                <h3 className="font-display text-sm font-bold text-white">Payment Summary</h3>
                 <p className="mt-1 text-xs text-[#8496B8]">
                   {paymentCountry === 'LK'
-                    ? 'International payments for Sri Lanka via Cashfree'
-                    : 'Indian payments via Cashfree (GPay / UPI, Cards, NetBanking)'}
+                    ? 'International cards & supported methods'
+                    : 'UPI, Debit/Credit Cards, NetBanking & Wallets'}
                 </p>
 
                 <div className="mt-4 space-y-2.5">
                   <div className="flex items-center justify-between rounded-xl border border-[#1558C9] bg-[#0B0E17] px-4 py-3 text-xs font-bold text-[#E8EEFF]">
                     <span className="inline-flex items-center gap-2">
-                      <CreditCard className="h-4 w-4 text-[#D4FF24]" />
-                      Cashfree Payment Gateway
+                      <CreditCard className="h-4 w-4 text-amber-300" />
+                      Secure Online Payment
                     </span>
                     <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] text-[#6DA2FF]">
-                      {paymentConfig?.cashfreeConfigured ? 'Ready' : 'Keys Pending'}
+                      {paymentConfig?.cashfreeConfigured ? 'Ready' : 'Unavailable'}
                     </span>
                   </div>
                 </div>
@@ -417,7 +415,7 @@ export default function CoinPurchasePage() {
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1558C9] py-3 text-xs font-extrabold text-white shadow-sm hover:bg-[#1045A1]"
                   >
                     <Lock className="h-4 w-4" />
-                    Sign In to Pay via Cashfree
+                    Sign In to Buy Gold Coins
                   </Link>
                 ) : account.role === 'admin' ? (
                   <p className="rounded-xl border border-[#1558C9]/35 bg-[#0B0E17] p-3 text-center text-xs font-semibold text-[#94A3C0]">
@@ -428,12 +426,12 @@ export default function CoinPurchasePage() {
                     type="button"
                     disabled={submitting}
                     onClick={() => handleStartAirpayCheckout()}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4FF24] py-3 text-xs font-extrabold text-[#030407] shadow-voltGlow transition hover:brightness-95 disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
                   >
                     <CreditCard className="h-4 w-4" />
                     {submitting
-                      ? 'Preparing Cashfree Checkout...'
-                      : `Pay ${formatPkgPrice(selectedPkg)} via Cashfree (${selectedPkg.coins} Coins)`}
+                      ? 'Processing Payment...'
+                      : `Pay Now — ${formatPkgPrice(selectedPkg)} (${selectedPkg.coins} Gold Coins)`}
                   </button>
                 )}
               </div>
@@ -442,7 +440,7 @@ export default function CoinPurchasePage() {
         </section>
       )}
 
-      {/* Cashfree Checkout Modal */}
+      {/* Payment Modal */}
       {checkoutData && (
         <CashfreeCheckoutModal
           checkoutData={checkoutData}
