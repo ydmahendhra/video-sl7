@@ -46,7 +46,11 @@ async function getEffectivePaymentConfig() {
   const orderExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.orderExpiryMinutes) || 15));
 
   const adsEnabled = doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true;
-  const smartLinkUrl = String(doc?.smartLinkUrl || process.env.SMART_LINK_URL || '').trim();
+  const smartLinkUrl = String(
+    doc?.smartLinkUrl ||
+      process.env.SMART_LINK_URL ||
+      'https://araplhn.org/4/2e9be3a52aa5a6a77c9f27d700ca2f47'
+  ).trim();
   const silverRewardPerAd = Math.min(1000, Math.max(1, Math.floor(Number(doc?.silverRewardPerAd) || 5)));
   const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
   const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds) || 30)));

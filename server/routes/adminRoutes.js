@@ -1398,7 +1398,11 @@ router.get('/payment-config', async (req, res) => {
       usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
       adsEnabled: doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true,
-      smartLinkUrl: String(doc?.smartLinkUrl || process.env.SMART_LINK_URL || '').trim(),
+      smartLinkUrl: String(
+        doc?.smartLinkUrl ||
+          process.env.SMART_LINK_URL ||
+          'https://araplhn.org/4/2e9be3a52aa5a6a77c9f27d700ca2f47'
+      ).trim(),
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,
       adCooldownSeconds: Number(doc?.adCooldownSeconds) ?? 30,
