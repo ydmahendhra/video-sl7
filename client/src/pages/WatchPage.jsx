@@ -15,6 +15,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import VideoPlayer from '../components/VideoPlayer';
+import VideoPreRollAd from '../components/VideoPreRollAd';
 import DonghuaCard from '../components/DonghuaCard';
 import CommentsSection from '../components/CommentsSection';
 import { AdsterraUnit, ResponsiveAdBanner } from '../components/AdsterraSlot';
@@ -39,8 +40,13 @@ export default function WatchPage({ isMovieMode = false }) {
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState('');
   const [savedInWatchlist, setSavedInWatchlist] = useState(false);
+  const [preRollCompleted, setPreRollCompleted] = useState(false);
 
   const lastSavedRef = useRef(0);
+
+  useEffect(() => {
+    setPreRollCompleted(false);
+  }, [isMovieMode, donghuaId, movieId, episodeNumber]);
 
   const currentEpNum = isMovieMode ? 1 : Number(episodeNumber) || episodes[0]?.episodeNumber || 1;
   const activeEpisodeMeta = useMemo(() => {
@@ -466,22 +472,33 @@ export default function WatchPage({ isMovieMode = false }) {
               </div>
             </div>
           ) : activePlaybackDoc ? (
-            <VideoPlayer
-              provider={activePlaybackDoc.videoProvider}
-              videoUrl={activePlaybackDoc.videoUrl}
-              videoId={activePlaybackDoc.videoId}
-              embedUrl={activePlaybackDoc.embedUrl}
-              playbackError={activePlaybackDoc.playbackError}
-              sources={activePlaybackDoc.sources}
-              poster={item.banner || item.poster}
-              title={
-                isMovieMode
-                  ? `${item.title} — Donghua Movie`
-                  : `${item.title} — EP ${activeEpisodeMeta?.episodeNumber}`
-              }
-              onProgressUpdate={handleProgressUpdate}
-              onRetry={verifyPlaybackAccess}
-            />
+            !preRollCompleted ? (
+              <VideoPreRollAd
+                title={
+                  isMovieMode
+                    ? `${item.title} — Donghua Movie`
+                    : `${item.title} — EP ${activeEpisodeMeta?.episodeNumber}`
+                }
+                onComplete={() => setPreRollCompleted(true)}
+              />
+            ) : (
+              <VideoPlayer
+                provider={activePlaybackDoc.videoProvider}
+                videoUrl={activePlaybackDoc.videoUrl}
+                videoId={activePlaybackDoc.videoId}
+                embedUrl={activePlaybackDoc.embedUrl}
+                playbackError={activePlaybackDoc.playbackError}
+                sources={activePlaybackDoc.sources}
+                poster={item.banner || item.poster}
+                title={
+                  isMovieMode
+                    ? `${item.title} — Donghua Movie`
+                    : `${item.title} — EP ${activeEpisodeMeta?.episodeNumber}`
+                }
+                onProgressUpdate={handleProgressUpdate}
+                onRetry={verifyPlaybackAccess}
+              />
+            )
           ) : (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#1558C9]/40 bg-[#0B0E17] p-6 text-center shadow-cardBlue">
               <Tv className="h-10 w-10 text-blue-300" />
@@ -706,6 +723,9 @@ export default function WatchPage({ isMovieMode = false }) {
           </div>
         </section>
       )}
+
+      {/* Bottom Responsive Ad Banner */}
+      <ResponsiveAdBanner className="mt-10" />
     </main>
   );
 }

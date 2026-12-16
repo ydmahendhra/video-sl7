@@ -269,6 +269,9 @@ export default function HomePage() {
         )}
       </section>
 
+      {/* Responsive Banner Between Series & Movies */}
+      <ResponsiveAdBanner />
+
       {/* Donghua Movies */}
       <section>
         <SectionHeader

@@ -258,6 +258,11 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
         </div>
       </div>
 
+      {/* High-Visibility Banner Below Hero */}
+      <div className="mx-auto mt-8 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <ResponsiveAdBanner />
+      </div>
+
       {/* Episodes List (Series Only) */}
       {!isMovieMode && (
         <section className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">

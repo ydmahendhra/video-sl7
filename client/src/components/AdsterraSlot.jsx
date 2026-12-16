@@ -73,12 +73,16 @@ function buildAdSrcDoc(unit) {
 </html>`;
 }
 
-export function AdsterraUnit({ unitKey, className = '', label = 'Sponsored' }) {
+export function AdsterraUnit({ unitKey, className = '', label = 'Sponsored', immediate = false }) {
   const unit = ADSTERRA_UNITS[unitKey];
   const containerRef = useRef(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(immediate);
 
   useEffect(() => {
+    if (immediate) {
+      setVisible(true);
+      return undefined;
+    }
     const el = containerRef.current;
     if (!el || visible) return undefined;
 

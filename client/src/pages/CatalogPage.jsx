@@ -183,6 +183,9 @@ export default function CatalogPage({
         </div>
       </div>
 
+      {/* Top Responsive Ad Banner */}
+      <ResponsiveAdBanner className="mb-8" />
+
       {error && (
         <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/15 p-4 text-sm text-rose-300">
           {error}
