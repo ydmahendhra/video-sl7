@@ -35,13 +35,28 @@ async function ensureSeedData() {
     CoinPackage.estimatedDocumentCount(),
   ]);
 
+  const officialPackages = [
+    { name: 'Starter Pack', baseCoins: 65, bonusCoins: 0, coins: 65, priceInr: 39, currency: 'INR', badge: '', sortOrder: 1, active: true },
+    { name: 'Mid Pack', baseCoins: 131, bonusCoins: 10, coins: 141, priceInr: 79, currency: 'INR', badge: '+10 Bonus', sortOrder: 2, active: true },
+    { name: 'Value Pack', baseCoins: 198, bonusCoins: 20, coins: 218, priceInr: 119, currency: 'INR', badge: 'Best Value', sortOrder: 3, active: true },
+  ];
+
+  await CoinPackage.deleteMany({
+    $or: [
+      { coins: { $in: [30, 60, 100, 200, 500] } },
+      { name: { $nin: officialPackages.map((p) => p.name) } },
+    ],
+  });
+
+  for (const pkg of officialPackages) {
+    await CoinPackage.findOneAndUpdate(
+      { name: pkg.name },
+      { $set: pkg },
+      { upsert: true, new: true }
+    );
+  }
   if (coinPackageCount === 0) {
-    await CoinPackage.insertMany([
-      { name: 'Starter Pack', coins: 65, priceInr: 39, currency: 'INR', badge: '', sortOrder: 1 },
-      { name: 'Mid Pack', coins: 141, priceInr: 79, currency: 'INR', badge: '+10 Bonus', sortOrder: 2 },
-      { name: 'Value Pack', coins: 218, priceInr: 119, currency: 'INR', badge: '+20 Bonus', sortOrder: 3 },
-    ]);
-    console.log('[Seed] Seeded default Gold coin packages');
+    console.log('[Seed] Seeded official Gold coin packages');
   }
 
   // Migrate any legacy Donghua records only if both new collections are still empty

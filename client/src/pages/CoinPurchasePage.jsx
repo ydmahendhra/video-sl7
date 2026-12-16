@@ -262,49 +262,82 @@ export default function CoinPurchasePage() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="h-56 rounded-2xl skeleton-shimmer" />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-72 rounded-2xl skeleton-shimmer" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             {packages.map((pkg) => {
               const isSelected = selectedPkg?.id === pkg.id;
+              const bonus = Number(pkg.bonusCoins) || 0;
+              const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
+              const isBestValue = pkg.badge === 'Best Value' || Number(pkg.priceInr) === 119;
               return (
                 <div
                   key={pkg.id}
                   onClick={() => setSelectedPkg(pkg)}
-                  className={`relative flex cursor-pointer flex-col justify-between rounded-2xl border p-5 transition ${
+                  className={`relative flex cursor-pointer flex-col justify-between rounded-2xl border p-6 transition ${
                     isSelected
-                      ? 'border-[#1558C9] bg-[#1558C9]/15 ring-2 ring-[#1558C9]/35 shadow-blueGlow'
-                      : 'border-[#1C2640] bg-[#0B0E17] shadow-cardBlue hover:border-[#1558C9]'
+                      ? 'border-amber-400 bg-gradient-to-b from-amber-400/15 to-[#0B0E17] ring-2 ring-amber-400/40 shadow-lg'
+                      : isBestValue
+                        ? 'border-amber-400/60 bg-gradient-to-b from-amber-400/10 to-[#0B0E17] shadow-cardBlue hover:border-amber-400'
+                        : 'border-[#1C2640] bg-[#0B0E17] shadow-cardBlue hover:border-amber-400/50'
                   }`}
                 >
-                  {pkg.badge && (
-                    <span className="absolute -top-2.5 right-4 rounded-full bg-[#D4FF24] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#030407] shadow">
-                      {pkg.badge}
+                  {(pkg.badge || isBestValue) && (
+                    <span
+                      className={`absolute -top-3 right-4 rounded-full px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wide shadow ${
+                        isBestValue
+                          ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407]'
+                          : 'bg-amber-400/20 border border-amber-400/50 text-amber-300'
+                      }`}
+                    >
+                      {isBestValue ? 'Best Value' : pkg.badge}
                     </span>
                   )}
 
                   <div>
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1558C9] to-[#030407] text-[#D4FF24] shadow-md">
-                      <Coins className="h-6 w-6" />
-                    </div>
-                    <p className="mt-4 text-xs font-semibold text-[#8496B8]">{pkg.name}</p>
-                    <h3 className="mt-1 font-display text-2xl font-extrabold text-white">
-                      {pkg.coins} Coins
-                    </h3>
-                    <p className="mt-1 text-xs font-medium text-[#6DA2FF]">{formatPerCoin(pkg)}</p>
-                  </div>
-
-                  <div className="mt-5 border-t border-[#1C2640] pt-4">
-                    <div className="mb-3 flex items-baseline justify-between">
-                      <span className="text-xs text-[#8496B8]">Price</span>
-                      <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
+                    <div className="flex items-center justify-between">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-400/20 to-[#030407] text-amber-300 shadow-md">
+                        <Coins className="h-6 w-6" />
+                      </div>
+                      <span className="font-display text-3xl font-extrabold text-white">
                         {formatPkgPrice(pkg)}
                       </span>
                     </div>
+
+                    <p className="mt-4 text-xs font-bold uppercase tracking-wider text-amber-200/80">
+                      {pkg.name}
+                    </p>
+                    <h3 className="mt-1 font-display text-2xl font-extrabold text-amber-300">
+                      {pkg.coins} Gold Coins
+                    </h3>
+
+                    <div className="mt-4 space-y-2 rounded-xl border border-white/10 bg-[#030407]/60 p-3 text-xs">
+                      <div className="flex items-center justify-between text-[#94A3C0]">
+                        <span>Base Coins</span>
+                        <span className="font-bold text-white">{base} Coins</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[#94A3C0]">
+                        <span>Bonus Coins</span>
+                        <span
+                          className={`font-extrabold ${
+                            bonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'
+                          }`}
+                        >
+                          {bonus > 0 ? `+${bonus} Bonus` : '0'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-white/10 pt-2 font-bold">
+                        <span className="text-amber-200">Total Gold Coins</span>
+                        <span className="text-amber-300">{pkg.coins} Coins</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5">
                     <button
                       type="button"
                       disabled={submitting}
@@ -312,13 +345,13 @@ export default function CoinPurchasePage() {
                         e.stopPropagation();
                         handleStartAirpayCheckout(pkg);
                       }}
-                      className={`w-full rounded-xl py-2.5 text-xs font-extrabold transition ${
-                        isSelected
-                          ? 'bg-[#D4FF24] text-[#030407] hover:brightness-95'
+                      className={`w-full rounded-xl py-3 text-xs font-extrabold transition ${
+                        isSelected || isBestValue
+                          ? 'bg-amber-400 text-[#030407] hover:brightness-95'
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
                       }`}
                     >
-                      {submitting && isSelected ? 'Processing Payment...' : 'Pay Now'}
+                      {submitting && isSelected ? 'Processing Payment...' : 'Buy Now'}
                     </button>
                   </div>
                 </div>
@@ -353,9 +386,14 @@ export default function CoinPurchasePage() {
                   <span className="font-bold text-white">{selectedPkg.name}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#94A3C0]">Coins to Credit</span>
-                  <span className="inline-flex items-center gap-1 font-extrabold text-[#D4FF24]">
-                    <Coins className="h-4 w-4 text-[#D4FF24]" />+{selectedPkg.coins} Coins
+                  <span className="text-[#94A3C0]">Total Gold Coins</span>
+                  <span className="inline-flex items-center gap-1 font-extrabold text-amber-300">
+                    <Coins className="h-4 w-4 text-amber-300" />+{selectedPkg.coins} Gold Coins
+                    {Number(selectedPkg.bonusCoins) > 0 && (
+                      <span className="ml-1 rounded bg-[#D4FF24]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#D4FF24]">
+                        +{selectedPkg.bonusCoins} Bonus
+                      </span>
+                    )}
                   </span>
                 </div>
                 {account && account.role !== 'admin' && (

@@ -603,7 +603,7 @@ export default function UserPage() {
                 No Gold Coin packages are active yet.
               </p>
             ) : (
-              <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
                   const displayPrice =
                     paymentCountry === 'LK'
@@ -611,33 +611,62 @@ export default function UserPage() {
                         ? `$${Number(pkg.priceUsd || pkg.priceInr / 84).toFixed(2)}`
                         : `LKR ${Number(pkg.priceLkr || Math.round(pkg.priceInr * 3.55)).toLocaleString()}`
                       : `₹${Number(pkg.priceInr).toLocaleString()}`;
+                  const bonus = Number(pkg.bonusCoins) || 0;
+                  const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
+                  const isBestValue = pkg.badge === 'Best Value' || Number(pkg.priceInr) === 119;
                   return (
                     <div
                       key={pkg.id}
-                      className="relative flex flex-col justify-between rounded-2xl border border-amber-400/25 bg-[#111624] p-4"
+                      className={`relative flex flex-col justify-between rounded-2xl border p-5 transition ${
+                        isBestValue
+                          ? 'border-amber-400/70 bg-gradient-to-b from-amber-400/10 to-[#111624] shadow-lg'
+                          : 'border-amber-400/25 bg-[#111624] hover:border-amber-400/50'
+                      }`}
                     >
-                      {pkg.badge && (
-                        <span className="absolute -top-2.5 right-3 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold text-[#030407]">
-                          {pkg.badge}
+                      {(pkg.badge || isBestValue) && (
+                        <span
+                          className={`absolute -top-2.5 right-3 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                            isBestValue
+                              ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407]'
+                              : 'border border-amber-400/40 bg-amber-400/20 text-amber-300'
+                          }`}
+                        >
+                          {isBestValue ? 'Best Value' : pkg.badge}
                         </span>
                       )}
                       <div>
-                        <p className="text-xs font-semibold text-[#94A3C0]">{pkg.name}</p>
-                        <p className="mt-1 font-display text-xl font-extrabold text-amber-300">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold uppercase tracking-wider text-amber-200/80">
+                            {pkg.name}
+                          </p>
+                          <span className="font-display text-xl font-extrabold text-white">
+                            {displayPrice}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-display text-xl font-extrabold text-amber-300">
                           {pkg.coins} Gold Coins
                         </p>
+                        <div className="mt-3 space-y-1.5 rounded-xl border border-white/10 bg-[#030407]/50 p-2.5 text-[11px]">
+                          <div className="flex items-center justify-between text-[#94A3C0]">
+                            <span>Base Coins</span>
+                            <span className="font-bold text-white">{base}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[#94A3C0]">
+                            <span>Bonus Coins</span>
+                            <span className={`font-extrabold ${bonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'}`}>
+                              {bonus > 0 ? `+${bonus} Bonus` : '0'}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
-                        <span className="font-display text-lg font-extrabold text-white">
-                          {displayPrice}
-                        </span>
+                      <div className="mt-4 border-t border-white/10 pt-3">
                         <button
                           type="button"
                           disabled={buyingPkgId === pkg.id}
                           onClick={() => handleBuyGoldPackage(pkg)}
-                          className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
+                          className="w-full rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
                         >
-                          {buyingPkgId === pkg.id ? 'Preparing...' : 'Buy Gold'}
+                          {buyingPkgId === pkg.id ? 'Preparing...' : 'Buy Now'}
                         </button>
                       </div>
                     </div>

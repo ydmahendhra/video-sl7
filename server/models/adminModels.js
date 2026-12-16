@@ -125,6 +125,8 @@ mediaAssetSchema.index({ kind: 1, createdAt: -1 });
 const coinPackageSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
+    baseCoins: { type: Number, default: 0, min: 0 },
+    bonusCoins: { type: Number, default: 0, min: 0 },
     coins: { type: Number, required: true, min: 1 },
     priceInr: { type: Number, required: true, min: 1 },
     priceLkr: { type: Number, default: 0, min: 0 },

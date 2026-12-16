@@ -97,10 +97,15 @@ function resolvePackageUsdPrice(pkg, usdExchangeRate = 84) {
 }
 
 function serializePackage(pkg, config = {}) {
+  const totalCoins = Number(pkg.coins) || 0;
+  const bonusCoins = Number(pkg.bonusCoins) || 0;
+  const baseCoins = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, totalCoins - bonusCoins);
   return {
     id: String(pkg._id),
     name: pkg.name,
-    coins: pkg.coins,
+    baseCoins,
+    bonusCoins,
+    coins: totalCoins,
     priceInr: pkg.priceInr,
     priceLkr: resolvePackageLkrPrice(pkg, config.lkrExchangeRate),
     priceUsd: resolvePackageUsdPrice(pkg, config.usdExchangeRate),
