@@ -70,6 +70,7 @@ const EMPTY_MOVIE_FORM = {
   cover: '',
   banner: '',
   accessType: 'free',
+  coinType: 'gold',
   coinPrice: 10,
   videoProvider: 'rumble',
   videoUrl: '',
@@ -83,6 +84,7 @@ const EMPTY_EPISODE_FORM = {
   duration: '24:00',
   thumbnail: '',
   accessType: 'free',
+  coinType: 'gold',
   coinPrice: 10,
   videoProvider: 'rumble',
   videoUrl: '',
@@ -507,6 +509,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         duration: episodeForm.duration,
         thumbnail: episodeForm.thumbnail,
         accessType: episodeForm.accessType,
+        coinType: episodeForm.coinType === 'silver' ? 'silver' : 'gold',
         coinPrice:
           episodeForm.accessType === 'premium'
             ? Math.max(1, Math.floor(Number(episodeForm.coinPrice) || 10))
@@ -550,6 +553,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       duration: ep.duration || '24:00',
       thumbnail: ep.thumbnail || '',
       accessType: ep.accessType || 'free',
+      coinType: ep.coinType === 'silver' ? 'silver' : 'gold',
       coinPrice: ep.coinPrice || 10,
       videoProvider: ep.videoProvider || 'rumble',
       videoUrl: ep.videoUrl || '',
@@ -578,6 +582,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         ...movieForm,
         releaseYear: Number(movieForm.releaseYear) || new Date().getFullYear(),
         rating: Number(movieForm.rating) || 8.0,
+        coinType: movieForm.coinType === 'silver' ? 'silver' : 'gold',
         coinPrice:
           movieForm.accessType === 'premium'
             ? Math.max(1, Math.floor(Number(movieForm.coinPrice) || 10))
@@ -616,6 +621,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       cover: movie.cover || '',
       banner: movie.banner || '',
       accessType: movie.accessType || 'free',
+      coinType: movie.coinType === 'silver' ? 'silver' : 'gold',
       coinPrice: movie.coinPrice || 10,
       videoProvider: movie.videoProvider || 'rumble',
       videoUrl: movie.videoUrl || '',
@@ -1234,25 +1240,51 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </div>
 
             {episodeForm.accessType === 'premium' && (
-              <div className="rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3.5">
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#E8EEFF]">
-                  <Coins className="h-3.5 w-3.5 text-amber-500" />
-                  Required Coin Price *
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={episodeForm.coinPrice}
-                  onChange={(e) =>
-                    setEpisodeForm({ ...episodeForm, coinPrice: e.target.value })
-                  }
-                  placeholder="e.g. 10, 20, or 30"
-                  className="w-full rounded-xl border border-[#D4FF24]/50 bg-[#111624] px-3 py-2 text-xs font-bold text-white focus:border-[#1558C9] focus:outline-none"
-                />
-                <p className="mt-1 text-[11px] text-[#94A3C0]">
-                  Users will spend this coin amount to unlock this episode permanently.
-                </p>
+              <div className="space-y-3 rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3.5">
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-[#E8EEFF]">
+                    Required Coin Type *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'gold', label: 'Gold Coins (Paid)' },
+                      { id: 'silver', label: 'Silver Coins (Ads)' },
+                    ].map((ct) => (
+                      <button
+                        key={ct.id}
+                        type="button"
+                        onClick={() => setEpisodeForm({ ...episodeForm, coinType: ct.id })}
+                        className={`rounded-xl border py-1.5 text-xs font-bold transition ${
+                          episodeForm.coinType === ct.id
+                            ? ct.id === 'gold'
+                              ? 'border-[#D4FF24] bg-[#D4FF24]/20 text-[#D4FF24]'
+                              : 'border-slate-200 bg-slate-200/20 text-white'
+                            : 'border-[#1558C9]/35 bg-[#111624] text-[#94A3C0]'
+                        }`}
+                      >
+                        {ct.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#E8EEFF]">
+                    <Coins className="h-3.5 w-3.5 text-amber-500" />
+                    Required Coin Price *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={episodeForm.coinPrice}
+                    onChange={(e) =>
+                      setEpisodeForm({ ...episodeForm, coinPrice: e.target.value })
+                    }
+                    placeholder="e.g. 10, 20, or 30"
+                    className="w-full rounded-xl border border-[#D4FF24]/50 bg-[#111624] px-3 py-2 text-xs font-bold text-white focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
               </div>
             )}
 
@@ -1497,20 +1529,49 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </div>
 
             {movieForm.accessType === 'premium' && (
-              <div className="rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3.5">
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#E8EEFF]">
-                  <Coins className="h-3.5 w-3.5 text-amber-500" />
-                  Required Coin Price *
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={movieForm.coinPrice}
-                  onChange={(e) => setMovieForm({ ...movieForm, coinPrice: e.target.value })}
-                  placeholder="e.g. 20 or 30"
-                  className="w-full rounded-xl border border-[#D4FF24]/50 bg-[#111624] px-3 py-2 text-xs font-bold text-white focus:border-[#1558C9] focus:outline-none"
-                />
+              <div className="space-y-3 rounded-xl border border-[#D4FF24]/35 bg-[#D4FF24]/10 p-3.5">
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-[#E8EEFF]">
+                    Required Coin Type *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'gold', label: 'Gold Coins (Paid)' },
+                      { id: 'silver', label: 'Silver Coins (Ads)' },
+                    ].map((ct) => (
+                      <button
+                        key={ct.id}
+                        type="button"
+                        onClick={() => setMovieForm({ ...movieForm, coinType: ct.id })}
+                        className={`rounded-xl border py-1.5 text-xs font-bold transition ${
+                          movieForm.coinType === ct.id
+                            ? ct.id === 'gold'
+                              ? 'border-[#D4FF24] bg-[#D4FF24]/20 text-[#D4FF24]'
+                              : 'border-slate-200 bg-slate-200/20 text-white'
+                            : 'border-[#1558C9]/35 bg-[#111624] text-[#94A3C0]'
+                        }`}
+                      >
+                        {ct.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#E8EEFF]">
+                    <Coins className="h-3.5 w-3.5 text-amber-500" />
+                    Required Coin Price *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={movieForm.coinPrice}
+                    onChange={(e) => setMovieForm({ ...movieForm, coinPrice: e.target.value })}
+                    placeholder="e.g. 20 or 30"
+                    className="w-full rounded-xl border border-[#D4FF24]/50 bg-[#111624] px-3 py-2 text-xs font-bold text-white focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
               </div>
             )}
 

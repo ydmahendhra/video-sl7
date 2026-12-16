@@ -17,8 +17,9 @@ const {
   uploadImageToCloud,
   isValidExternalImageUrl,
 } = require('../utils/cloudStorage');
-const { invalidateCatalogCache } = require('../utils/cache');
+const { invalidateCatalogCache, publicApiCache } = require('../utils/cache');
 const { getCashfreeEnvStatus } = require('../utils/cashfree');
+const { creditUserCoins, debitUserCoins } = require('../utils/coinService');
 
 const router = express.Router();
 
@@ -447,6 +448,7 @@ router.post('/movies', async (req, res) => {
       cover,
       banner,
       accessType: movieAccessType,
+      coinType: body.coinType === 'silver' ? 'silver' : 'gold',
       coinPrice: coinPriceCheck.coinPrice,
       videoProvider: videoResult.videoProvider,
       videoId: videoResult.videoId,
@@ -508,6 +510,9 @@ router.put('/movies/:id', async (req, res) => {
       }
       updates.accessType = nextAccess;
       updates.coinPrice = coinPriceCheck.coinPrice;
+    }
+    if (body.coinType !== undefined) {
+      updates.coinType = body.coinType === 'silver' ? 'silver' : 'gold';
     }
     if (body.featured !== undefined) updates.featured = Boolean(body.featured);
 
@@ -625,6 +630,7 @@ router.post('/episodes', async (req, res) => {
       thumbnail: sanitizeImageField(thumbnail, ''),
       duration: String(duration || '24:00').trim(),
       accessType: resolvedAccessType,
+      coinType: req.body?.coinType === 'silver' ? 'silver' : 'gold',
       coinPrice: coinPriceCheck.coinPrice,
       videoProvider: videoResult.videoProvider,
       videoId: videoResult.videoId,
@@ -682,6 +688,9 @@ router.put('/episodes/:id', async (req, res) => {
       }
       updates.accessType = nextAccess;
       updates.coinPrice = coinPriceCheck.coinPrice;
+    }
+    if (body.coinType !== undefined) {
+      updates.coinType = body.coinType === 'silver' ? 'silver' : 'gold';
     }
 
     if (
@@ -919,6 +928,7 @@ router.get('/users/:id', async (req, res) => {
         contentSlug: u.contentSlug,
         episodeNumber: u.episodeNumber,
         title: u.title,
+        coinType: u.coinType === 'silver' ? 'silver' : 'gold',
         coinsSpent: u.coinsSpent,
         unlockedAt: u.unlockedAt,
       })),
@@ -933,6 +943,7 @@ router.get('/users/:id', async (req, res) => {
       })),
       transactions: transactions.map((tx) => ({
         id: String(tx._id),
+        coinType: tx.coinType === 'silver' ? 'silver' : 'gold',
         type: tx.type,
         coins: tx.coins,
         direction: tx.direction,
@@ -956,6 +967,8 @@ router.post('/users/:id/coins', async (req, res) => {
     }
 
     const operation = req.body?.operation === 'deduct' ? 'deduct' : 'add';
+    const coinType = req.body?.coinType === 'silver' ? 'silver' : 'gold';
+    const coinLabel = coinType === 'silver' ? 'Silver Coins' : 'Gold Coins';
     const coins = Math.floor(Number(req.body?.coins));
     if (!Number.isFinite(coins) || coins < 1 || coins > 100000) {
       return res.status(400).json({ error: 'Enter a valid coin amount (1 - 100,000).' });
@@ -964,54 +977,49 @@ router.post('/users/:id/coins', async (req, res) => {
     const adminName = req.account?.displayName || 'Administrator';
     const defaultNote =
       operation === 'deduct'
-        ? `Admin Deducted ${coins} Coins`
-        : `Admin Added ${coins} Coins`;
+        ? `Admin Deducted ${coins} ${coinLabel}`
+        : `Admin Added ${coins} ${coinLabel}`;
     const note = String(req.body?.note || defaultNote).trim().slice(0, 120) || defaultNote;
 
-    const { User, CoinTransaction } = getUserModels();
+    let resultUser = null;
+    let tx = null;
 
-    let updated = null;
     if (operation === 'deduct') {
-      updated = await User.findOneAndUpdate(
-        { _id: req.params.id, coinBalance: { $gte: coins } },
-        { $inc: { coinBalance: -coins } },
-        { new: true }
-      );
-      if (!updated) {
-        const exists = await User.exists({ _id: req.params.id });
-        if (!exists) return res.status(404).json({ error: 'User not found' });
-        return res.status(400).json({ error: 'User does not have enough coins to deduct.' });
+      const debit = await debitUserCoins({
+        userId: req.params.id,
+        coinType,
+        coins,
+        type: 'admin_grant',
+        description: note,
+        performedByName: adminName,
+      });
+      if (!debit.ok) {
+        return res.status(debit.notFound ? 404 : 400).json({ error: debit.error });
       }
+      resultUser = debit.user;
+      tx = debit.transaction;
     } else {
-      updated = await User.findByIdAndUpdate(
-        req.params.id,
-        {
-          $inc: {
-            coinBalance: coins,
-            totalCoinsPurchased: coins,
-          },
-        },
-        { new: true }
-      );
-      if (!updated) {
+      const credit = await creditUserCoins({
+        userId: req.params.id,
+        coinType,
+        coins,
+        type: 'admin_grant',
+        description: note,
+        performedByName: adminName,
+        countAsEarnedOrPurchased: false,
+      });
+      if (!credit) {
         return res.status(404).json({ error: 'User not found' });
       }
+      resultUser = credit.user;
+      tx = credit.transaction;
     }
 
-    const tx = await CoinTransaction.create({
-      userId: updated._id,
-      type: 'admin_grant',
-      direction: operation === 'deduct' ? 'debit' : 'credit',
-      coins,
-      description: note,
-      performedByName: adminName,
-      balanceAfter: updated.coinBalance,
-    });
-
     res.json({
-      ...sanitizeAccount(updated),
+      ...sanitizeAccount(resultUser),
       transaction: {
         id: String(tx._id),
+        coinType: tx.coinType,
         type: tx.type,
         coins: tx.coins,
         direction: tx.direction,
@@ -1087,6 +1095,143 @@ router.delete('/users/:id', async (req, res) => {
  * COIN PACKAGES MANAGEMENT
  * =========================
  */
+router.get('/coins/stats', async (req, res) => {
+  try {
+    const { AdRewardSession, CoinTransaction, CoinPurchase, User } = getUserModels();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const [
+      totalAdClaims,
+      todayAdClaims,
+      rejectedAdCount,
+      recentAdSessions,
+      recentSilverTx,
+      recentGoldTx,
+      failedPayments,
+    ] = await Promise.all([
+      AdRewardSession.countDocuments({ status: 'claimed' }),
+      AdRewardSession.countDocuments({ status: 'claimed', claimedAt: { $gte: startOfDay } }),
+      AdRewardSession.countDocuments({
+        $or: [{ status: 'rejected' }, { rejectionReason: { $ne: '' } }],
+      }),
+      AdRewardSession.find({
+        $or: [{ status: 'claimed' }, { status: 'rejected' }, { rejectionReason: { $ne: '' } }],
+      })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean(),
+      CoinTransaction.find({ coinType: 'silver' }).sort({ createdAt: -1 }).limit(30).lean(),
+      CoinTransaction.find({ coinType: { $ne: 'silver' } }).sort({ createdAt: -1 }).limit(30).lean(),
+      CoinPurchase.find({ status: { $in: ['failed', 'expired'] } })
+        .sort({ createdAt: -1 })
+        .limit(15)
+        .lean(),
+    ]);
+
+    const userIds = [
+      ...new Set([
+        ...recentAdSessions.map((s) => String(s.userId)),
+        ...recentSilverTx.map((t) => String(t.userId)),
+        ...recentGoldTx.map((t) => String(t.userId)),
+        ...failedPayments.map((p) => String(p.userId)),
+      ]),
+    ];
+    const users = await User.find({ _id: { $in: userIds } })
+      .select('displayName mobileNumber')
+      .lean();
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+    const mapTx = (tx) => {
+      const u = userMap.get(String(tx.userId));
+      return {
+        id: String(tx._id),
+        userName: u?.displayName || 'User',
+        userMobile: u?.mobileNumber || '',
+        coinType: tx.coinType === 'silver' ? 'silver' : 'gold',
+        type: tx.type,
+        coins: tx.coins,
+        direction: tx.direction,
+        description: tx.description,
+        balanceAfter: tx.balanceAfter,
+        createdAt: tx.createdAt,
+      };
+    };
+
+    res.json({
+      adStats: {
+        totalAdClaims,
+        todayAdClaims,
+        rejectedAdCount,
+        recentSessions: recentAdSessions.map((s) => {
+          const u = userMap.get(String(s.userId));
+          return {
+            id: String(s._id),
+            sessionId: s.sessionId,
+            userName: u?.displayName || 'User',
+            userMobile: u?.mobileNumber || '',
+            rewardCoins: s.rewardCoins,
+            status: s.status,
+            rejectionReason: s.rejectionReason || '',
+            createdAt: s.claimedAt || s.createdAt,
+          };
+        }),
+      },
+      silverTransactions: recentSilverTx.map(mapTx),
+      goldTransactions: recentGoldTx.map(mapTx),
+      failedPayments: failedPayments.map((p) => {
+        const u = userMap.get(String(p.userId));
+        return {
+          id: String(p._id),
+          orderId: p.orderId,
+          userName: u?.displayName || 'User',
+          amount: p.amount,
+          currency: p.currency || 'INR',
+          status: p.status,
+          failureReason: p.failureReason || '',
+          createdAt: p.createdAt,
+        };
+      }),
+    });
+  } catch (err) {
+    console.error('Admin coin stats error:', err);
+    res.status(500).json({ error: 'Failed to load coin & ad statistics' });
+  }
+});
+
+router.post('/coins/packages', async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const coins = Math.floor(Number(req.body?.coins));
+    const priceInr = Math.floor(Number(req.body?.priceInr));
+    if (!name || !Number.isFinite(coins) || coins < 1 || !Number.isFinite(priceInr) || priceInr < 1) {
+      return res.status(400).json({ error: 'Package name, coins (>=1), and priceInr (>=1) are required.' });
+    }
+    const { CoinPackage } = getAdminModels();
+    const pkg = await CoinPackage.create({
+      name,
+      coins,
+      priceInr,
+      badge: String(req.body?.badge || '').trim(),
+      active: req.body?.active !== undefined ? Boolean(req.body.active) : true,
+      sortOrder: Number(req.body?.sortOrder) || 0,
+    });
+    invalidateCatalogCache();
+    res.status(201).json({
+      id: String(pkg._id),
+      name: pkg.name,
+      coins: pkg.coins,
+      priceInr: pkg.priceInr,
+      currency: pkg.currency || 'INR',
+      badge: pkg.badge || '',
+      active: Boolean(pkg.active),
+      sortOrder: pkg.sortOrder || 0,
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to create Gold Coin package' });
+  }
+});
+
 router.get('/coins/packages', async (req, res) => {
   try {
     const { CoinPackage } = getAdminModels();
@@ -1252,6 +1397,12 @@ router.get('/payment-config', async (req, res) => {
       lkrExchangeRate: Number(doc?.lkrExchangeRate) || 3.55,
       usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
+      adsEnabled: doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true,
+      smartLinkUrl: String(doc?.smartLinkUrl || process.env.SMART_LINK_URL || '').trim(),
+      silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
+      adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,
+      adCooldownSeconds: Number(doc?.adCooldownSeconds) ?? 30,
+      adDailyLimit: Number(doc?.adDailyLimit) || 20,
       envSecrets: getCashfreeEnvStatus(),
     });
   } catch {
@@ -1273,6 +1424,28 @@ router.put('/payment-config', async (req, res) => {
       Math.max(3, Math.floor(Number(req.body?.orderExpiryMinutes) || 15))
     );
 
+    const adsEnabled = req.body?.adsEnabled !== undefined ? Boolean(req.body.adsEnabled) : true;
+    const smartLinkUrl = String(req.body?.smartLinkUrl || '').trim().slice(0, 500);
+    if (smartLinkUrl && !/^https?:\/\//i.test(smartLinkUrl)) {
+      return res.status(400).json({ error: 'Smart Link URL must start with http:// or https://' });
+    }
+    const silverRewardPerAd = Math.min(
+      1000,
+      Math.max(1, Math.floor(Number(req.body?.silverRewardPerAd) || 5))
+    );
+    const adMinWatchSeconds = Math.min(
+      180,
+      Math.max(5, Math.floor(Number(req.body?.adMinWatchSeconds) || 15))
+    );
+    const adCooldownSeconds = Math.min(
+      3600,
+      Math.max(0, Math.floor(Number(req.body?.adCooldownSeconds) ?? 30))
+    );
+    const adDailyLimit = Math.min(
+      500,
+      Math.max(1, Math.floor(Number(req.body?.adDailyLimit) || 20))
+    );
+
     const { PaymentConfig } = getAdminModels();
     const updated = await PaymentConfig.findOneAndUpdate(
       { key: 'default' },
@@ -1286,10 +1459,17 @@ router.put('/payment-config', async (req, res) => {
           lkrExchangeRate,
           usdExchangeRate,
           orderExpiryMinutes,
+          adsEnabled,
+          smartLinkUrl,
+          silverRewardPerAd,
+          adMinWatchSeconds,
+          adCooldownSeconds,
+          adDailyLimit,
         },
       },
       { upsert: true, new: true }
     ).lean();
+    publicApiCache.delete('effective_payment_config');
 
     res.json({
       gateway: 'cashfree',
@@ -1300,6 +1480,12 @@ router.put('/payment-config', async (req, res) => {
       lkrExchangeRate: Number(updated.lkrExchangeRate) || 3.55,
       usdExchangeRate: Number(updated.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(updated.orderExpiryMinutes) || 15,
+      adsEnabled: Boolean(updated.adsEnabled),
+      smartLinkUrl: updated.smartLinkUrl || '',
+      silverRewardPerAd: Number(updated.silverRewardPerAd) || 5,
+      adMinWatchSeconds: Number(updated.adMinWatchSeconds) || 15,
+      adCooldownSeconds: Number(updated.adCooldownSeconds) ?? 30,
+      adDailyLimit: Number(updated.adDailyLimit) || 20,
       envSecrets: getCashfreeEnvStatus(),
     });
   } catch (err) {

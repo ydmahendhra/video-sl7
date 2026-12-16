@@ -60,7 +60,17 @@ export default function AdminPaymentsTab({ onNotice }) {
     lkrExchangeRate: 3.55,
     usdExchangeRate: 84,
     orderExpiryMinutes: 15,
+    adsEnabled: true,
+    smartLinkUrl: '',
+    silverRewardPerAd: 5,
+    adMinWatchSeconds: 15,
+    adCooldownSeconds: 30,
+    adDailyLimit: 20,
   });
+  const [packages, setPackages] = useState([]);
+  const [newPkg, setNewPkg] = useState({ name: '', coins: 50, priceInr: 90, badge: '' });
+  const [savingPkg, setSavingPkg] = useState(false);
+  const [coinStats, setCoinStats] = useState(null);
   const [envSecrets, setEnvSecrets] = useState({
     cashfreeConfigured: false,
     clientIdSet: false,
@@ -94,7 +104,11 @@ export default function AdminPaymentsTab({ onNotice }) {
   const loadConfig = useCallback(async () => {
     setLoadingConfig(true);
     try {
-      const data = await api.getAdminPaymentConfig();
+      const [data, pkgs, stats] = await Promise.all([
+        api.getAdminPaymentConfig(),
+        api.getAdminCoinPackages().catch(() => []),
+        api.getAdminCoinStats().catch(() => null),
+      ]);
       setConfig({
         cashfreeMode: data.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
         indiaEnabled: data.indiaEnabled !== false,
@@ -103,10 +117,18 @@ export default function AdminPaymentsTab({ onNotice }) {
         lkrExchangeRate: Number(data.lkrExchangeRate || 3.55),
         usdExchangeRate: Number(data.usdExchangeRate || 84),
         orderExpiryMinutes: Number(data.orderExpiryMinutes || 15),
+        adsEnabled: data.adsEnabled !== false,
+        smartLinkUrl: data.smartLinkUrl || '',
+        silverRewardPerAd: Number(data.silverRewardPerAd || 5),
+        adMinWatchSeconds: Number(data.adMinWatchSeconds || 15),
+        adCooldownSeconds: Number(data.adCooldownSeconds ?? 30),
+        adDailyLimit: Number(data.adDailyLimit || 20),
       });
       if (data.envSecrets) {
         setEnvSecrets(data.envSecrets);
       }
+      setPackages(Array.isArray(pkgs) ? pkgs : []);
+      setCoinStats(stats);
     } catch (err) {
       onNotice?.('error', err.message || 'Failed to load Cashfree configuration');
     } finally {
@@ -135,15 +157,47 @@ export default function AdminPaymentsTab({ onNotice }) {
         lkrExchangeRate: Number(res.lkrExchangeRate || 3.55),
         usdExchangeRate: Number(res.usdExchangeRate || 84),
         orderExpiryMinutes: Number(res.orderExpiryMinutes || 15),
+        adsEnabled: res.adsEnabled !== false,
+        smartLinkUrl: res.smartLinkUrl || '',
+        silverRewardPerAd: Number(res.silverRewardPerAd || 5),
+        adMinWatchSeconds: Number(res.adMinWatchSeconds || 15),
+        adCooldownSeconds: Number(res.adCooldownSeconds ?? 30),
+        adDailyLimit: Number(res.adDailyLimit || 20),
       });
       if (res.envSecrets) {
         setEnvSecrets(res.envSecrets);
       }
-      onNotice?.('success', 'Cashfree gateway settings saved.');
+      onNotice?.('success', 'Cashfree & Smart Link Ad settings saved.');
     } catch (err) {
       onNotice?.('error', err.message || 'Failed to save Cashfree settings');
     } finally {
       setSavingConfig(false);
+    }
+  };
+
+  const handleTogglePkg = async (pkg) => {
+    try {
+      const updated = await api.updateAdminCoinPackage(pkg.id, { active: !pkg.active });
+      setPackages((prev) => prev.map((p) => (p.id === pkg.id ? updated : p)));
+      onNotice?.('success', `Package "${pkg.name}" ${updated.active ? 'activated' : 'paused'}.`);
+    } catch (err) {
+      onNotice?.('error', err.message || 'Failed to update package');
+    }
+  };
+
+  const handleCreatePkg = async (e) => {
+    e.preventDefault();
+    if (!newPkg.name.trim()) return;
+    setSavingPkg(true);
+    try {
+      const created = await api.createAdminCoinPackage(newPkg);
+      setPackages((prev) => [...prev, created]);
+      setNewPkg({ name: '', coins: 50, priceInr: 90, badge: '' });
+      onNotice?.('success', `Added Gold Coin package "${created.name}".`);
+    } catch (err) {
+      onNotice?.('error', err.message || 'Failed to create Gold Coin package');
+    } finally {
+      setSavingPkg(false);
     }
   };
 
@@ -325,6 +379,84 @@ export default function AdminPaymentsTab({ onNotice }) {
               </div>
             </div>
 
+            {/* Smart Link & Silver Coin Ad Configuration */}
+            <div className="rounded-xl border border-slate-400/20 bg-[#030407]/80 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                  Smart Link &amp; Silver Coin Ad Rewards
+                </p>
+                <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.adsEnabled}
+                    onChange={(e) => setConfig((c) => ({ ...c, adsEnabled: e.target.checked }))}
+                    className="h-4 w-4 accent-[#1558C9]"
+                  />
+                  Silver Ad Rewards Enabled
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Smart Link URL
+                  </label>
+                  <input
+                    type="url"
+                    value={config.smartLinkUrl}
+                    onChange={(e) => setConfig((c) => ({ ...c, smartLinkUrl: e.target.value }))}
+                    placeholder="https://your-smartlink-url.com/..."
+                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Silver / Ad
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    value={config.silverRewardPerAd}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, silverRewardPerAd: Number(e.target.value || 5) }))
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Min Watch (s)
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={180}
+                    value={config.adMinWatchSeconds}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, adMinWatchSeconds: Number(e.target.value || 15) }))
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Daily Limit
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={config.adDailyLimit}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, adDailyLimit: Number(e.target.value || 20) }))
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Cashfree Env Status */}
             <div className="rounded-xl border border-white/10 bg-[#030407]/80 p-3.5 space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -468,6 +600,106 @@ export default function AdminPaymentsTab({ onNotice }) {
           </div>
         )}
       </section>
+
+      {/* Gold Coin Packages Manager */}
+      <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm space-y-4">
+        <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+          <Coins className="w-5 h-5 text-[#D4FF24]" />
+          Gold Coin Packages ({packages.length})
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {packages.map((pkg) => (
+            <div
+              key={pkg.id}
+              className="flex items-center justify-between rounded-xl border border-white/10 bg-[#030407] px-4 py-3 text-xs"
+            >
+              <div>
+                <p className="font-bold text-white">{pkg.name}</p>
+                <p className="text-[#D4FF24] font-extrabold">
+                  {pkg.coins} Gold Coins — ₹{pkg.priceInr}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleTogglePkg(pkg)}
+                className={`rounded-lg px-2.5 py-1 font-bold border ${
+                  pkg.active
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : 'border-white/15 bg-white/5 text-slate-400'
+                }`}
+              >
+                {pkg.active ? 'Active' : 'Paused'}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <form onSubmit={handleCreatePkg} className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+          <input
+            type="text"
+            required
+            placeholder="Package Name"
+            value={newPkg.name}
+            onChange={(e) => setNewPkg((p) => ({ ...p, name: e.target.value }))}
+            className="col-span-2 rounded-xl border border-white/15 bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <input
+            type="number"
+            min={1}
+            required
+            placeholder="Coins"
+            value={newPkg.coins}
+            onChange={(e) => setNewPkg((p) => ({ ...p, coins: Number(e.target.value || 50) }))}
+            className="rounded-xl border border-white/15 bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <input
+            type="number"
+            min={1}
+            required
+            placeholder="Price ₹"
+            value={newPkg.priceInr}
+            onChange={(e) => setNewPkg((p) => ({ ...p, priceInr: Number(e.target.value || 90) }))}
+            className="rounded-xl border border-white/15 bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <button
+            type="submit"
+            disabled={savingPkg}
+            className="rounded-xl bg-[#1558C9] px-3 py-2 text-xs font-bold text-white hover:bg-[#1b67e8] disabled:opacity-60"
+          >
+            {savingPkg ? 'Adding...' : '+ Add Package'}
+          </button>
+        </form>
+      </section>
+
+      {/* Ad Reward Statistics & Suspicious Activity */}
+      {coinStats && (
+        <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm space-y-4">
+          <h2 className="text-lg font-extrabold text-white">
+            Ad Reward Stats &amp; Dual Coin Activity
+          </h2>
+          <div className="grid grid-cols-3 gap-3 text-xs">
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Total Ad Rewards</span>
+              <p className="mt-1 text-xl font-black text-white">
+                {coinStats.adStats?.totalAdClaims ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Today&apos;s Claims</span>
+              <p className="mt-1 text-xl font-black text-[#D4FF24]">
+                {coinStats.adStats?.todayAdClaims ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Suspicious / Rejected</span>
+              <p className="mt-1 text-xl font-black text-rose-400">
+                {coinStats.adStats?.rejectedAdCount ?? 0}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -63,6 +63,7 @@ const donghuaMovieSchema = new mongoose.Schema(
     rating: { type: Number, default: 8.5, min: 0, max: 10 },
     subDub: { type: String, default: 'TAMIL DUB • SUB', trim: true },
     accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
+    coinType: { type: String, enum: ['silver', 'gold'], default: 'gold' },
     coinPrice: { type: Number, default: 0, min: 0 },
     videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'youtube' },
     videoId: { type: String, default: '', trim: true },
@@ -89,6 +90,7 @@ const episodeSchema = new mongoose.Schema(
     thumbnail: { type: String, default: '', trim: true },
     duration: { type: String, default: '21:00', trim: true },
     accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
+    coinType: { type: String, enum: ['silver', 'gold'], default: 'gold' },
     coinPrice: { type: Number, default: 0, min: 0 },
     videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'rumble' },
     videoId: { type: String, default: '', trim: true },
@@ -148,6 +150,12 @@ const paymentConfigSchema = new mongoose.Schema(
     lkrExchangeRate: { type: Number, default: 3.55, min: 0.1 },
     usdExchangeRate: { type: Number, default: 84, min: 1 },
     orderExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },
+    adsEnabled: { type: Boolean, default: true },
+    smartLinkUrl: { type: String, default: '', trim: true },
+    silverRewardPerAd: { type: Number, default: 5, min: 1, max: 1000 },
+    adMinWatchSeconds: { type: Number, default: 15, min: 5, max: 180 },
+    adCooldownSeconds: { type: Number, default: 30, min: 0, max: 3600 },
+    adDailyLimit: { type: Number, default: 20, min: 1, max: 500 },
   },
   { timestamps: true, collection: 'paymentConfig' }
 );

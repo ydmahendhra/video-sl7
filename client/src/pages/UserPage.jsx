@@ -116,9 +116,10 @@ export default function UserPage() {
     }
   }
 
-  const coinBalance = wallet?.coinBalance ?? account?.coinBalance ?? 0;
-  const totalPurchased = wallet?.totalCoinsPurchased ?? account?.totalCoinsPurchased ?? 0;
-  const totalSpent = wallet?.totalCoinsSpent ?? account?.totalCoinsSpent ?? 0;
+  const silverBalance = wallet?.silverBalance ?? account?.silverBalance ?? 0;
+  const goldBalance = wallet?.goldBalance ?? wallet?.coinBalance ?? account?.goldBalance ?? account?.coinBalance ?? 0;
+  const totalPurchased = wallet?.totalGoldPurchased ?? wallet?.totalCoinsPurchased ?? account?.totalGoldPurchased ?? 0;
+  const totalSpent = wallet?.totalGoldSpent ?? wallet?.totalCoinsSpent ?? account?.totalGoldSpent ?? 0;
 
   return (
     <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
@@ -147,7 +148,7 @@ export default function UserPage() {
                     className="inline-flex items-center gap-1 rounded-full border border-[#D4FF24]/45 bg-[#D4FF24]/15 px-2.5 py-0.5 text-xs font-extrabold text-[#D4FF24] transition hover:bg-[#D4FF24]/30"
                   >
                     <Coins className="h-3.5 w-3.5 text-[#D4FF24]" />
-                    {coinBalance} Coins
+                    {goldBalance} Gold · {silverBalance} Silver
                   </Link>
                 )}
               </div>
@@ -167,10 +168,10 @@ export default function UserPage() {
                   </span>
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-200">
-                      Coin Wallet
+                      Dual Coin Wallet
                     </p>
-                    <p className="font-display text-lg font-extrabold text-white">
-                      {coinBalance} Coins
+                    <p className="font-display text-sm font-extrabold text-white">
+                      {goldBalance} Gold • {silverBalance} Silver
                     </p>
                   </div>
                 </div>

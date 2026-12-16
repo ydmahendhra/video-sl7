@@ -12,6 +12,13 @@ function sanitizeAccount(doc) {
   if (!doc) return null;
   const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
   delete obj.passwordHash;
+  const legacyBalance = Math.max(0, Number(obj.coinBalance) || 0);
+  const hasExplicitGold = obj.goldBalance !== undefined && obj.goldBalance !== null;
+  const goldBalance = hasExplicitGold
+    ? Math.max(0, Number(obj.goldBalance) || 0) || (legacyBalance > 0 && !obj.totalGoldSpent && !obj.totalGoldPurchased ? legacyBalance : 0)
+    : legacyBalance;
+  const silverBalance = Math.max(0, Number(obj.silverBalance) || 0);
+
   return {
     id: String(obj._id),
     mobileNumber: obj.mobileNumber,
@@ -21,9 +28,21 @@ function sanitizeAccount(doc) {
     bio: obj.bio || '',
     preferredLanguage: obj.preferredLanguage || 'Tamil',
     avatarColor: obj.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]',
-    coinBalance: Math.max(0, Number(obj.coinBalance) || 0),
-    totalCoinsPurchased: Math.max(0, Number(obj.totalCoinsPurchased) || 0),
-    totalCoinsSpent: Math.max(0, Number(obj.totalCoinsSpent) || 0),
+    silverBalance,
+    totalSilverEarned: Math.max(0, Number(obj.totalSilverEarned) || 0),
+    totalSilverSpent: Math.max(0, Number(obj.totalSilverSpent) || 0),
+    goldBalance,
+    totalGoldPurchased: Math.max(
+      0,
+      Number(obj.totalGoldPurchased ?? obj.totalCoinsPurchased) || 0
+    ),
+    totalGoldSpent: Math.max(0, Number(obj.totalGoldSpent ?? obj.totalCoinsSpent) || 0),
+    coinBalance: goldBalance,
+    totalCoinsPurchased: Math.max(
+      0,
+      Number(obj.totalGoldPurchased ?? obj.totalCoinsPurchased) || 0
+    ),
+    totalCoinsSpent: Math.max(0, Number(obj.totalGoldSpent ?? obj.totalCoinsSpent) || 0),
     watchlist: Array.isArray(obj.watchlist) ? obj.watchlist : [],
     createdAt: obj.createdAt,
   };

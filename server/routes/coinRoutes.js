@@ -12,10 +12,22 @@ const {
   verifyCashfreeWebhookSignature,
   checkCashfreeOrderStatus,
 } = require('../utils/cashfree');
+const {
+  hashValue,
+  signAdSessionToken,
+  verifyAdSessionToken,
+  resolveItemCoinRequirement,
+  extractUserCoinBalances,
+  creditUserCoins,
+  debitUserCoins,
+} = require('../utils/coinService');
 
 const router = express.Router();
 
 async function getEffectivePaymentConfig() {
+  const cached = publicApiCache.get('effective_payment_config');
+  if (cached) return cached;
+
   const { PaymentConfig } = getAdminModels();
   const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
   const envStatus = getCashfreeEnvStatus();
@@ -33,7 +45,14 @@ async function getEffectivePaymentConfig() {
   const usdExchangeRate = Math.max(1, Number(doc?.usdExchangeRate) || 84);
   const orderExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.orderExpiryMinutes) || 15));
 
-  return {
+  const adsEnabled = doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true;
+  const smartLinkUrl = String(doc?.smartLinkUrl || process.env.SMART_LINK_URL || '').trim();
+  const silverRewardPerAd = Math.min(1000, Math.max(1, Math.floor(Number(doc?.silverRewardPerAd) || 5)));
+  const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
+  const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds) || 30)));
+  const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 20)));
+
+  const resolved = {
     gateway: 'cashfree',
     cashfreeMode,
     indiaEnabled,
@@ -43,7 +62,15 @@ async function getEffectivePaymentConfig() {
     usdExchangeRate,
     orderExpiryMinutes,
     cashfreeConfigured: envStatus.cashfreeConfigured,
+    adsEnabled,
+    smartLinkUrl,
+    silverRewardPerAd,
+    adMinWatchSeconds,
+    adCooldownSeconds,
+    adDailyLimit,
   };
+  publicApiCache.set('effective_payment_config', resolved, 15 * 1000);
+  return resolved;
 }
 
 function resolveItemCoinPrice(doc) {
@@ -108,6 +135,7 @@ function serializePurchase(doc) {
 function serializeTransaction(doc) {
   return {
     id: String(doc._id),
+    coinType: doc.coinType === 'silver' ? 'silver' : 'gold',
     type: doc.type,
     coins: doc.coins,
     direction: doc.direction,
@@ -122,20 +150,20 @@ function serializeTransaction(doc) {
 }
 
 /**
- * Modular gateway verification hook for authorized UPI payment providers.
- * Only credits coins after verified gateway confirmation and atomic status transition.
+ * Modular gateway verification hook for authorized payment providers.
+ * Only credits Gold Coins after verified gateway confirmation and atomic status transition.
  */
 async function verifyAndCompleteCoinPurchase(
   purchaseId,
   { gatewayProvider, gatewayOrderId, gatewayPaymentId }
 ) {
-  const { User, CoinPurchase, CoinTransaction } = getUserModels();
+  const { CoinPurchase } = getUserModels();
   const completedOrder = await CoinPurchase.findOneAndUpdate(
     { _id: purchaseId, status: { $in: ['pending', 'processing', 'expired'] } },
     {
       $set: {
         status: 'completed',
-        gatewayProvider: gatewayProvider || 'verified_upi',
+        gatewayProvider: gatewayProvider || 'cashfree',
         ...(gatewayOrderId ? { gatewayOrderId } : {}),
         ...(gatewayPaymentId ? { gatewayPaymentId } : {}),
         completedAt: new Date(),
@@ -145,30 +173,16 @@ async function verifyAndCompleteCoinPurchase(
   );
   if (!completedOrder) return null;
 
-  const updatedUser = await User.findByIdAndUpdate(
-    completedOrder.userId,
-    {
-      $inc: {
-        coinBalance: completedOrder.coins,
-        totalCoinsPurchased: completedOrder.coins,
-      },
-    },
-    { new: true }
-  );
+  const credited = await creditUserCoins({
+    userId: completedOrder.userId,
+    coinType: 'gold',
+    coins: completedOrder.coins,
+    type: 'purchase',
+    description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Gold Coins via Cashfree)`,
+    purchaseId: completedOrder._id,
+  });
 
-  if (updatedUser) {
-    await CoinTransaction.create({
-      userId: completedOrder.userId,
-      type: 'purchase',
-      direction: 'credit',
-      coins: completedOrder.coins,
-      description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Coins via Cashfree)`,
-      purchaseId: completedOrder._id,
-      balanceAfter: updatedUser.coinBalance,
-    });
-  }
-
-  return { order: completedOrder, user: updatedUser };
+  return { order: completedOrder, user: credited?.user || null };
 }
 
 /**
@@ -232,6 +246,12 @@ router.get('/wallet', requireAuth, async (req, res) => {
     if (req.account.role === 'admin') {
       return res.json({
         role: 'admin',
+        silverBalance: 0,
+        totalSilverEarned: 0,
+        totalSilverSpent: 0,
+        goldBalance: 0,
+        totalGoldPurchased: 0,
+        totalGoldSpent: 0,
         coinBalance: 0,
         totalCoinsPurchased: 0,
         totalCoinsSpent: 0,
@@ -246,17 +266,37 @@ router.get('/wallet', requireAuth, async (req, res) => {
     const userId = req.account.id;
 
     const [userDoc, unlocks, purchases, transactions] = await Promise.all([
-      User.findById(userId).select('coinBalance totalCoinsPurchased totalCoinsSpent').lean(),
+      User.findById(userId)
+        .select(
+          'silverBalance totalSilverEarned totalSilverSpent goldBalance totalGoldPurchased totalGoldSpent coinBalance totalCoinsPurchased totalCoinsSpent'
+        )
+        .lean(),
       EpisodeUnlock.find({ userId }).sort({ unlockedAt: -1 }).limit(100).lean(),
       CoinPurchase.find({ userId }).sort({ createdAt: -1 }).limit(30).lean(),
-      CoinTransaction.find({ userId }).sort({ createdAt: -1 }).limit(50).lean(),
+      CoinTransaction.find({ userId }).sort({ createdAt: -1 }).limit(80).lean(),
     ]);
+
+    const { silverBalance, goldBalance } = extractUserCoinBalances(userDoc);
+    const totalGoldPurchased = Math.max(
+      0,
+      Number(userDoc?.totalGoldPurchased ?? userDoc?.totalCoinsPurchased) || 0
+    );
+    const totalGoldSpent = Math.max(
+      0,
+      Number(userDoc?.totalGoldSpent ?? userDoc?.totalCoinsSpent) || 0
+    );
 
     res.json({
       role: 'user',
-      coinBalance: Math.max(0, Number(userDoc?.coinBalance) || 0),
-      totalCoinsPurchased: Math.max(0, Number(userDoc?.totalCoinsPurchased) || 0),
-      totalCoinsSpent: Math.max(0, Number(userDoc?.totalCoinsSpent) || 0),
+      silverBalance,
+      totalSilverEarned: Math.max(0, Number(userDoc?.totalSilverEarned) || 0),
+      totalSilverSpent: Math.max(0, Number(userDoc?.totalSilverSpent) || 0),
+      goldBalance,
+      totalGoldPurchased,
+      totalGoldSpent,
+      coinBalance: goldBalance,
+      totalCoinsPurchased: totalGoldPurchased,
+      totalCoinsSpent: totalGoldSpent,
       unlockedCount: unlocks.length,
       unlockedItems: unlocks.map((u) => ({
         id: String(u._id),
@@ -265,6 +305,7 @@ router.get('/wallet', requireAuth, async (req, res) => {
         contentSlug: u.contentSlug,
         episodeNumber: u.episodeNumber,
         title: u.title,
+        coinType: u.coinType === 'silver' ? 'silver' : 'gold',
         coinsSpent: u.coinsSpent,
         unlockedAt: u.unlockedAt,
       })),
@@ -274,6 +315,240 @@ router.get('/wallet', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Get wallet error:', err);
     res.status(500).json({ error: 'Failed to load coin wallet' });
+  }
+});
+
+/**
+ * GET /api/coins/ads/config
+ * Returns Smart Link ad reward settings + user's daily claim count and cooldown.
+ */
+router.get('/ads/config', requireAuth, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    const config = await getEffectivePaymentConfig();
+
+    if (req.account.role === 'admin') {
+      return res.json({
+        adsEnabled: config.adsEnabled,
+        smartLinkConfigured: Boolean(config.smartLinkUrl),
+        smartLinkUrl: config.smartLinkUrl,
+        silverRewardPerAd: config.silverRewardPerAd,
+        adMinWatchSeconds: config.adMinWatchSeconds,
+        adCooldownSeconds: config.adCooldownSeconds,
+        adDailyLimit: config.adDailyLimit,
+        todayClaims: 0,
+        remainingToday: config.adDailyLimit,
+        cooldownRemainingSec: 0,
+      });
+    }
+
+    const { AdRewardSession } = getUserModels();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const [todayClaims, lastClaim] = await Promise.all([
+      AdRewardSession.countDocuments({
+        userId: req.account.id,
+        status: 'claimed',
+        claimedAt: { $gte: startOfDay },
+      }),
+      AdRewardSession.findOne({ userId: req.account.id, status: 'claimed' })
+        .sort({ claimedAt: -1 })
+        .select('claimedAt')
+        .lean(),
+    ]);
+
+    let cooldownRemainingSec = 0;
+    if (lastClaim?.claimedAt && config.adCooldownSeconds > 0) {
+      const elapsedSec = Math.floor((Date.now() - new Date(lastClaim.claimedAt).getTime()) / 1000);
+      cooldownRemainingSec = Math.max(0, config.adCooldownSeconds - elapsedSec);
+    }
+
+    res.json({
+      adsEnabled: config.adsEnabled,
+      smartLinkConfigured: Boolean(config.smartLinkUrl),
+      smartLinkUrl: config.smartLinkUrl,
+      silverRewardPerAd: config.silverRewardPerAd,
+      adMinWatchSeconds: config.adMinWatchSeconds,
+      adCooldownSeconds: config.adCooldownSeconds,
+      adDailyLimit: config.adDailyLimit,
+      todayClaims,
+      remainingToday: Math.max(0, config.adDailyLimit - todayClaims),
+      cooldownRemainingSec,
+    });
+  } catch (err) {
+    console.error('Get ad config error:', err);
+    res.status(500).json({ error: 'Unable to load Silver Coin ad settings.' });
+  }
+});
+
+/**
+ * POST /api/coins/ads/start
+ * Creates a single-use HMAC-signed ad reward session before opening the Smart Link.
+ */
+router.post('/ads/start', requireAuth, async (req, res) => {
+  try {
+    if (req.account.role === 'admin') {
+      return res.status(403).json({ error: 'Administrators do not need Silver Coin ad rewards.' });
+    }
+
+    const config = await getEffectivePaymentConfig();
+    if (!config.adsEnabled) {
+      return res.status(503).json({ error: 'Silver Coin ad rewards are currently paused by the Admin.' });
+    }
+    if (!config.smartLinkUrl) {
+      return res.status(503).json({ error: 'Smart Link URL is not configured in Admin Panel yet.' });
+    }
+
+    const { AdRewardSession } = getUserModels();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const [todayClaims, lastClaim] = await Promise.all([
+      AdRewardSession.countDocuments({
+        userId: req.account.id,
+        status: 'claimed',
+        claimedAt: { $gte: startOfDay },
+      }),
+      AdRewardSession.findOne({ userId: req.account.id, status: 'claimed' })
+        .sort({ claimedAt: -1 })
+        .select('claimedAt')
+        .lean(),
+    ]);
+
+    if (todayClaims >= config.adDailyLimit) {
+      return res.status(429).json({
+        error: `Daily limit of ${config.adDailyLimit} ad rewards reached. Come back tomorrow!`,
+      });
+    }
+
+    if (lastClaim?.claimedAt && config.adCooldownSeconds > 0) {
+      const elapsedSec = Math.floor((Date.now() - new Date(lastClaim.claimedAt).getTime()) / 1000);
+      if (elapsedSec < config.adCooldownSeconds) {
+        return res.status(429).json({
+          error: `Please wait ${config.adCooldownSeconds - elapsedSec}s before starting the next ad.`,
+          cooldownRemainingSec: config.adCooldownSeconds - elapsedSec,
+        });
+      }
+    }
+
+    // Expire any older un-claimed sessions for this user
+    await AdRewardSession.updateMany(
+      { userId: req.account.id, status: 'started' },
+      { $set: { status: 'expired' } }
+    );
+
+    const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const token = signAdSessionToken(sessionId, req.account.id);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await AdRewardSession.create({
+      userId: req.account.id,
+      sessionId,
+      tokenHash: hashValue(token),
+      rewardCoins: config.silverRewardPerAd,
+      minWatchSeconds: config.adMinWatchSeconds,
+      status: 'started',
+      startedAt: new Date(),
+      expiresAt,
+      ipHash: hashValue(req.ip || ''),
+    });
+
+    res.status(201).json({
+      sessionId,
+      token,
+      smartLinkUrl: config.smartLinkUrl,
+      rewardCoins: config.silverRewardPerAd,
+      minWatchSeconds: config.adMinWatchSeconds,
+      expiresAt,
+    });
+  } catch (err) {
+    console.error('Start ad session error:', err);
+    res.status(500).json({ error: 'Unable to start ad reward session.' });
+  }
+});
+
+/**
+ * POST /api/coins/ads/claim
+ * Verifies single-use HMAC token, server-side elapsed watch timer, and atomically credits Silver Coins once.
+ */
+router.post('/ads/claim', requireAuth, async (req, res) => {
+  try {
+    const sessionId = String(req.body?.sessionId || '').trim();
+    const token = String(req.body?.token || '').trim();
+
+    if (!sessionId || !token || !verifyAdSessionToken(token, sessionId, req.account.id)) {
+      return res.status(400).json({ error: 'Invalid or tampered ad reward token.' });
+    }
+
+    const { AdRewardSession } = getUserModels();
+    const session = await AdRewardSession.findOne({ sessionId, userId: req.account.id });
+    if (!session) {
+      return res.status(404).json({ error: 'Ad reward session not found.' });
+    }
+    if (session.status === 'claimed') {
+      return res.status(409).json({ error: 'This ad reward has already been claimed.' });
+    }
+    if (session.status !== 'started') {
+      return res.status(400).json({ error: 'Ad session is no longer active. Please watch a new ad.' });
+    }
+    if (session.tokenHash !== hashValue(token)) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { status: 'rejected', rejectionReason: 'Token hash mismatch' } }
+      );
+      return res.status(403).json({ error: 'Ad verification failed.' });
+    }
+    if (Date.now() > new Date(session.expiresAt).getTime()) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { status: 'expired', rejectionReason: 'Session expired' } }
+      );
+      return res.status(400).json({ error: 'Ad session expired. Please start a new ad.' });
+    }
+
+    const elapsedMs = Date.now() - new Date(session.startedAt).getTime();
+    const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
+    if (elapsedMs < requiredMs - 1000) {
+      const remainingSec = Math.ceil((requiredMs - elapsedMs) / 1000);
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { rejectionReason: `Early claim attempt (${Math.floor(elapsedMs / 1000)}s)` } }
+      );
+      return res.status(400).json({
+        error: `Please complete watching the ad (${remainingSec}s remaining) before claiming.`,
+        remainingSec,
+      });
+    }
+
+    // Atomic single-use transition prevents refresh/double-click duplicate credits
+    const claimed = await AdRewardSession.findOneAndUpdate(
+      { _id: session._id, status: 'started' },
+      { $set: { status: 'claimed', claimedAt: new Date() } },
+      { new: true }
+    );
+    if (!claimed) {
+      return res.status(409).json({ error: 'This ad reward was already claimed.' });
+    }
+
+    const credited = await creditUserCoins({
+      userId: req.account.id,
+      coinType: 'silver',
+      coins: claimed.rewardCoins,
+      type: 'ad_reward',
+      description: `Earned ${claimed.rewardCoins} Silver Coins via Smart Link Ad`,
+    });
+
+    res.json({
+      claimed: true,
+      coinsEarned: claimed.rewardCoins,
+      silverBalance: credited?.user?.silverBalance ?? 0,
+      totalSilverEarned: credited?.user?.totalSilverEarned ?? 0,
+      transaction: credited?.transaction ? serializeTransaction(credited.transaction) : null,
+    });
+  } catch (err) {
+    console.error('Claim ad reward error:', err);
+    res.status(500).json({ error: 'Unable to verify ad reward right now.' });
   }
 });
 
@@ -645,18 +920,23 @@ router.post('/unlock', requireAuth, async (req, res) => {
     }
 
     const canonicalTargetId = String(doc._id);
-    const requiredCoins = resolveItemCoinPrice(doc);
+    const { coinType, coinPrice: requiredCoins } = resolveItemCoinRequirement(doc);
+    const isSilver = coinType === 'silver';
+    const coinLabel = isSilver ? 'Silver Coins' : 'Gold Coins';
 
     if (req.account.role === 'admin' || requiredCoins <= 0) {
       return res.json({
         unlocked: true,
         alreadyUnlocked: true,
+        coinType,
         coinsSpent: 0,
-        coinBalance: req.account.coinBalance || 0,
+        silverBalance: req.account.silverBalance || 0,
+        goldBalance: req.account.goldBalance || 0,
+        coinBalance: req.account.goldBalance || 0,
       });
     }
 
-    const { User, EpisodeUnlock, CoinTransaction } = getUserModels();
+    const { User, EpisodeUnlock } = getUserModels();
     const userId = req.account.id;
 
     // Prevent double-spend if already unlocked permanently
@@ -669,32 +949,36 @@ router.post('/unlock', requireAuth, async (req, res) => {
       return res.json({
         unlocked: true,
         alreadyUnlocked: true,
+        coinType,
         coinsSpent: 0,
-        coinBalance: req.account.coinBalance || 0,
+        silverBalance: req.account.silverBalance || 0,
+        goldBalance: req.account.goldBalance || 0,
+        coinBalance: req.account.goldBalance || 0,
       });
     }
 
-    // Atomic conditional deduction prevents race-condition double spending
-    const updatedUser = await User.findOneAndUpdate(
-      { _id: userId, coinBalance: { $gte: requiredCoins } },
-      {
-        $inc: {
-          coinBalance: -requiredCoins,
-          totalCoinsSpent: requiredCoins,
-        },
-      },
-      { new: true }
-    );
+    const debit = await debitUserCoins({
+      userId,
+      coinType,
+      coins: requiredCoins,
+      type: 'spend',
+      description: `Unlocked ${displayTitle} (${requiredCoins} ${coinLabel})`,
+      episodeName: displayTitle,
+      targetType,
+      targetId: canonicalTargetId,
+    });
 
-    if (!updatedUser) {
-      const currentUser = await User.findById(userId).select('coinBalance').lean();
-      const currentBalance = Math.max(0, Number(currentUser?.coinBalance) || 0);
+    if (!debit.ok) {
+      const relevantBal = isSilver ? debit.silverBalance ?? 0 : debit.goldBalance ?? 0;
       return res.status(402).json({
-        error: `Insufficient coin balance. You need ${requiredCoins} Coins to unlock this ${targetType}.`,
+        error: `Insufficient ${coinLabel}. You need ${requiredCoins} ${coinLabel} to unlock this ${targetType}.`,
         insufficientBalance: true,
+        coinType,
         requiredCoins,
-        coinBalance: currentBalance,
-        shortBy: Math.max(1, requiredCoins - currentBalance),
+        silverBalance: debit.silverBalance ?? 0,
+        goldBalance: debit.goldBalance ?? 0,
+        coinBalance: relevantBal,
+        shortBy: Math.max(1, requiredCoins - relevantBal),
       });
     }
 
@@ -706,54 +990,61 @@ router.post('/unlock', requireAuth, async (req, res) => {
         contentSlug,
         episodeNumber,
         title: displayTitle,
+        coinType,
         coinsSpent: requiredCoins,
       });
     } catch (unlockErr) {
       // Concurrent duplicate unlock race: refund atomically and succeed idempotently
       if (unlockErr?.code === 11000) {
-        const refundedUser = await User.findByIdAndUpdate(
+        const refunded = await creditUserCoins({
           userId,
-          {
-            $inc: {
-              coinBalance: requiredCoins,
-              totalCoinsSpent: -requiredCoins,
-            },
-          },
-          { new: true }
-        );
+          coinType,
+          coins: requiredCoins,
+          type: 'refund',
+          description: `Duplicate unlock refund for ${displayTitle}`,
+          countAsEarnedOrPurchased: false,
+        });
+        const bal = refunded?.user
+          ? extractUserCoinBalances(refunded.user)
+          : extractUserCoinBalances(debit.user);
         return res.json({
           unlocked: true,
           alreadyUnlocked: true,
+          coinType,
           coinsSpent: 0,
-          coinBalance: refundedUser?.coinBalance ?? updatedUser.coinBalance + requiredCoins,
+          silverBalance: bal.silverBalance,
+          goldBalance: bal.goldBalance,
+          coinBalance: bal.goldBalance,
         });
       }
       // Unexpected DB error: roll back debit
       await User.updateOne(
         { _id: userId },
-        { $inc: { coinBalance: requiredCoins, totalCoinsSpent: -requiredCoins } }
+        isSilver
+          ? { $inc: { silverBalance: requiredCoins, totalSilverSpent: -requiredCoins } }
+          : {
+              $inc: {
+                goldBalance: requiredCoins,
+                coinBalance: requiredCoins,
+                totalGoldSpent: -requiredCoins,
+                totalCoinsSpent: -requiredCoins,
+              },
+            }
       ).catch(() => {});
       throw unlockErr;
     }
 
-    await CoinTransaction.create({
-      userId,
-      type: 'spend',
-      direction: 'debit',
-      coins: requiredCoins,
-      description: `Unlocked ${displayTitle}`,
-      episodeName: displayTitle,
-      targetType,
-      targetId: canonicalTargetId,
-      balanceAfter: updatedUser.coinBalance,
-    });
-
+    const updatedBalances = extractUserCoinBalances(debit.user);
     res.json({
       unlocked: true,
       alreadyUnlocked: false,
+      coinType,
       coinsSpent: requiredCoins,
-      coinBalance: updatedUser.coinBalance,
-      totalCoinsSpent: updatedUser.totalCoinsSpent,
+      silverBalance: updatedBalances.silverBalance,
+      goldBalance: updatedBalances.goldBalance,
+      coinBalance: updatedBalances.goldBalance,
+      totalSilverSpent: debit.user.totalSilverSpent || 0,
+      totalGoldSpent: debit.user.totalGoldSpent || 0,
     });
   } catch (err) {
     console.error('Unlock premium content error:', err);

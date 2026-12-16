@@ -226,13 +226,16 @@ export default function WatchPage({ isMovieMode = false }) {
     setUnlockError('');
     try {
       const res = await api.unlockPremiumContent({ targetType, targetId });
-      if (res?.coinBalance !== undefined) {
+      if (res?.silverBalance !== undefined || res?.goldBalance !== undefined || res?.coinBalance !== undefined) {
         setAccount((prev) =>
           prev
             ? {
                 ...prev,
-                coinBalance: res.coinBalance,
-                totalCoinsSpent: res.totalCoinsSpent ?? prev.totalCoinsSpent,
+                silverBalance: res.silverBalance ?? prev.silverBalance,
+                goldBalance: res.goldBalance ?? res.coinBalance ?? prev.goldBalance,
+                coinBalance: res.goldBalance ?? res.coinBalance ?? prev.coinBalance,
+                totalSilverSpent: res.totalSilverSpent ?? prev.totalSilverSpent,
+                totalGoldSpent: res.totalGoldSpent ?? prev.totalGoldSpent,
               }
             : prev
         );
@@ -363,13 +366,24 @@ export default function WatchPage({ isMovieMode = false }) {
 
               {accessGate.requiredCoins > 0 && (
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs">
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 px-3.5 py-2 font-extrabold text-[#6DA2FF]">
-                    <Coins className="h-4 w-4 text-amber-500" />
-                    Required: {accessGate.requiredCoins} Coins
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 font-extrabold ${
+                      accessGate.coinType === 'silver'
+                        ? 'border-slate-300/35 bg-slate-200/10 text-slate-100'
+                        : 'border-[#D4FF24]/35 bg-[#D4FF24]/10 text-[#D4FF24]'
+                    }`}
+                  >
+                    <Coins className="h-4 w-4" />
+                    Required: {accessGate.requiredCoins}{' '}
+                    {accessGate.coinType === 'silver' ? 'Silver Coins' : 'Gold Coins'}
                   </span>
                   {account && (
                     <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#1C2640] bg-[#111624] px-3.5 py-2 font-bold text-[#CBD5E8]">
-                      Your Balance: {account.coinBalance ?? accessGate.coinBalance ?? 0} Coins
+                      Your {accessGate.coinType === 'silver' ? 'Silver' : 'Gold'} Balance:{' '}
+                      {accessGate.coinType === 'silver'
+                        ? account.silverBalance ?? accessGate.silverBalance ?? 0
+                        : account.goldBalance ?? account.coinBalance ?? accessGate.goldBalance ?? 0}{' '}
+                      Coins
                     </span>
                   )}
                 </div>
@@ -388,7 +402,9 @@ export default function WatchPage({ isMovieMode = false }) {
                   >
                     Sign In to Unlock
                   </Link>
-                ) : (account?.coinBalance ?? accessGate.coinBalance ?? 0) >=
+                ) : (accessGate.coinType === 'silver'
+                    ? account?.silverBalance ?? accessGate.silverBalance ?? 0
+                    : account?.goldBalance ?? account?.coinBalance ?? accessGate.goldBalance ?? 0) >=
                   (accessGate.requiredCoins || 0) ? (
                   <button
                     type="button"
@@ -399,27 +415,45 @@ export default function WatchPage({ isMovieMode = false }) {
                     <Unlock className="h-4 w-4" />
                     {unlocking
                       ? 'Unlocking...'
-                      : `Unlock Episode (${accessGate.requiredCoins} Coins)`}
+                      : `Unlock (${accessGate.requiredCoins} ${
+                          accessGate.coinType === 'silver' ? 'Silver' : 'Gold'
+                        })`}
                   </button>
                 ) : (
                   <div className="flex flex-col items-center gap-2">
                     <p className="text-xs font-semibold text-rose-400">
-                      Insufficient Coin Balance — Need{' '}
+                      Insufficient {accessGate.coinType === 'silver' ? 'Silver' : 'Gold'} Balance —
+                      Need{' '}
                       {Math.max(
                         1,
                         (accessGate.requiredCoins || 0) -
-                          (account?.coinBalance ?? accessGate.coinBalance ?? 0)
+                          (accessGate.coinType === 'silver'
+                            ? account?.silverBalance ?? accessGate.silverBalance ?? 0
+                            : account?.goldBalance ??
+                              account?.coinBalance ??
+                              accessGate.goldBalance ??
+                              0)
                       )}{' '}
-                      more Coins.
+                      more {accessGate.coinType === 'silver' ? 'Silver Coins' : 'Gold Coins'}.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                      <Link
-                        to="/coins"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1045A1]"
-                      >
-                        <Coins className="h-4 w-4 text-[#D4FF24]" />
-                        Buy Coins
-                      </Link>
+                      {accessGate.coinType === 'silver' ? (
+                        <Link
+                          to="/wallet"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-6 py-2.5 text-xs font-extrabold text-[#030407] shadow-sm hover:bg-white"
+                        >
+                          <Coins className="h-4 w-4 text-[#030407]" />
+                          Watch Ad &amp; Earn Silver
+                        </Link>
+                      ) : (
+                        <Link
+                          to="/coins"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#1045A1]"
+                        >
+                          <Coins className="h-4 w-4 text-[#D4FF24]" />
+                          Buy Gold Coins
+                        </Link>
+                      )}
                       <Link
                         to="/wallet"
                         className="rounded-full border border-[#1558C9]/35 bg-[#0B0E17] px-5 py-2.5 text-xs font-semibold text-[#CBD5E8] hover:bg-[#1558C9]/20"
@@ -627,11 +661,15 @@ export default function WatchPage({ isMovieMode = false }) {
                           {ep.accessType === 'premium' && (
                             <span
                               className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                                isActive ? 'bg-white/15 text-[#D4FF24]' : 'bg-[#D4FF24]/15 text-[#D4FF24]'
+                                isActive
+                                  ? 'bg-white/15 text-[#D4FF24]'
+                                  : ep.coinType === 'silver'
+                                    ? 'bg-slate-300/15 text-slate-200'
+                                    : 'bg-[#D4FF24]/15 text-[#D4FF24]'
                               }`}
                             >
                               <Coins className="h-3 w-3" />
-                              {ep.coinPrice || 10}
+                              {ep.coinPrice || 10} {ep.coinType === 'silver' ? 'S' : 'G'}
                             </span>
                           )}
                         </div>

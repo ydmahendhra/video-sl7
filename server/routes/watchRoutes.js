@@ -4,7 +4,7 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { optionalAuth } = require('../middleware/auth');
 const { serializeDonghua, serializeMovie } = require('./publicRoutes');
-const { resolveItemCoinPrice } = require('./coinRoutes');
+const { resolveItemCoinRequirement, extractUserCoinBalances } = require('../utils/coinService');
 const {
   resolveYouTubeEmbed,
   resolveRumbleEmbed,
@@ -18,24 +18,27 @@ function isValidObjectId(value) {
 }
 
 async function checkAccess(doc, targetType, account) {
-  const accessType = doc?.accessType === 'premium' ? 'premium' : 'free';
-  const requiredCoins = resolveItemCoinPrice(doc);
+  const { accessType, coinType, coinPrice: requiredCoins } = resolveItemCoinRequirement(doc);
+  const coinLabel = coinType === 'silver' ? 'Silver Coins' : 'Gold Coins';
 
   if (accessType !== 'premium' || requiredCoins <= 0) {
-    return { allowed: true, unlocked: true, requiredCoins: 0 };
+    return { allowed: true, unlocked: true, requiredCoins: 0, coinType: 'gold' };
   }
   if (!account) {
     return {
       allowed: false,
       status: 401,
       requiredCoins,
+      coinType,
+      silverBalance: 0,
+      goldBalance: 0,
       coinBalance: 0,
       canAfford: false,
-      error: `This ${targetType} requires ${requiredCoins} Coins. Please log in to unlock or watch.`,
+      error: `This ${targetType} requires ${requiredCoins} ${coinLabel}. Please log in to unlock or watch.`,
     };
   }
   if (account.role === 'admin') {
-    return { allowed: true, unlocked: true, requiredCoins };
+    return { allowed: true, unlocked: true, requiredCoins, coinType };
   }
 
   const { EpisodeUnlock } = getUserModels();
@@ -48,18 +51,22 @@ async function checkAccess(doc, targetType, account) {
   );
 
   if (unlocked) {
-    return { allowed: true, unlocked: true, requiredCoins };
+    return { allowed: true, unlocked: true, requiredCoins, coinType };
   }
 
-  const coinBalance = Math.max(0, Number(account.coinBalance) || 0);
+  const { silverBalance, goldBalance } = extractUserCoinBalances(account);
+  const relevantBalance = coinType === 'silver' ? silverBalance : goldBalance;
   return {
     allowed: false,
     status: 402,
     requiresCoins: true,
     requiredCoins,
-    coinBalance,
-    canAfford: coinBalance >= requiredCoins,
-    error: `Unlock this ${targetType} permanently using ${requiredCoins} Coins.`,
+    coinType,
+    silverBalance,
+    goldBalance,
+    coinBalance: relevantBalance,
+    canAfford: relevantBalance >= requiredCoins,
+    error: `Unlock this ${targetType} permanently using ${requiredCoins} ${coinLabel}.`,
   };
 }
 

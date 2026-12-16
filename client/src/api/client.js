@@ -225,6 +225,21 @@ export const api = {
     });
   },
 
+  getAdConfig() {
+    return request('/coins/ads/config');
+  },
+
+  startAdReward() {
+    return request('/coins/ads/start', { method: 'POST' });
+  },
+
+  claimAdReward(payload) {
+    return request('/coins/ads/claim', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getWatchHistory() {
     return request('/user/history');
   },
@@ -413,12 +428,24 @@ export const api = {
     return request('/admin/coins/packages');
   },
 
+  createAdminCoinPackage(payload) {
+    invalidatePublicCache('/coins');
+    return request('/admin/coins/packages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   updateAdminCoinPackage(id, payload) {
     invalidatePublicCache('/coins');
     return request(`/admin/coins/packages/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+  },
+
+  getAdminCoinStats() {
+    return request('/admin/coins/stats');
   },
 
   getAdminPayments(status = '') {

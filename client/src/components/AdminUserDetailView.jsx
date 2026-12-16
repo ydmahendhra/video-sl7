@@ -34,6 +34,7 @@ export default function AdminUserDetailView({
   onApplyCoinAdjustment,
 }) {
   const [operation, setOperation] = useState('add');
+  const [coinType, setCoinType] = useState('gold');
   const [coinAmount, setCoinAmount] = useState('50');
   const [note, setNote] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -54,7 +55,9 @@ export default function AdminUserDetailView({
 
   const parsedAmount = Math.floor(Number(coinAmount));
   const validAmount = Number.isFinite(parsedAmount) && parsedAmount >= 1 && parsedAmount <= 100000;
-  const currentBalance = user.coinBalance ?? 0;
+  const silverBalance = user.silverBalance ?? 0;
+  const goldBalance = user.goldBalance ?? user.coinBalance ?? 0;
+  const currentBalance = coinType === 'silver' ? silverBalance : goldBalance;
   const projectedBalance =
     operation === 'deduct'
       ? Math.max(0, currentBalance - (validAmount ? parsedAmount : 0))
@@ -68,7 +71,9 @@ export default function AdminUserDetailView({
       return;
     }
     if (operation === 'deduct' && parsedAmount > currentBalance) {
-      setLocalError(`Cannot deduct ${parsedAmount} Coins; user only has ${currentBalance} Coins.`);
+      setLocalError(
+        `Cannot deduct ${parsedAmount} ${coinType === 'silver' ? 'Silver' : 'Gold'} Coins; user only has ${currentBalance}.`
+      );
       return;
     }
     setConfirming(true);
@@ -81,6 +86,7 @@ export default function AdminUserDetailView({
     try {
       await onApplyCoinAdjustment(user.id, {
         operation,
+        coinType,
         coins: parsedAmount,
         note: note.trim() || undefined,
       });
@@ -148,27 +154,33 @@ export default function AdminUserDetailView({
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
           <div className="rounded-2xl border border-white/15 bg-white/10 p-3.5">
-            <p className="text-[11px] text-blue-200">Current Coin Balance</p>
+            <p className="text-[11px] text-blue-200">Gold Balance</p>
             <p className="mt-1 font-display text-2xl font-extrabold text-[#D4FF24]">
-              {currentBalance}
+              {goldBalance}
             </p>
           </div>
-          <div className="rounded-2xl border border-white/15 bg-white/10 p-3.5">
-            <p className="text-[11px] text-blue-200">Total Purchased</p>
+          <div className="rounded-2xl border border-slate-300/20 bg-white/10 p-3.5">
+            <p className="text-[11px] text-slate-200">Silver Balance</p>
             <p className="mt-1 font-display text-2xl font-extrabold text-white">
-              {user.totalCoinsPurchased ?? 0}
+              {silverBalance}
             </p>
           </div>
           <div className="rounded-2xl border border-white/15 bg-white/10 p-3.5">
-            <p className="text-[11px] text-blue-200">Total Spent</p>
+            <p className="text-[11px] text-blue-200">Gold Purchased</p>
             <p className="mt-1 font-display text-2xl font-extrabold text-white">
-              {user.totalCoinsSpent ?? 0}
+              {user.totalGoldPurchased ?? user.totalCoinsPurchased ?? 0}
             </p>
           </div>
           <div className="rounded-2xl border border-white/15 bg-white/10 p-3.5">
-            <p className="text-[11px] text-blue-200">Episodes Unlocked</p>
+            <p className="text-[11px] text-blue-200">Silver Earned</p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-white">
+              {user.totalSilverEarned ?? 0}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-white/15 bg-white/10 p-3.5">
+            <p className="text-[11px] text-blue-200">Unlocked</p>
             <p className="mt-1 font-display text-2xl font-extrabold text-[#D4FF24]">
               {detail.unlockedCount ?? unlockedItems.length}
             </p>
@@ -188,6 +200,32 @@ export default function AdminUserDetailView({
           </p>
 
           <form onSubmit={handleRequestConfirm} className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'gold', label: 'Gold Coins' },
+                { id: 'silver', label: 'Silver Coins' },
+              ].map((ct) => (
+                <button
+                  key={ct.id}
+                  type="button"
+                  onClick={() => {
+                    setCoinType(ct.id);
+                    setConfirming(false);
+                    setLocalError('');
+                  }}
+                  className={`rounded-xl border py-2 text-xs font-bold transition ${
+                    coinType === ct.id
+                      ? ct.id === 'gold'
+                        ? 'border-[#D4FF24] bg-[#D4FF24]/15 text-[#D4FF24]'
+                        : 'border-slate-200 bg-slate-200/15 text-white'
+                      : 'border-[#1558C9]/35 bg-[#111624] text-[#94A3C0]'
+                  }`}
+                >
+                  {ct.label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-2 gap-2">
               {[
                 { id: 'add', label: 'Add Coins (+)' },

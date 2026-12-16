@@ -15,6 +15,12 @@ const userSchema = new mongoose.Schema(
     },
     avatarColor: { type: String, default: 'from-[#1D4ED8] to-[#38BDF8]' },
     role: { type: String, default: 'user', enum: ['user'], immutable: true },
+    silverBalance: { type: Number, default: 0, min: 0 },
+    totalSilverEarned: { type: Number, default: 0, min: 0 },
+    totalSilverSpent: { type: Number, default: 0, min: 0 },
+    goldBalance: { type: Number, default: 0, min: 0 },
+    totalGoldPurchased: { type: Number, default: 0, min: 0 },
+    totalGoldSpent: { type: Number, default: 0, min: 0 },
     coinBalance: { type: Number, default: 0, min: 0 },
     totalCoinsPurchased: { type: Number, default: 0, min: 0 },
     totalCoinsSpent: { type: Number, default: 0, min: 0 },
@@ -51,6 +57,7 @@ const episodeUnlockSchema = new mongoose.Schema(
     contentSlug: { type: String, default: '', trim: true },
     episodeNumber: { type: Number, default: 1 },
     title: { type: String, required: true, trim: true },
+    coinType: { type: String, enum: ['silver', 'gold'], default: 'gold' },
     coinsSpent: { type: Number, required: true, min: 0 },
     unlockedAt: { type: Date, default: Date.now },
   },
@@ -100,9 +107,10 @@ coinPurchaseSchema.index(
 const coinTransactionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    coinType: { type: String, enum: ['silver', 'gold'], default: 'gold', index: true },
     type: {
       type: String,
-      enum: ['purchase', 'spend', 'admin_grant', 'refund'],
+      enum: ['purchase', 'ad_reward', 'spend', 'admin_grant', 'refund'],
       required: true,
     },
     coins: { type: Number, required: true, min: 1 },
@@ -119,6 +127,32 @@ const coinTransactionSchema = new mongoose.Schema(
 );
 
 coinTransactionSchema.index({ userId: 1, createdAt: -1 });
+coinTransactionSchema.index({ coinType: 1, createdAt: -1 });
+coinTransactionSchema.index({ type: 1, createdAt: -1 });
+
+const adRewardSessionSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    sessionId: { type: String, required: true, unique: true, trim: true, index: true },
+    tokenHash: { type: String, required: true, trim: true },
+    rewardCoins: { type: Number, required: true, min: 1 },
+    minWatchSeconds: { type: Number, required: true, min: 1 },
+    status: {
+      type: String,
+      enum: ['started', 'claimed', 'expired', 'rejected'],
+      default: 'started',
+    },
+    rejectionReason: { type: String, default: '', trim: true },
+    startedAt: { type: Date, default: Date.now },
+    claimedAt: { type: Date, default: null },
+    expiresAt: { type: Date, required: true },
+    ipHash: { type: String, default: '', trim: true },
+  },
+  { timestamps: true, collection: 'adRewardSessions' }
+);
+
+adRewardSessionSchema.index({ userId: 1, startedAt: -1 });
+adRewardSessionSchema.index({ status: 1, createdAt: -1 });
 
 const commentSchema = new mongoose.Schema(
   {
@@ -157,6 +191,7 @@ function getUserModels() {
     EpisodeUnlock: db.models.EpisodeUnlock || db.model('EpisodeUnlock', episodeUnlockSchema),
     CoinPurchase: db.models.CoinPurchase || db.model('CoinPurchase', coinPurchaseSchema),
     CoinTransaction: db.models.CoinTransaction || db.model('CoinTransaction', coinTransactionSchema),
+    AdRewardSession: db.models.AdRewardSession || db.model('AdRewardSession', adRewardSessionSchema),
     Comment: db.models.Comment || db.model('Comment', commentSchema),
   };
 }

@@ -1,6 +1,13 @@
-import { memo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Coins, Receipt, Sparkles, Unlock } from 'lucide-react';
 import { Link } from 'react-router-dom';
+
+const TX_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'silver_earned', label: 'Silver Earned' },
+  { id: 'gold_purchased', label: 'Gold Purchased' },
+  { id: 'deductions', label: 'Usage & Deductions' },
+];
 
 function formatTxDate(isoString) {
   if (!isoString) return '';
@@ -18,9 +25,23 @@ function formatTxDate(isoString) {
 }
 
 function CoinTransactionHistory({ wallet, loading = false }) {
+  const [filter, setFilter] = useState('all');
   const transactions = wallet?.transactions || [];
   const purchases = wallet?.purchases || [];
   const unlockedItems = wallet?.unlockedItems || [];
+
+  const filteredTransactions = useMemo(() => {
+    if (filter === 'silver_earned') {
+      return transactions.filter((t) => t.coinType === 'silver' && t.direction === 'credit');
+    }
+    if (filter === 'gold_purchased') {
+      return transactions.filter((t) => t.coinType !== 'silver' && t.direction === 'credit');
+    }
+    if (filter === 'deductions') {
+      return transactions.filter((t) => t.direction === 'debit');
+    }
+    return transactions;
+  }, [transactions, filter]);
 
   return (
     <div className="space-y-6">
@@ -29,15 +50,32 @@ function CoinTransactionHistory({ wallet, loading = false }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
             <Receipt className="h-5 w-5 text-[#1558C9]" />
-            Coin Transaction History ({transactions.length})
+            Coin Transaction History ({filteredTransactions.length})
           </h2>
           <Link
             to="/coins"
             className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1045A1]"
           >
             <Coins className="h-3.5 w-3.5" />
-            Buy Coins
+            Buy Gold Coins
           </Link>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {TX_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilter(f.id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                filter === f.id
+                  ? 'border-[#1558C9] bg-[#1558C9] text-white'
+                  : 'border-[#1C2640] bg-[#111624] text-[#94A3C0] hover:text-white'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
 
         {loading ? (
@@ -45,14 +83,15 @@ function CoinTransactionHistory({ wallet, loading = false }) {
             <div className="h-14 rounded-xl skeleton-shimmer" />
             <div className="h-14 rounded-xl skeleton-shimmer" />
           </div>
-        ) : transactions.length === 0 ? (
+        ) : filteredTransactions.length === 0 ? (
           <p className="mt-5 rounded-xl border border-dashed border-[#1558C9]/35 bg-[#111624] p-6 text-center text-sm text-[#8496B8]">
-            No coin transactions yet. Purchased coins and episode unlocks will appear here.
+            No matching transactions yet. Earn Silver Coins by watching ads or purchase Gold Coins.
           </p>
         ) : (
           <div className="mt-4 divide-y divide-[#1C2640] overflow-hidden rounded-xl border border-[#1C2640]">
-            {transactions.map((tx) => {
+            {filteredTransactions.map((tx) => {
               const isCredit = tx.direction === 'credit';
+              const isSilver = tx.coinType === 'silver';
               return (
                 <div
                   key={tx.id}
@@ -62,8 +101,10 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                     <span
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         isCredit
-                          ? 'bg-emerald-50 text-emerald-400'
-                          : 'bg-[#1558C9]/15 text-[#1558C9]'
+                          ? isSilver
+                            ? 'bg-slate-200/15 text-slate-200'
+                            : 'bg-emerald-500/15 text-emerald-400'
+                          : 'bg-[#1558C9]/15 text-[#6DA2FF]'
                       }`}
                     >
                       {isCredit ? (
@@ -77,6 +118,15 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                         <p className="truncate font-semibold text-white">
                           {tx.episodeName || tx.description}
                         </p>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            isSilver
+                              ? 'bg-slate-300/15 text-slate-200 border border-slate-300/30'
+                              : 'bg-[#D4FF24]/15 text-[#D4FF24] border border-[#D4FF24]/30'
+                          }`}
+                        >
+                          {isSilver ? 'Silver' : 'Gold'}
+                        </span>
                         {tx.type === 'admin_grant' && (
                           <span className="rounded-full bg-[#1558C9]/15 px-2 py-0.5 text-[10px] font-bold text-[#6DA2FF]">
                             Admin{tx.performedByName ? ` • ${tx.performedByName}` : ''}
@@ -93,11 +143,15 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                   <div className="text-right">
                     <p
                       className={`font-display text-sm font-extrabold ${
-                        isCredit ? 'text-emerald-400' : 'text-[#6DA2FF]'
+                        isCredit
+                          ? isSilver
+                            ? 'text-slate-100'
+                            : 'text-emerald-400'
+                          : 'text-[#6DA2FF]'
                       }`}
                     >
                       {isCredit ? '+' : '-'}
-                      {tx.coins} Coins
+                      {tx.coins} {isSilver ? 'Silver' : 'Gold'}
                     </p>
                     <p className="text-[11px] text-[#8496B8]">
                       Balance: <strong>{tx.balanceAfter}</strong> Coins

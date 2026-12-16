@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Coins, ShoppingBag, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Coins, ShoppingBag, Sparkles, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
+import WatchAdEarnCard from '../components/WatchAdEarnCard';
 
 export default function CoinWalletPage() {
   const { account, setAccount } = useAuth();
@@ -53,9 +54,30 @@ export default function CoinWalletPage() {
     };
   }, [searchParams, setSearchParams, setAccount]);
 
-  const currentBalance = wallet?.coinBalance ?? account?.coinBalance ?? 0;
-  const totalPurchased = wallet?.totalCoinsPurchased ?? account?.totalCoinsPurchased ?? 0;
-  const totalSpent = wallet?.totalCoinsSpent ?? account?.totalCoinsSpent ?? 0;
+  const silverBalance = wallet?.silverBalance ?? account?.silverBalance ?? 0;
+  const totalSilverEarned = wallet?.totalSilverEarned ?? account?.totalSilverEarned ?? 0;
+  const totalSilverSpent = wallet?.totalSilverSpent ?? account?.totalSilverSpent ?? 0;
+  const goldBalance = wallet?.goldBalance ?? wallet?.coinBalance ?? account?.goldBalance ?? account?.coinBalance ?? 0;
+  const totalGoldPurchased = wallet?.totalGoldPurchased ?? wallet?.totalCoinsPurchased ?? account?.totalGoldPurchased ?? 0;
+  const totalGoldSpent = wallet?.totalGoldSpent ?? wallet?.totalCoinsSpent ?? account?.totalGoldSpent ?? 0;
+
+  async function handleAdCoinsEarned(res) {
+    setAccount((prev) =>
+      prev
+        ? {
+            ...prev,
+            silverBalance: res.silverBalance,
+            totalSilverEarned: res.totalSilverEarned,
+          }
+        : prev
+    );
+    try {
+      const fresh = await api.getCoinWallet();
+      setWallet(fresh);
+    } catch {
+      // ignore
+    }
+  }
 
   return (
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
@@ -83,7 +105,7 @@ export default function CoinWalletPage() {
         </div>
       )}
 
-      {/* Wallet Hero */}
+      {/* Dual Coin Wallet Hero */}
       <section className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] via-[#0B2C66] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
@@ -92,13 +114,13 @@ export default function CoinWalletPage() {
             </div>
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-[#D4FF24]">
-                Donghua Tamil Coin Wallet
+                Donghua Tamil Dual Coin Wallet
               </span>
-              <h1 className="mt-1 font-display text-3xl font-extrabold text-white sm:text-4xl">
-                {currentBalance} Coins
+              <h1 className="mt-1 font-display text-2xl font-extrabold text-white sm:text-3xl">
+                {goldBalance} Gold · {silverBalance} Silver
               </h1>
               <p className="mt-1 text-xs text-blue-100">
-                Current Available Balance • Unlock premium episodes permanently
+                Earn Silver Coins free by watching ads • Purchase Gold Coins via Cashfree
               </p>
             </div>
           </div>
@@ -108,53 +130,59 @@ export default function CoinWalletPage() {
             className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#D4FF24] px-6 py-3 text-sm font-extrabold text-[#030407] shadow-md transition hover:brightness-95"
           >
             <Coins className="h-4 w-4 text-[#030407]" />
-            Add More Coins
+            Buy Gold Coins
           </Link>
         </div>
 
-        {/* Summary Cards */}
-        <div className="mt-7 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-          <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
-              <Coins className="h-4 w-4 text-[#D4FF24]" />
-              Available Balance
+        {/* Separate Silver & Gold Summary Cards */}
+        <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="rounded-2xl border border-slate-300/25 bg-white/10 p-5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+                <Sparkles className="h-4 w-4 text-slate-200" />
+                Silver Coins (Free Ad Rewards)
+              </span>
+              <span className="font-display text-2xl font-extrabold text-white">
+                {silverBalance}
+              </span>
             </div>
-            <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
-              {currentBalance} Coins
-            </p>
+            <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl bg-[#030407]/45 px-3 py-2">
+                <span className="block text-slate-300">Total Earned</span>
+                <strong className="text-sm text-white">{totalSilverEarned} Silver</strong>
+              </div>
+              <div className="rounded-xl bg-[#030407]/45 px-3 py-2">
+                <span className="block text-slate-300">Total Spent</span>
+                <strong className="text-sm text-white">{totalSilverSpent} Silver</strong>
+              </div>
+            </div>
           </div>
 
-          <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
-              <TrendingUp className="h-4 w-4 text-emerald-300" />
-              Total Purchased
+          <div className="rounded-2xl border border-[#D4FF24]/35 bg-white/10 p-5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4FF24]">
+                <Coins className="h-4 w-4 text-[#D4FF24]" />
+                Gold Coins (Paid Premium)
+              </span>
+              <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
+                {goldBalance}
+              </span>
             </div>
-            <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
-              {totalPurchased} Coins
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
-              <TrendingDown className="h-4 w-4 text-[#D4FF24]" />
-              Coins Spent
+            <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl bg-[#030407]/45 px-3 py-2">
+                <span className="block text-blue-200">Total Purchased</span>
+                <strong className="text-sm text-white">{totalGoldPurchased} Gold</strong>
+              </div>
+              <div className="rounded-xl bg-[#030407]/45 px-3 py-2">
+                <span className="block text-blue-200">Total Spent</span>
+                <strong className="text-sm text-white">{totalGoldSpent} Gold</strong>
+              </div>
             </div>
-            <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
-              {totalSpent} Coins
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-blue-100">
-              <Wallet className="h-4 w-4 text-[#D4FF24]" />
-              Unlocked Episodes
-            </div>
-            <p className="mt-1.5 font-display text-2xl font-extrabold text-white">
-              {wallet?.unlockedCount ?? 0}
-            </p>
           </div>
         </div>
       </section>
+
+      <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />
 
       <CoinTransactionHistory wallet={wallet} loading={loading} />
     </main>
