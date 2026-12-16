@@ -1257,8 +1257,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         className={`rounded-xl border py-1.5 text-xs font-bold transition ${
                           episodeForm.coinType === ct.id
                             ? ct.id === 'gold'
-                              ? 'border-[#D4FF24] bg-[#D4FF24]/20 text-[#D4FF24]'
-                              : 'border-slate-200 bg-slate-200/20 text-white'
+                              ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                              : 'border-slate-300 bg-slate-300/20 text-slate-100'
                             : 'border-[#1558C9]/35 bg-[#111624] text-[#94A3C0]'
                         }`}
                       >
@@ -1340,11 +1340,15 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       <span
                         className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                           ep.accessType === 'premium'
-                            ? 'bg-[#030407] text-[#D4FF24]'
-                            : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                            ? ep.coinType === 'silver'
+                              ? 'border border-slate-300/35 bg-slate-300/15 text-slate-200'
+                              : 'border border-amber-400/35 bg-amber-400/15 text-amber-300'
+                            : 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
                         }`}
                       >
-                        {ep.accessType === 'premium' ? `${ep.coinPrice || 10} COINS` : 'FREE'}
+                        {ep.accessType === 'premium'
+                          ? `${ep.coinPrice || 10} ${ep.coinType === 'silver' ? 'Silver Coins' : 'Gold Coins'}`
+                          : 'FREE'}
                       </span>
                     </div>
                     <h3 className="mt-1 font-display text-sm font-bold text-white">
@@ -1546,8 +1550,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                         className={`rounded-xl border py-1.5 text-xs font-bold transition ${
                           movieForm.coinType === ct.id
                             ? ct.id === 'gold'
-                              ? 'border-[#D4FF24] bg-[#D4FF24]/20 text-[#D4FF24]'
-                              : 'border-slate-200 bg-slate-200/20 text-white'
+                              ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                              : 'border-slate-300 bg-slate-300/20 text-slate-100'
                             : 'border-[#1558C9]/35 bg-[#111624] text-[#94A3C0]'
                         }`}
                       >
@@ -1619,12 +1623,26 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       <h3 className="truncate font-display text-sm font-bold text-white">
                         {movie.title}
                       </h3>
-                      <p className="mt-0.5 text-xs text-[#8496B8]">
-                        {movie.videoProvider?.toUpperCase()} •{' '}
-                        {movie.accessType === 'premium'
-                          ? `${movie.coinPrice || 10} COINS`
-                          : 'FREE'}{' '}
-                        • {movie.duration}
+                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#8496B8]">
+                        <span>{movie.videoProvider?.toUpperCase()}</span>
+                        <span>•</span>
+                        {movie.accessType === 'premium' ? (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                              movie.coinType === 'silver'
+                                ? 'border border-slate-300/35 bg-slate-300/15 text-slate-200'
+                                : 'border border-amber-400/35 bg-amber-400/15 text-amber-300'
+                            }`}
+                          >
+                            {movie.coinPrice || 10}{' '}
+                            {movie.coinType === 'silver' ? 'Silver Coins' : 'Gold Coins'}
+                          </span>
+                        ) : (
+                          <span className="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
+                            FREE
+                          </span>
+                        )}
+                        <span>• {movie.duration}</span>
                       </p>
                     </div>
                   </div>

@@ -37,13 +37,11 @@ async function ensureSeedData() {
 
   if (coinPackageCount === 0) {
     await CoinPackage.insertMany([
-      { name: 'Starter Pack', coins: 30, priceInr: 60, currency: 'INR', badge: '', sortOrder: 1 },
-      { name: 'Viewer Pack', coins: 60, priceInr: 110, currency: 'INR', badge: '', sortOrder: 2 },
-      { name: 'Popular Pack', coins: 100, priceInr: 180, currency: 'INR', badge: 'Popular', sortOrder: 3 },
-      { name: 'Supporter Pack', coins: 200, priceInr: 350, currency: 'INR', badge: '', sortOrder: 4 },
-      { name: 'Mega Vault', coins: 500, priceInr: 800, currency: 'INR', badge: 'Best Value', sortOrder: 5 },
+      { name: 'Starter Pack', coins: 65, priceInr: 39, currency: 'INR', badge: '', sortOrder: 1 },
+      { name: 'Mid Pack', coins: 141, priceInr: 79, currency: 'INR', badge: '+10 Bonus', sortOrder: 2 },
+      { name: 'Value Pack', coins: 218, priceInr: 119, currency: 'INR', badge: '+20 Bonus', sortOrder: 3 },
     ]);
-    console.log('[Seed] Seeded default coin packages');
+    console.log('[Seed] Seeded default Gold coin packages');
   }
 
   // Migrate any legacy Donghua records only if both new collections are still empty

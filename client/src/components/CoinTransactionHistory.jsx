@@ -122,7 +122,7 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             isSilver
                               ? 'bg-slate-300/15 text-slate-200 border border-slate-300/30'
-                              : 'bg-[#D4FF24]/15 text-[#D4FF24] border border-[#D4FF24]/30'
+                              : 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
                           }`}
                         >
                           {isSilver ? 'Silver' : 'Gold'}

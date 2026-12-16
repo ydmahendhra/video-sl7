@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bookmark,
   CheckCircle2,
   Clock,
   Coins,
+  CreditCard,
+  Globe,
   Play,
   Save,
   ShieldCheck,
+  Sparkles,
   Trash2,
   User,
   Wallet,
@@ -17,6 +20,8 @@ import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import DonghuaCard from '../components/DonghuaCard';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
+import WatchAdEarnCard from '../components/WatchAdEarnCard';
+import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -39,6 +44,11 @@ export default function UserPage() {
 
   const [wallet, setWallet] = useState(null);
   const [walletLoading, setWalletLoading] = useState(true);
+  const [packages, setPackages] = useState([]);
+  const [paymentConfig, setPaymentConfig] = useState(null);
+  const [paymentCountry, setPaymentCountry] = useState('IN');
+  const [buyingPkgId, setBuyingPkgId] = useState('');
+  const [checkoutData, setCheckoutData] = useState(null);
   const [history, setHistory] = useState([]);
   const [watchlist, setWatchlist] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -56,15 +66,19 @@ export default function UserPage() {
     let ignore = false;
     async function loadUserData() {
       try {
-        const [walletRes, histRes, watchRes] = await Promise.all([
+        const [walletRes, histRes, watchRes, pkgRes, cfgRes] = await Promise.all([
           api.getCoinWallet(),
           api.getWatchHistory(),
           api.getWatchlist(),
+          api.getCoinPackages().catch(() => []),
+          api.getPaymentConfig().catch(() => null),
         ]);
         if (!ignore) {
           setWallet(walletRes);
           setHistory(Array.isArray(histRes) ? histRes : []);
           setWatchlist(Array.isArray(watchRes) ? watchRes : []);
+          setPackages(Array.isArray(pkgRes) ? pkgRes : []);
+          if (cfgRes) setPaymentConfig(cfgRes);
         }
       } catch {
         // Non-critical user tab fetch failure handled smoothly
@@ -117,9 +131,67 @@ export default function UserPage() {
   }
 
   const silverBalance = wallet?.silverBalance ?? account?.silverBalance ?? 0;
+  const totalSilverEarned = wallet?.totalSilverEarned ?? account?.totalSilverEarned ?? 0;
+  const totalSilverSpent = wallet?.totalSilverSpent ?? account?.totalSilverSpent ?? 0;
   const goldBalance = wallet?.goldBalance ?? wallet?.coinBalance ?? account?.goldBalance ?? account?.coinBalance ?? 0;
   const totalPurchased = wallet?.totalGoldPurchased ?? wallet?.totalCoinsPurchased ?? account?.totalGoldPurchased ?? 0;
   const totalSpent = wallet?.totalGoldSpent ?? wallet?.totalCoinsSpent ?? account?.totalGoldSpent ?? 0;
+  const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
+
+  async function handleAdCoinsEarned(res) {
+    setAccount((prev) =>
+      prev
+        ? {
+            ...prev,
+            silverBalance: res.silverBalance,
+            totalSilverEarned: res.totalSilverEarned,
+          }
+        : prev
+    );
+    try {
+      const fresh = await api.getCoinWallet();
+      setWallet(fresh);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleBuyGoldPackage(pkg) {
+    if (!pkg || buyingPkgId) return;
+    setBuyingPkgId(pkg.id);
+    setMessage('');
+    try {
+      const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
+      setCheckoutData(res);
+    } catch (err) {
+      setMessage(err.message || 'Unable to start Gold Coin checkout.');
+    } finally {
+      setBuyingPkgId('');
+    }
+  }
+
+  const handleCheckoutSuccess = useCallback(
+    async (completedOrder, newBalance) => {
+      setAccount((prev) =>
+        prev
+          ? {
+              ...prev,
+              goldBalance: newBalance ?? (prev.goldBalance || 0) + completedOrder.coins,
+              coinBalance: newBalance ?? (prev.coinBalance || 0) + completedOrder.coins,
+            }
+          : prev
+      );
+      setMessage(`+${completedOrder.coins} Gold Coins credited to your wallet!`);
+      setTimeout(() => setCheckoutData(null), 1500);
+      try {
+        const fresh = await api.getCoinWallet();
+        setWallet(fresh);
+      } catch {
+        // ignore
+      }
+    },
+    [setAccount]
+  );
 
   return (
     <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
@@ -365,9 +437,175 @@ export default function UserPage() {
         </section>
       </div>
 
-      {/* Coin Wallet & Transaction History Section inside Profile */}
+      {/* Dual Coin Balance, Watch Ads & Earn Silver, Buy Gold Coins */}
       {account?.role === 'user' && (
-        <CoinTransactionHistory wallet={wallet} loading={walletLoading} />
+        <section className="space-y-6">
+          {/* Color-Coded Dual Coin Balance Section */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-slate-300/35 bg-gradient-to-br from-[#0B0E17] to-slate-800/35 p-5 shadow-cardBlue">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-300/35 bg-slate-200/15 text-slate-200">
+                    <Sparkles className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                      Silver Balance
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-white">
+                      {silverBalance} Silver Coins
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-xl border border-slate-300/15 bg-[#030407]/60 px-3 py-2">
+                  <span className="block text-slate-400">Total Earned</span>
+                  <strong className="text-slate-100">{totalSilverEarned} Silver</strong>
+                </div>
+                <div className="rounded-xl border border-slate-300/15 bg-[#030407]/60 px-3 py-2">
+                  <span className="block text-slate-400">Total Spent</span>
+                  <strong className="text-slate-100">{totalSilverSpent} Silver</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#0B0E17] to-amber-500/15 p-5 shadow-cardBlue">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/15 text-amber-300">
+                    <Coins className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                      Gold Balance
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-amber-300">
+                      {goldBalance} Gold Coins
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-xl border border-amber-400/15 bg-[#030407]/60 px-3 py-2">
+                  <span className="block text-slate-400">Total Purchased</span>
+                  <strong className="text-amber-200">{totalPurchased} Gold</strong>
+                </div>
+                <div className="rounded-xl border border-amber-400/15 bg-[#030407]/60 px-3 py-2">
+                  <span className="block text-slate-400">Total Spent</span>
+                  <strong className="text-amber-200">{totalSpent} Gold</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Watch Ads & Earn Silver Coins */}
+          <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />
+
+          {/* Buy Gold Coins directly inside User Panel */}
+          <div className="rounded-2xl border border-amber-400/35 bg-[#0B0E17] p-6 shadow-cardBlue">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
+                  <Coins className="h-5 w-5 text-amber-300" />
+                  Buy Gold Coins
+                </h2>
+                <p className="mt-0.5 text-xs text-[#8496B8]">
+                  Purchase Gold Coins securely via Cashfree without leaving your panel
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl border border-[#1C2640] bg-[#030407] p-1">
+                <button
+                  type="button"
+                  onClick={() => setPaymentCountry('IN')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    paymentCountry === 'IN'
+                      ? 'bg-[#1558C9] text-white'
+                      : 'text-[#94A3C0] hover:text-white'
+                  }`}
+                >
+                  <CreditCard className="h-3.5 w-3.5 text-amber-300" />
+                  India (INR ₹)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentCountry('LK')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    paymentCountry === 'LK'
+                      ? 'bg-[#1558C9] text-white'
+                      : 'text-[#94A3C0] hover:text-white'
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5 text-amber-300" />
+                  Sri Lanka ({sriLankaCurrency})
+                </button>
+              </div>
+            </div>
+
+            {packages.length === 0 ? (
+              <p className="mt-4 text-xs text-[#8496B8]">
+                No Gold Coin packages are active yet.
+              </p>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                {packages.map((pkg) => {
+                  const displayPrice =
+                    paymentCountry === 'LK'
+                      ? sriLankaCurrency === 'USD'
+                        ? `$${Number(pkg.priceUsd || pkg.priceInr / 84).toFixed(2)}`
+                        : `LKR ${Number(pkg.priceLkr || Math.round(pkg.priceInr * 3.55)).toLocaleString()}`
+                      : `₹${Number(pkg.priceInr).toLocaleString()}`;
+                  return (
+                    <div
+                      key={pkg.id}
+                      className="relative flex flex-col justify-between rounded-2xl border border-amber-400/25 bg-[#111624] p-4"
+                    >
+                      {pkg.badge && (
+                        <span className="absolute -top-2.5 right-3 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold text-[#030407]">
+                          {pkg.badge}
+                        </span>
+                      )}
+                      <div>
+                        <p className="text-xs font-semibold text-[#94A3C0]">{pkg.name}</p>
+                        <p className="mt-1 font-display text-xl font-extrabold text-amber-300">
+                          {pkg.coins} Gold Coins
+                        </p>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                        <span className="font-display text-lg font-extrabold text-white">
+                          {displayPrice}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={buyingPkgId === pkg.id}
+                          onClick={() => handleBuyGoldPackage(pkg)}
+                          className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
+                        >
+                          {buyingPkgId === pkg.id ? 'Preparing...' : 'Buy Gold'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <CoinTransactionHistory wallet={wallet} loading={walletLoading} />
+        </section>
+      )}
+
+      {checkoutData && (
+        <CashfreeCheckoutModal
+          checkoutData={checkoutData}
+          onClose={() => setCheckoutData(null)}
+          onPaymentSuccess={handleCheckoutSuccess}
+          onOrderUpdated={(updated, bal) => {
+            if (updated?.status === 'completed' && bal !== undefined) {
+              setAccount((prev) => (prev ? { ...prev, goldBalance: bal, coinBalance: bal } : prev));
+            }
+          }}
+        />
       )}
 
       {/* Watchlist */}

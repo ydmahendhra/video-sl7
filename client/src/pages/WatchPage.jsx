@@ -370,7 +370,7 @@ export default function WatchPage({ isMovieMode = false }) {
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 font-extrabold ${
                       accessGate.coinType === 'silver'
                         ? 'border-slate-300/35 bg-slate-200/10 text-slate-100'
-                        : 'border-[#D4FF24]/35 bg-[#D4FF24]/10 text-[#D4FF24]'
+                        : 'border-amber-400/40 bg-amber-400/15 text-amber-300'
                     }`}
                   >
                     <Coins className="h-4 w-4" />
@@ -665,7 +665,7 @@ export default function WatchPage({ isMovieMode = false }) {
                                   ? 'bg-white/15 text-[#D4FF24]'
                                   : ep.coinType === 'silver'
                                     ? 'bg-slate-300/15 text-slate-200'
-                                    : 'bg-[#D4FF24]/15 text-[#D4FF24]'
+                                    : 'bg-amber-400/15 text-amber-300'
                               }`}
                             >
                               <Coins className="h-3 w-3" />

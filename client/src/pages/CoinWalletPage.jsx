@@ -158,13 +158,13 @@ export default function CoinWalletPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#D4FF24]/35 bg-white/10 p-5">
+          <div className="rounded-2xl border border-amber-400/40 bg-white/10 p-5">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4FF24]">
-                <Coins className="h-4 w-4 text-[#D4FF24]" />
+              <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                <Coins className="h-4 w-4 text-amber-300" />
                 Gold Coins (Paid Premium)
               </span>
-              <span className="font-display text-2xl font-extrabold text-[#D4FF24]">
+              <span className="font-display text-2xl font-extrabold text-amber-300">
                 {goldBalance}
               </span>
             </div>
