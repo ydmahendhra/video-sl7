@@ -34,6 +34,18 @@ function normalizePrivateKey(rawKey) {
   let key = String(rawKey || '').trim();
   if (!key) return '';
 
+  // If the user pasted the entire Service Account JSON into GOOGLE_DRIVE_PRIVATE_KEY
+  if (key.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(key);
+      if (parsed?.private_key) {
+        key = String(parsed.private_key).trim();
+      }
+    } catch {
+      // fall through to string normalization
+    }
+  }
+
   // Strip surrounding quotes if pasted from JSON into Vercel env UI
   if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
     key = key.slice(1, -1).trim();
