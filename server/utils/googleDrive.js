@@ -30,6 +30,32 @@ let cachedToken = null;
 let cachedTokenExpiry = 0;
 const folderIdCache = new Map();
 
+function normalizePrivateKey(rawKey) {
+  let key = String(rawKey || '').trim();
+  if (!key) return '';
+
+  // Strip surrounding quotes if pasted from JSON into Vercel env UI
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1).trim();
+  }
+
+  // Convert escaped newlines (including double-escaped \\n) into real newlines
+  key = key.replace(/\\\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
+
+  // Reconstruct clean 64-char PEM lines if header/footer are present
+  const pemMatch = key.match(
+    /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]+?)-----END \1-----/
+  );
+  if (pemMatch) {
+    const label = pemMatch[1].trim();
+    const body = pemMatch[2].replace(/\s+/g, '');
+    const wrapped = body.match(/.{1,64}/g)?.join('\n') || body;
+    return `-----BEGIN ${label}-----\n${wrapped}\n-----END ${label}-----\n`;
+  }
+
+  return key;
+}
+
 function getServiceAccountConfig() {
   if (process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON) {
     try {
@@ -37,7 +63,7 @@ function getServiceAccountConfig() {
       if (parsed?.client_email && parsed?.private_key) {
         return {
           clientEmail: String(parsed.client_email).trim(),
-          privateKey: String(parsed.private_key).replace(/\\n/g, '\n').trim(),
+          privateKey: normalizePrivateKey(parsed.private_key),
         };
       }
     } catch {
@@ -46,9 +72,7 @@ function getServiceAccountConfig() {
   }
 
   const clientEmail = String(process.env.GOOGLE_DRIVE_CLIENT_EMAIL || '').trim();
-  const privateKey = String(process.env.GOOGLE_DRIVE_PRIVATE_KEY || '')
-    .replace(/\\n/g, '\n')
-    .trim();
+  const privateKey = normalizePrivateKey(process.env.GOOGLE_DRIVE_PRIVATE_KEY);
 
   if (clientEmail && privateKey) {
     return { clientEmail, privateKey };
@@ -89,10 +113,18 @@ async function fetchAccessTokenFromServiceAccount(sa) {
   );
 
   const signInput = `${header}.${claimSet}`;
+  let keyObject;
+  try {
+    keyObject = crypto.createPrivateKey({ key: sa.privateKey, format: 'pem' });
+  } catch {
+    throw new Error(
+      'Invalid GOOGLE_DRIVE_PRIVATE_KEY format. Paste the full private_key value from your Google Service Account JSON (including -----BEGIN PRIVATE KEY----- and -----END PRIVATE KEY-----).'
+    );
+  }
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(signInput);
   signer.end();
-  const signature = base64UrlEncode(signer.sign(sa.privateKey));
+  const signature = base64UrlEncode(signer.sign(keyObject));
   const assertion = `${signInput}.${signature}`;
 
   const body = new URLSearchParams({
@@ -170,7 +202,9 @@ async function ensureCategoryFolder(kind = 'other') {
     return explicitFolderId;
   }
 
-  const rootFolderId = String(process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID || '').trim();
+  const rootFolderId = String(
+    process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID || ''
+  ).trim();
   const folderName = CATEGORY_FOLDER_NAMES[normalizedKind];
   const cacheKey = `${rootFolderId || 'root'}:${folderName}`;
   if (folderIdCache.has(cacheKey)) {
