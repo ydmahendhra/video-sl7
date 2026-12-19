@@ -209,11 +209,19 @@ export default function UserPage() {
       <section className="relative overflow-hidden rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
-            <div
-              className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr ${avatarColor} text-white shadow-lg ring-2 ring-white/30`}
-            >
-              <User className="h-8 w-8" />
-            </div>
+            {account?.avatarUrl ? (
+              <img
+                src={account.avatarUrl}
+                alt={account.displayName}
+                className="h-16 w-16 shrink-0 rounded-2xl object-cover shadow-lg ring-2 ring-white/30"
+              />
+            ) : (
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr ${avatarColor} text-white shadow-lg ring-2 ring-white/30`}
+              >
+                <User className="h-8 w-8" />
+              </div>
+            )}
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-2xl font-extrabold text-white">

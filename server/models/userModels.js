@@ -14,6 +14,7 @@ const userSchema = new mongoose.Schema(
       default: 'Tamil',
     },
     avatarColor: { type: String, default: 'from-[#1D4ED8] to-[#38BDF8]' },
+    avatarUrl: { type: String, default: '', trim: true },
     role: { type: String, default: 'user', enum: ['user'], immutable: true },
     silverBalance: { type: Number, default: 0, min: 0 },
     totalSilverEarned: { type: Number, default: 0, min: 0 },

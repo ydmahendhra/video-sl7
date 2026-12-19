@@ -28,6 +28,7 @@ function sanitizeAccount(doc) {
     bio: obj.bio || '',
     preferredLanguage: obj.preferredLanguage || 'Tamil',
     avatarColor: obj.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]',
+    avatarUrl: obj.avatarUrl || '',
     silverBalance,
     totalSilverEarned: Math.max(0, Number(obj.totalSilverEarned) || 0),
     totalSilverSpent: Math.max(0, Number(obj.totalSilverSpent) || 0),

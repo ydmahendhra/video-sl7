@@ -15,6 +15,7 @@ const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const commentRoutes = require('./routes/commentRoutes');
 const coinRoutes = require('./routes/coinRoutes');
+const mediaRoutes = require('./routes/mediaRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -110,6 +111,9 @@ app.use('/api/comments', commentRoutes);
 
 // Protected Admin-only APIs
 app.use('/api/admin', adminRoutes);
+
+// Google Drive media & video streaming proxy
+app.use('/api/media', mediaRoutes);
 
 // Serve built frontend locally if client/dist exists (Vercel serves static dist via vercel.json)
 const distPath = path.join(__dirname, '..', 'client', 'dist');

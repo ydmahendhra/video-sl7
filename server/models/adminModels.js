@@ -110,17 +110,22 @@ const mediaAssetSchema = new mongoose.Schema(
     label: { type: String, required: true, trim: true },
     kind: {
       type: String,
-      enum: ['poster', 'cover', 'banner', 'thumbnail', 'logo', 'other'],
+      enum: ['poster', 'cover', 'banner', 'thumbnail', 'profile', 'video', 'movie', 'logo', 'other'],
       default: 'poster',
     },
     url: { type: String, required: true, trim: true },
-    provider: { type: String, enum: ['cloudinary', 'external'], default: 'external' },
+    provider: { type: String, enum: ['gdrive', 'cloudinary', 'external'], default: 'external' },
     publicId: { type: String, default: '', trim: true },
+    driveFileId: { type: String, default: '', trim: true },
+    driveFolderId: { type: String, default: '', trim: true },
+    mimeType: { type: String, default: '', trim: true },
+    sizeBytes: { type: Number, default: 0 },
   },
   { timestamps: true, collection: 'media' }
 );
 
 mediaAssetSchema.index({ kind: 1, createdAt: -1 });
+mediaAssetSchema.index({ driveFileId: 1 });
 
 const coinPackageSchema = new mongoose.Schema(
   {

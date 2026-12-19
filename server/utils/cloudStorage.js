@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { isGoogleDriveConfigured, uploadBufferToDrive } = require('./googleDrive');
 
 function isCloudinaryConfigured() {
   return Boolean(
@@ -8,14 +9,35 @@ function isCloudinaryConfigured() {
   );
 }
 
+function isCloudStorageConfigured() {
+  return isGoogleDriveConfigured() || isCloudinaryConfigured();
+}
+
 /**
- * Uploads an image buffer directly to Cloudinary using signed HTTPS upload.
- * Works identically in local Node.js and Vercel serverless functions (no local disk writes).
+ * Uploads an image or media buffer to Google Drive (primary) into its category folder,
+ * or falls back to Cloudinary if Google Drive is not configured.
  */
-async function uploadImageToCloud(buffer, mimetype, originalName = 'image') {
+async function uploadImageToCloud(buffer, mimetype, originalName = 'image', kind = 'poster') {
+  if (isGoogleDriveConfigured()) {
+    const driveFile = await uploadBufferToDrive(buffer, {
+      mimeType: mimetype || 'image/jpeg',
+      originalName,
+      kind,
+    });
+    return {
+      url: `/api/media/file/${driveFile.fileId}`,
+      publicId: driveFile.fileId,
+      driveFileId: driveFile.fileId,
+      driveFolderId: driveFile.folderId,
+      mimeType: driveFile.mimeType,
+      sizeBytes: driveFile.sizeBytes,
+      provider: 'gdrive',
+    };
+  }
+
   if (!isCloudinaryConfigured()) {
     throw new Error(
-      'Cloud image storage is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in environment variables, or paste an External Image URL.'
+      'Google Drive cloud storage is not configured. Set GOOGLE_DRIVE_CLIENT_EMAIL + GOOGLE_DRIVE_PRIVATE_KEY (or OAuth credentials) in environment variables.'
     );
   }
 
@@ -68,7 +90,9 @@ function isValidExternalImageUrl(rawUrl) {
 }
 
 module.exports = {
+  isGoogleDriveConfigured,
   isCloudinaryConfigured,
+  isCloudStorageConfigured,
   uploadImageToCloud,
   isValidExternalImageUrl,
 };

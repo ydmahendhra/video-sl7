@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -9,6 +9,7 @@ import {
   Receipt,
   ShieldCheck,
   Unlock,
+  Upload,
   User,
 } from 'lucide-react';
 
@@ -32,7 +33,10 @@ export default function AdminUserDetailView({
   loading = false,
   onBack,
   onApplyCoinAdjustment,
+  onUploadUserAvatar,
 }) {
+  const avatarInputRef = useRef(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [operation, setOperation] = useState('add');
   const [coinType, setCoinType] = useState('gold');
   const [coinAmount, setCoinAmount] = useState('50');
@@ -119,12 +123,55 @@ export default function AdminUserDetailView({
       <div className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-7">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-start gap-4">
-            <div
-              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr ${
-                user.avatarColor || 'from-[#1045A1] to-[#D4FF24]'
-              } text-white shadow-lg ring-2 ring-white/30`}
-            >
-              <User className="h-7 w-7" />
+            <div className="flex flex-col items-center gap-1.5">
+              {user.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.displayName}
+                  className="h-14 w-14 shrink-0 rounded-2xl object-cover shadow-lg ring-2 ring-white/30"
+                />
+              ) : (
+                <div
+                  className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr ${
+                    user.avatarColor || 'from-[#1045A1] to-[#D4FF24]'
+                  } text-white shadow-lg ring-2 ring-white/30`}
+                >
+                  <User className="h-7 w-7" />
+                </div>
+              )}
+              {onUploadUserAvatar && (
+                <>
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setUploadingAvatar(true);
+                      setLocalError('');
+                      try {
+                        await onUploadUserAvatar(user.id, file);
+                      } catch (err) {
+                        setLocalError(err.message || 'Profile image upload failed');
+                      } finally {
+                        setUploadingAvatar(false);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2 py-1 text-[10px] font-bold text-white transition hover:bg-white/25 disabled:opacity-50"
+                  >
+                    <Upload className="h-2.5 w-2.5" />
+                    {uploadingAvatar ? 'Uploading...' : 'Photo'}
+                  </button>
+                </>
+              )}
             </div>
             <div>
               <h2 className="font-display text-2xl font-extrabold text-white">

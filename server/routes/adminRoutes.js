@@ -13,10 +13,18 @@ const {
 } = require('./publicRoutes');
 const { processVideoInput } = require('../utils/videoProviders');
 const {
+  isGoogleDriveConfigured,
   isCloudinaryConfigured,
+  isCloudStorageConfigured,
   uploadImageToCloud,
   isValidExternalImageUrl,
 } = require('../utils/cloudStorage');
+const {
+  createResumableUploadSession,
+  getDriveFileMetadata,
+  deleteDriveFile,
+  uploadBufferToDrive,
+} = require('../utils/googleDrive');
 const { invalidateCatalogCache, publicApiCache } = require('../utils/cache');
 const { getCashfreeEnvStatus } = require('../utils/cashfree');
 const { creditUserCoins, debitUserCoins } = require('../utils/coinService');
@@ -54,6 +62,38 @@ const imageUpload = multer({
     return cb(null, true);
   },
 });
+
+const ALLOWED_VIDEO_MIMES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/ogg',
+  'video/quicktime',
+  'video/x-m4v',
+  'video/x-matroska',
+]);
+
+const videoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 500 * 1024 * 1024 }, // 500 MB max on direct server fallback
+  fileFilter: (req, file, cb) => {
+    if (!ALLOWED_VIDEO_MIMES.has(file.mimetype) && !String(file.mimetype || '').startsWith('video/')) {
+      return cb(new Error('Only MP4, WEBM, MOV, MKV, and OGG video files are allowed.'));
+    }
+    return cb(null, true);
+  },
+});
+
+const ALLOWED_MEDIA_KINDS = new Set([
+  'poster',
+  'cover',
+  'banner',
+  'thumbnail',
+  'profile',
+  'video',
+  'movie',
+  'logo',
+  'other',
+]);
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const ANILIST_DONGHUA_QUERY = `
@@ -756,7 +796,9 @@ router.get('/media', async (req, res) => {
     const { MediaAsset } = getAdminModels();
     const assets = await MediaAsset.find().sort({ createdAt: -1 }).limit(100).lean();
     res.json({
+      googleDriveConfigured: isGoogleDriveConfigured(),
       cloudinaryConfigured: isCloudinaryConfigured(),
+      cloudStorageConfigured: isCloudStorageConfigured(),
       assets: assets.map((asset) => ({
         id: String(asset._id),
         label: asset.label,
@@ -764,6 +806,10 @@ router.get('/media', async (req, res) => {
         url: asset.url,
         provider: asset.provider,
         publicId: asset.publicId || '',
+        driveFileId: asset.driveFileId || '',
+        driveFolderId: asset.driveFolderId || '',
+        mimeType: asset.mimeType || '',
+        sizeBytes: asset.sizeBytes || 0,
         createdAt: asset.createdAt,
       })),
     });
@@ -782,15 +828,15 @@ router.post('/media/upload', (req, res) => {
     }
 
     try {
+      const requestedKind = ALLOWED_MEDIA_KINDS.has(req.body?.kind) ? req.body.kind : 'poster';
       const uploaded = await uploadImageToCloud(
         req.file.buffer,
         req.file.mimetype,
-        req.file.originalname
+        req.file.originalname,
+        requestedKind
       );
 
       const { MediaAsset } = getAdminModels();
-      const allowedKinds = new Set(['poster', 'cover', 'banner', 'thumbnail', 'logo', 'other']);
-      const requestedKind = allowedKinds.has(req.body?.kind) ? req.body.kind : 'poster';
       const label =
         String(req.body?.label || req.file.originalname || 'Uploaded Image')
           .trim()
@@ -802,6 +848,10 @@ router.post('/media/upload', (req, res) => {
         url: uploaded.url,
         provider: uploaded.provider,
         publicId: uploaded.publicId || '',
+        driveFileId: uploaded.driveFileId || '',
+        driveFolderId: uploaded.driveFolderId || '',
+        mimeType: uploaded.mimeType || req.file.mimetype || '',
+        sizeBytes: uploaded.sizeBytes || req.file.size || 0,
       });
       if (requestedKind === 'logo') invalidateCatalogCache();
 
@@ -812,6 +862,10 @@ router.post('/media/upload', (req, res) => {
         kind: asset.kind,
         provider: asset.provider,
         publicId: asset.publicId,
+        driveFileId: asset.driveFileId,
+        driveFolderId: asset.driveFolderId,
+        mimeType: asset.mimeType,
+        sizeBytes: asset.sizeBytes,
         createdAt: asset.createdAt,
       });
     } catch (uploadErr) {
@@ -819,8 +873,161 @@ router.post('/media/upload', (req, res) => {
       res.status(uploadErr.statusCode || 500).json({
         error:
           uploadErr.message ||
-          'Cloud upload failed. Configure Cloudinary env variables or paste an external image URL.',
+          'Google Drive upload failed. Check your Google Drive environment variables.',
       });
+    }
+  });
+});
+
+router.post('/media/drive-upload-session', async (req, res) => {
+  try {
+    if (!isGoogleDriveConfigured()) {
+      return res.status(503).json({
+        error:
+          'Google Drive is not configured. Set GOOGLE_DRIVE_CLIENT_EMAIL + GOOGLE_DRIVE_PRIVATE_KEY (or OAuth credentials) in environment variables.',
+      });
+    }
+
+    const requestedKind = ALLOWED_MEDIA_KINDS.has(req.body?.kind) ? req.body.kind : 'video';
+    const fileName = String(req.body?.fileName || `${requestedKind}-${Date.now()}`).trim();
+    const mimeType = String(req.body?.mimeType || 'video/mp4').trim();
+    const origin = String(req.headers?.origin || '').trim();
+
+    const session = await createResumableUploadSession({
+      fileName,
+      mimeType,
+      kind: requestedKind,
+      origin,
+    });
+
+    res.json(session);
+  } catch (err) {
+    console.error('Google Drive upload session error:', err);
+    res.status(500).json({ error: err.message || 'Failed to start Google Drive upload session' });
+  }
+});
+
+router.post('/media/drive-complete', async (req, res) => {
+  try {
+    const fileId = String(req.body?.fileId || '').trim();
+    if (!fileId) {
+      return res.status(400).json({ error: 'Google Drive fileId is required.' });
+    }
+
+    const requestedKind = ALLOWED_MEDIA_KINDS.has(req.body?.kind) ? req.body.kind : 'video';
+    const meta = await getDriveFileMetadata(fileId);
+    const isVideo =
+      requestedKind === 'video' ||
+      requestedKind === 'movie' ||
+      String(meta.mimeType || '').startsWith('video/');
+
+    const url = isVideo ? `/api/media/stream/${meta.fileId}` : `/api/media/file/${meta.fileId}`;
+    const label =
+      String(req.body?.label || meta.name || 'Google Drive File')
+        .trim()
+        .slice(0, 80) || 'Google Drive File';
+
+    const { MediaAsset } = getAdminModels();
+    const asset = await MediaAsset.findOneAndUpdate(
+      { driveFileId: meta.fileId },
+      {
+        $set: {
+          label,
+          kind: requestedKind,
+          url,
+          provider: 'gdrive',
+          publicId: meta.fileId,
+          driveFileId: meta.fileId,
+          driveFolderId: meta.folderId || String(req.body?.folderId || ''),
+          mimeType: meta.mimeType || String(req.body?.mimeType || ''),
+          sizeBytes: meta.sizeBytes || Number(req.body?.sizeBytes) || 0,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    if (requestedKind === 'logo') invalidateCatalogCache();
+
+    res.status(201).json({
+      id: String(asset._id),
+      url: asset.url,
+      label: asset.label,
+      kind: asset.kind,
+      provider: asset.provider,
+      driveFileId: asset.driveFileId,
+      driveFolderId: asset.driveFolderId,
+      mimeType: asset.mimeType,
+      sizeBytes: asset.sizeBytes,
+      createdAt: asset.createdAt,
+    });
+  } catch (err) {
+    console.error('Google Drive upload completion error:', err);
+    res.status(500).json({ error: err.message || 'Failed to finalize Google Drive upload' });
+  }
+});
+
+router.post('/media/upload-video', (req, res) => {
+  videoUpload.single('video')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'Video upload failed' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'No video file provided.' });
+    }
+    if (!isGoogleDriveConfigured()) {
+      return res.status(503).json({
+        error: 'Google Drive is not configured in environment variables.',
+      });
+    }
+
+    try {
+      const requestedKind = req.body?.kind === 'movie' ? 'movie' : 'video';
+      const uploaded = await uploadBufferToDrive(req.file.buffer, {
+        mimeType: req.file.mimetype || 'video/mp4',
+        originalName: req.file.originalname,
+        kind: requestedKind,
+      });
+
+      const { MediaAsset } = getAdminModels();
+      const label =
+        String(req.body?.label || req.file.originalname || 'Uploaded Video')
+          .trim()
+          .slice(0, 80) || 'Uploaded Video';
+
+      const url = `/api/media/stream/${uploaded.fileId}`;
+      const asset = await MediaAsset.findOneAndUpdate(
+        { driveFileId: uploaded.fileId },
+        {
+          $set: {
+            label,
+            kind: requestedKind,
+            url,
+            provider: 'gdrive',
+            publicId: uploaded.fileId,
+            driveFileId: uploaded.fileId,
+            driveFolderId: uploaded.folderId,
+            mimeType: uploaded.mimeType,
+            sizeBytes: uploaded.sizeBytes,
+          },
+        },
+        { upsert: true, new: true }
+      );
+
+      res.status(201).json({
+        id: String(asset._id),
+        url: asset.url,
+        label: asset.label,
+        kind: asset.kind,
+        provider: asset.provider,
+        driveFileId: asset.driveFileId,
+        driveFolderId: asset.driveFolderId,
+        mimeType: asset.mimeType,
+        sizeBytes: asset.sizeBytes,
+        createdAt: asset.createdAt,
+      });
+    } catch (uploadErr) {
+      console.error('Google Drive video upload error:', uploadErr);
+      res.status(500).json({ error: uploadErr.message || 'Google Drive video upload failed' });
     }
   });
 });
@@ -868,11 +1075,41 @@ router.delete('/media/:id', async (req, res) => {
       return res.status(400).json({ error: 'Invalid media ID' });
     }
     const { MediaAsset } = getAdminModels();
+    const existing = await MediaAsset.findById(req.params.id).lean();
+    if (existing?.driveFileId) {
+      await deleteDriveFile(existing.driveFileId);
+    }
     await MediaAsset.deleteOne({ _id: req.params.id });
     invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete media asset' });
+  }
+});
+
+router.put('/users/:id/avatar', async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+    const avatarUrl = String(req.body?.avatarUrl || '').trim();
+    if (avatarUrl && !avatarUrl.startsWith('/api/media/file/') && !isValidExternalImageUrl(avatarUrl)) {
+      return res.status(400).json({ error: 'Invalid profile image URL.' });
+    }
+    const { User } = getUserModels();
+    const updated = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: { avatarUrl } },
+      { new: true }
+    )
+      .select('-passwordHash')
+      .lean();
+    if (!updated) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json({ user: sanitizeAccount(updated) });
+  } catch {
+    res.status(500).json({ error: 'Failed to update user profile image' });
   }
 });
 

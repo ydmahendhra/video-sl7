@@ -384,6 +384,83 @@ export const api = {
     return data;
   },
 
+  async uploadDriveVideo(file, { kind = 'video', label = '', onProgress } = {}) {
+    try {
+      const session = await request('/admin/media/drive-upload-session', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind,
+          fileName: file.name,
+          mimeType: file.type || 'video/mp4',
+        }),
+      });
+
+      const uploadedMeta = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', session.uploadUrl);
+        xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable && typeof onProgress === 'function') {
+            onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const parsed = JSON.parse(xhr.responseText || '{}');
+              if (parsed?.id) {
+                resolve(parsed);
+                return;
+              }
+            } catch {
+              // ignore parse error
+            }
+          }
+          reject(new Error(`Google Drive upload failed (HTTP ${xhr.status})`));
+        };
+        xhr.onerror = () => reject(new Error('Direct Google Drive upload blocked by network/CORS'));
+        xhr.send(file);
+      });
+
+      if (typeof onProgress === 'function') onProgress(100);
+      return await request('/admin/media/drive-complete', {
+        method: 'POST',
+        body: JSON.stringify({
+          fileId: uploadedMeta.id,
+          folderId: session.folderId,
+          kind,
+          label: label || file.name,
+          mimeType: uploadedMeta.mimeType || file.type || 'video/mp4',
+          sizeBytes: Number(uploadedMeta.size) || file.size,
+        }),
+      });
+    } catch (directErr) {
+      const formData = new FormData();
+      formData.append('video', file);
+      formData.append('kind', kind);
+      if (label) formData.append('label', label);
+
+      const res = await fetch(`${API_BASE}/admin/media/upload-video`, {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || directErr.message || 'Google Drive video upload failed');
+      }
+      if (typeof onProgress === 'function') onProgress(100);
+      return data;
+    }
+  },
+
+  updateAdminUserAvatar(id, avatarUrl) {
+    return request(`/admin/users/${encodeURIComponent(id)}/avatar`, {
+      method: 'PUT',
+      body: JSON.stringify({ avatarUrl }),
+    });
+  },
+
   saveExternalMedia(payload) {
     if (payload?.kind === 'logo') invalidatePublicCache('/branding');
     return request('/admin/media/external', {

@@ -94,9 +94,20 @@ function detectVideoUrlInfo(rawUrl) {
   const val = String(rawUrl || '').trim();
   if (!val) return { provider: null, videoId: '', valid: false };
 
+  if (val.startsWith('/api/media/stream/')) {
+    return { provider: 'direct', videoId: val.split('/').pop() || '', valid: true };
+  }
+
   try {
     const parsed = new URL(val);
     const host = parsed.hostname.toLowerCase();
+
+    if (host === 'drive.google.com' || host === 'docs.google.com') {
+      const hasId = Boolean(
+        parsed.searchParams.get('id') || parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)
+      );
+      return { provider: 'direct', videoId: '', valid: hasId };
+    }
 
     if (host === 'youtu.be' || host === 'www.youtu.be') {
       const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
@@ -184,8 +195,18 @@ function ImageUrlField({
   );
 }
 
-function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange }) {
+function VideoProviderField({
+  provider,
+  onProviderChange,
+  videoUrl,
+  onUrlChange,
+  uploadKind = 'video',
+  onUploadVideo,
+}) {
   const detected = useMemo(() => detectVideoUrlInfo(videoUrl), [videoUrl]);
+  const videoFileRef = useRef(null);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   function handleUrlInput(nextUrl) {
     onUrlChange(nextUrl);
@@ -195,23 +216,42 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
     }
   }
 
+  async function handleVideoFileSelect(e) {
+    const file = e.target.files?.[0];
+    if (!file || !onUploadVideo) return;
+    setUploadingVideo(true);
+    setUploadProgress(5);
+    try {
+      const uploadedUrl = await onUploadVideo(file, uploadKind, (pct) => setUploadProgress(pct));
+      if (uploadedUrl) {
+        onProviderChange('direct');
+        onUrlChange(uploadedUrl);
+      }
+    } finally {
+      setUploadingVideo(false);
+      setUploadProgress(0);
+      e.target.value = '';
+    }
+  }
+
   return (
     <div className="space-y-3 rounded-xl border border-[#1558C9]/35 bg-[#111624] p-4">
       <div>
         <label className="mb-2 block text-xs font-semibold text-[#CBD5E8]">Video Provider</label>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-3 gap-2">
           {[
             { id: 'rumble', label: 'Rumble' },
             { id: 'youtube', label: 'YouTube' },
+            { id: 'direct', label: 'Google Drive' },
           ].map((option) => (
             <button
               key={option.id}
               type="button"
               onClick={() => onProviderChange(option.id)}
-              className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2.5 text-xs font-bold transition ${
                 provider === option.id
                   ? 'border-[#1558C9] bg-[#1558C9] text-white shadow-sm'
-                  : 'border-[#1558C9]/35 bg-white text-[#CBD5E8] hover:border-[#1558C9]'
+                  : 'border-[#1558C9]/35 bg-[#0B0E17] text-[#CBD5E8] hover:border-[#1558C9]'
               }`}
             >
               <span
@@ -225,14 +265,62 @@ function VideoProviderField({ provider, onProviderChange, videoUrl, onUrlChange 
             </button>
           ))}
         </div>
-        {provider === 'direct' && (
-          <p className="mt-2 text-[11px] font-medium text-[#1558C9]">
-            Currently using a legacy direct video path. Switch to Rumble or YouTube anytime.
-          </p>
-        )}
       </div>
 
-      {provider !== 'direct' && (
+      {provider === 'direct' ? (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-xs font-semibold text-[#CBD5E8]">
+              Google Drive Video File or Stream URL *
+            </label>
+            {onUploadVideo && (
+              <>
+                <input
+                  ref={videoFileRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/ogg"
+                  onChange={handleVideoFileSelect}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingVideo}
+                  onClick={() => videoFileRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4FF24] px-3 py-1.5 text-[11px] font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-60"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {uploadingVideo
+                    ? `Uploading ${uploadProgress}%...`
+                    : `Upload ${uploadKind === 'movie' ? 'Movie' : 'Video'} to Google Drive`}
+                </button>
+              </>
+            )}
+          </div>
+
+          {uploadingVideo && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1C2640]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#1558C9] to-[#D4FF24] transition-all duration-300"
+                style={{ width: `${Math.max(8, uploadProgress)}%` }}
+              />
+            </div>
+          )}
+
+          <input
+            type="text"
+            value={videoUrl}
+            onChange={(e) => handleUrlInput(e.target.value)}
+            placeholder="/api/media/stream/... or https://drive.google.com/file/d/.../view"
+            className="w-full rounded-2xl border border-[#1558C9]/35 bg-[#0B0E17] px-3.5 py-2.5 text-xs text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:outline-none"
+          />
+
+          {videoUrl.trim() && (
+            <p className="text-[11px] font-medium text-emerald-400">
+              Google Drive video stream ready for playback &amp; seeking.
+            </p>
+          )}
+        </div>
+      ) : (
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
             {provider === 'youtube' ? 'YouTube Video URL *' : 'Rumble Video URL *'}
@@ -280,6 +368,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   const [moviesList, setMoviesList] = useState([]);
   const [episodesList, setEpisodesList] = useState([]);
   const [mediaAssets, setMediaAssets] = useState([]);
+  const [googleDriveConfigured, setGoogleDriveConfigured] = useState(false);
   const [cloudinaryConfigured, setCloudinaryConfigured] = useState(false);
   const [usersList, setUsersList] = useState([]);
 
@@ -332,6 +421,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       setDonghuaList(Array.isArray(donghuas) ? donghuas : []);
       setMoviesList(Array.isArray(movies) ? movies : []);
       setMediaAssets(Array.isArray(mediaRes?.assets) ? mediaRes.assets : []);
+      setGoogleDriveConfigured(Boolean(mediaRes?.googleDriveConfigured));
       setCloudinaryConfigured(Boolean(mediaRes?.cloudinaryConfigured));
       setUsersList(Array.isArray(users) ? users : []);
       setAdminCoinActivity(Array.isArray(activity) ? activity : []);
@@ -371,12 +461,31 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   async function handleCloudUploadHelper(file, kind = 'poster', label = '') {
     try {
       const uploaded = await api.uploadCloudImage(file, { kind, label: label || file.name });
-      showNotice('success', 'Image uploaded to cloud storage.');
+      showNotice('success', 'File uploaded to Google Drive storage.');
       refreshCoreData();
       if (kind === 'logo') refreshBranding({ force: true });
       return uploaded.url;
     } catch (err) {
-      showNotice('error', err.message || 'Cloud image upload failed');
+      showNotice('error', err.message || 'Google Drive upload failed');
+      return '';
+    }
+  }
+
+  async function handleDriveVideoUpload(file, kind = 'video', onProgress) {
+    try {
+      const uploaded = await api.uploadDriveVideo(file, {
+        kind,
+        label: file.name,
+        onProgress,
+      });
+      showNotice(
+        'success',
+        `${kind === 'movie' ? 'Donghua Movie' : 'Donghua Video'} uploaded to Google Drive.`
+      );
+      refreshCoreData();
+      return uploaded.url;
+    } catch (err) {
+      showNotice('error', err.message || 'Google Drive video upload failed');
       return '';
     }
   }
@@ -700,6 +809,17 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     const res = await api.grantAdminUserCoins(userId, payload);
     const label = payload.operation === 'deduct' ? 'Deducted' : 'Added';
     showNotice('success', `${label} ${payload.coins} Coins. New balance: ${res.coinBalance} Coins.`);
+    const [detail] = await Promise.all([api.getAdminUserDetail(userId), refreshCoreData()]);
+    setSelectedUserDetail(detail);
+  }
+
+  async function handleUploadUserAvatar(userId, file) {
+    const uploaded = await api.uploadCloudImage(file, {
+      kind: 'profile',
+      label: `profile-${userId}-${file.name}`,
+    });
+    await api.updateAdminUserAvatar(userId, uploaded.url);
+    showNotice('success', 'Profile image uploaded to Google Drive and saved.');
     const [detail] = await Promise.all([api.getAdminUserDetail(userId), refreshCoreData()]);
     setSelectedUserDetail(detail);
   }
@@ -1303,6 +1423,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               }
               videoUrl={episodeForm.videoUrl}
               onUrlChange={(val) => setEpisodeForm({ ...episodeForm, videoUrl: val })}
+              uploadKind="video"
+              onUploadVideo={handleDriveVideoUpload}
             />
 
             <button
@@ -1584,6 +1706,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               onProviderChange={(val) => setMovieForm({ ...movieForm, videoProvider: val })}
               videoUrl={movieForm.videoUrl}
               onUrlChange={(val) => setMovieForm({ ...movieForm, videoUrl: val })}
+              uploadKind="movie"
+              onUploadVideo={handleDriveVideoUpload}
             />
 
             <button
@@ -1679,20 +1803,24 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       {tab === 'media' && (
         <section className="space-y-8">
           <div className="grid gap-6 md:grid-cols-2">
-            {/* Upload Image to Cloud Storage */}
+            {/* Upload Image to Google Drive Cloud Storage */}
             <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
               <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
                 <Cloud className="h-5 w-5 text-[#1558C9]" />
-                Upload Image to Cloud Storage
+                Upload Image to Google Drive
               </h2>
               <p className="mt-1 text-xs text-[#8496B8]">
                 Status:{' '}
                 <strong
-                  className={cloudinaryConfigured ? 'text-emerald-400' : 'text-[#D4FF24]'}
+                  className={
+                    googleDriveConfigured || cloudinaryConfigured ? 'text-emerald-400' : 'text-[#D4FF24]'
+                  }
                 >
-                  {cloudinaryConfigured
-                    ? 'Cloudinary Configured & Ready'
-                    : 'Set CLOUDINARY_CLOUD_NAME / API_KEY / API_SECRET on server'}
+                  {googleDriveConfigured
+                    ? 'Google Drive Configured & Ready (Auto-Organized Folders)'
+                    : cloudinaryConfigured
+                      ? 'Fallback Cloud Ready (Set Google Drive env vars to switch)'
+                      : 'Set GOOGLE_DRIVE_CLIENT_EMAIL / PRIVATE_KEY (or OAuth) on server'}
                 </strong>
               </p>
 
@@ -1713,11 +1841,12 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   }
                   className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3.5 py-2 text-xs text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
                 >
-                  <option value="poster">Poster</option>
-                  <option value="cover">Cover</option>
-                  <option value="banner">Banner</option>
-                  <option value="thumbnail">Thumbnail</option>
-                  <option value="logo">Site &amp; Player Logo</option>
+                  <option value="poster">Poster (Posters Folder)</option>
+                  <option value="cover">Cover Image (Cover Images Folder)</option>
+                  <option value="banner">Banner (Cover Images Folder)</option>
+                  <option value="thumbnail">Thumbnail (Thumbnails Folder)</option>
+                  <option value="profile">Profile Image (Profile Images Folder)</option>
+                  <option value="logo">Site &amp; Player Logo (Other Folder)</option>
                 </select>
 
                 <input
@@ -1813,14 +1942,23 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     key={asset.id}
                     className="overflow-hidden rounded-2xl border border-[#1C2640] bg-[#0B0E17] shadow-cardBlue"
                   >
-                    <img
-                      src={asset.url}
-                      alt={asset.label}
-                      onError={(e) => {
-                        e.currentTarget.src = '/posters/placeholder.svg';
-                      }}
-                      className="aspect-[3/4] w-full object-cover"
-                    />
+                    {asset.kind === 'video' || asset.kind === 'movie' ? (
+                      <div className="flex aspect-[3/4] w-full flex-col items-center justify-center bg-[#111624] p-4 text-center">
+                        <Film className="h-10 w-10 text-[#D4FF24]" />
+                        <span className="mt-2 text-[11px] font-bold uppercase text-[#6DA2FF]">
+                          {asset.kind === 'movie' ? 'Donghua Movie' : 'Donghua Video'}
+                        </span>
+                      </div>
+                    ) : (
+                      <img
+                        src={asset.url}
+                        alt={asset.label}
+                        onError={(e) => {
+                          e.currentTarget.src = '/posters/placeholder.svg';
+                        }}
+                        className="aspect-[3/4] w-full object-cover"
+                      />
+                    )}
                     <div className="p-3">
                       <p className="truncate text-xs font-bold text-white">{asset.label}</p>
                       <p className="mt-0.5 text-[10px] font-semibold uppercase text-[#1558C9]">
@@ -1864,6 +2002,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               loading={loadingUserDetail}
               onBack={() => setSelectedUserDetail(null)}
               onApplyCoinAdjustment={handleApplyCoinAdjustment}
+              onUploadUserAvatar={handleUploadUserAvatar}
             />
           ) : (
             <>

@@ -120,13 +120,21 @@ export default function Navbar() {
                     to="/user"
                     className="hidden items-center gap-2 rounded-full border border-blue-400/35 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white sm:inline-flex"
                   >
-                    <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-tr ${
-                        account.avatarColor || 'from-[#1045A1] to-[#D4FF24]'
-                      } text-white`}
-                    >
-                      <User className="h-3 w-3" />
-                    </span>
+                    {account.avatarUrl ? (
+                      <img
+                        src={account.avatarUrl}
+                        alt={account.displayName}
+                        className="h-5 w-5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-tr ${
+                          account.avatarColor || 'from-[#1045A1] to-[#D4FF24]'
+                        } text-white`}
+                      >
+                        <User className="h-3 w-3" />
+                      </span>
+                    )}
                     <span className="max-w-[90px] truncate">{account.displayName}</span>
                   </Link>
                 </>

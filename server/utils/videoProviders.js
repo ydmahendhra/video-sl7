@@ -1,5 +1,6 @@
 const { isValidRumbleUrl, resolveRumbleEmbed } = require('./rumble');
 const { embedResolutionCache } = require('./cache');
+const { extractDriveFileIdFromUrl } = require('./googleDrive');
 
 const YOUTUBE_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -55,7 +56,11 @@ function detectProviderFromUrl(rawUrl) {
   const input = String(rawUrl || '').trim();
   if (!input) return null;
 
-  if (input.startsWith('/uploads/')) {
+  if (input.startsWith('/uploads/') || input.startsWith('/api/media/stream/')) {
+    return 'direct';
+  }
+
+  if (extractDriveFileIdFromUrl(input)) {
     return 'direct';
   }
 
@@ -178,20 +183,29 @@ async function resolveYouTubeEmbed(rawUrl, cachedEmbedUrl = '', skipRemoteCheck 
   }
 }
 
+function normalizeDirectSourceUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  const driveId = extractDriveFileIdFromUrl(trimmed);
+  if (driveId) {
+    return `/api/media/stream/${driveId}`;
+  }
+  return trimmed;
+}
+
 function normalizeDirectSources(body) {
   if (Array.isArray(body.sources) && body.sources.length > 0) {
     return body.sources
       .filter((s) => s && s.url && String(s.url).trim())
       .map((s) => ({
         quality: String(s.quality || 'HD').trim(),
-        url: String(s.url).trim(),
+        url: normalizeDirectSourceUrl(s.url),
       }));
   }
   if (body.videoUrl && String(body.videoUrl).trim()) {
     return [
       {
         quality: String(body.quality || '1080p').trim(),
-        url: String(body.videoUrl).trim(),
+        url: normalizeDirectSourceUrl(body.videoUrl),
       },
     ];
   }
