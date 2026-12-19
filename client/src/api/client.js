@@ -376,9 +376,16 @@ export const api = {
       credentials: 'include',
       body: formData,
     });
-    const data = await res.json().catch(() => null);
+    const rawText = await res.text().catch(() => '');
+    let data = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      data = null;
+    }
     if (!res.ok) {
-      throw new Error(data?.error || `Image upload failed (${res.status})`);
+      const fallbackText = rawText && rawText.length < 220 ? rawText.replace(/<[^>]+>/g, '').trim() : '';
+      throw new Error(data?.error || fallbackText || `Image upload failed (${res.status})`);
     }
     if (kind === 'logo') invalidatePublicCache('/branding');
     return data;

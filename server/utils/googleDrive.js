@@ -194,17 +194,25 @@ async function getDriveAccessToken() {
   return cachedToken;
 }
 
+function normalizeFolderId(rawValue) {
+  const val = String(rawValue || '').trim();
+  if (!val) return '';
+  const match = val.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  if (match?.[1]) return match[1];
+  return val;
+}
+
 async function ensureCategoryFolder(kind = 'other') {
   const normalizedKind = CATEGORY_FOLDER_NAMES[kind] ? kind : 'other';
   const explicitEnvKey = CATEGORY_ENV_MAP[normalizedKind];
-  const explicitFolderId = explicitEnvKey ? String(process.env[explicitEnvKey] || '').trim() : '';
+  const explicitFolderId = explicitEnvKey ? normalizeFolderId(process.env[explicitEnvKey]) : '';
   if (explicitFolderId) {
     return explicitFolderId;
   }
 
-  const rootFolderId = String(
-    process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID || ''
-  ).trim();
+  const rootFolderId = normalizeFolderId(
+    process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID
+  );
   const folderName = CATEGORY_FOLDER_NAMES[normalizedKind];
   const cacheKey = `${rootFolderId || 'root'}:${folderName}`;
   if (folderIdCache.has(cacheKey)) {

@@ -115,6 +115,15 @@ app.use('/api/admin', adminRoutes);
 // Google Drive media & video streaming proxy
 app.use('/api/media', mediaRoutes);
 
+// Ensure API errors always return JSON (never raw HTML 500)
+app.use('/api', (err, req, res, next) => {
+  console.error('Unhandled API error:', err);
+  if (res.headersSent) return next(err);
+  res.status(err?.statusCode || err?.status || 500).json({
+    error: err?.message || 'Internal server error',
+  });
+});
+
 // Serve built frontend locally if client/dist exists (Vercel serves static dist via vercel.json)
 const distPath = path.join(__dirname, '..', 'client', 'dist');
 if (!process.env.VERCEL && fs.existsSync(distPath)) {
