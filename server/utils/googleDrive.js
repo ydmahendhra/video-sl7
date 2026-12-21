@@ -90,13 +90,22 @@ function normalizePrivateKey(rawKey) {
   return key;
 }
 
+function normalizeClientEmail(rawEmail) {
+  let email = String(rawEmail || '').trim();
+  email = email.replace(/^"client_email"\s*:\s*/i, '').replace(/,\s*$/, '').trim();
+  if ((email.startsWith('"') && email.endsWith('"')) || (email.startsWith("'") && email.endsWith("'"))) {
+    email = email.slice(1, -1).trim();
+  }
+  return email;
+}
+
 function getServiceAccountConfig() {
   if (process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON) {
     try {
       const parsed = JSON.parse(process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON);
       if (parsed?.client_email && parsed?.private_key) {
         return {
-          clientEmail: String(parsed.client_email).trim(),
+          clientEmail: normalizeClientEmail(parsed.client_email),
           privateKey: normalizePrivateKey(parsed.private_key),
         };
       }
@@ -105,8 +114,19 @@ function getServiceAccountConfig() {
     }
   }
 
-  const clientEmail = String(process.env.GOOGLE_DRIVE_CLIENT_EMAIL || '').trim();
-  const privateKey = normalizePrivateKey(process.env.GOOGLE_DRIVE_PRIVATE_KEY);
+  let jsonEmail = '';
+  const rawPrivateKey = String(process.env.GOOGLE_DRIVE_PRIVATE_KEY || '').trim();
+  if (rawPrivateKey.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawPrivateKey);
+      if (parsed?.client_email) jsonEmail = normalizeClientEmail(parsed.client_email);
+    } catch {
+      // ignore
+    }
+  }
+
+  const clientEmail = jsonEmail || normalizeClientEmail(process.env.GOOGLE_DRIVE_CLIENT_EMAIL);
+  const privateKey = normalizePrivateKey(rawPrivateKey);
 
   if (clientEmail && privateKey) {
     return { clientEmail, privateKey };
@@ -176,7 +196,13 @@ async function fetchAccessTokenFromServiceAccount(sa) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || data.error || 'Google Drive service account auth failed');
+    const desc = String(data.error_description || data.error || '');
+    if (desc.toLowerCase().includes('account not found')) {
+      throw new Error(
+        `Google Service Account "${sa.clientEmail}" was not found. Verify GOOGLE_DRIVE_CLIENT_EMAIL in Vercel matches the exact client_email of an active Google Cloud Service Account.`
+      );
+    }
+    throw new Error(desc || 'Google Drive service account auth failed');
   }
   return {
     token: data.access_token,
