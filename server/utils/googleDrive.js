@@ -34,6 +34,21 @@ function normalizePrivateKey(rawKey) {
   let key = String(rawKey || '').trim();
   if (!key) return '';
 
+  // Strip optional "private_key": prefix and trailing comma if copied from a JSON line
+  key = key.replace(/^"private_key"\s*:\s*/i, '').replace(/,\s*$/, '').trim();
+
+  // If base64-encoded JSON was pasted (e.g. from CI/CD secrets)
+  if (/^[A-Za-z0-9+/=]{100,}$/.test(key) && !key.includes('BEGIN')) {
+    try {
+      const decoded = Buffer.from(key, 'base64').toString('utf8').trim();
+      if (decoded.startsWith('{')) {
+        key = decoded;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   // If the user pasted the entire Service Account JSON into GOOGLE_DRIVE_PRIVATE_KEY
   if (key.startsWith('{')) {
     try {
@@ -63,6 +78,13 @@ function normalizePrivateKey(rawKey) {
     const body = pemMatch[2].replace(/\s+/g, '');
     const wrapped = body.match(/.{1,64}/g)?.join('\n') || body;
     return `-----BEGIN ${label}-----\n${wrapped}\n-----END ${label}-----\n`;
+  }
+
+  // If only the raw base64 PKCS#8 body was pasted without BEGIN/END headers
+  const compact = key.replace(/\s+/g, '');
+  if (/^[A-Za-z0-9+/=]{400,}$/.test(compact)) {
+    const wrapped = compact.match(/.{1,64}/g)?.join('\n') || compact;
+    return `-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----\n`;
   }
 
   return key;
@@ -128,9 +150,11 @@ async function fetchAccessTokenFromServiceAccount(sa) {
   let keyObject;
   try {
     keyObject = crypto.createPrivateKey({ key: sa.privateKey, format: 'pem' });
-  } catch {
+  } catch (err) {
+    const hasBegin = sa.privateKey.includes('BEGIN');
+    const hasEnd = sa.privateKey.includes('END');
     throw new Error(
-      'Invalid GOOGLE_DRIVE_PRIVATE_KEY format. Paste the full private_key value from your Google Service Account JSON (including -----BEGIN PRIVATE KEY----- and -----END PRIVATE KEY-----).'
+      `Invalid GOOGLE_DRIVE_PRIVATE_KEY format (len=${sa.privateKey.length}, hasBegin=${hasBegin}, hasEnd=${hasEnd}). Paste the full private_key from your Google Service Account JSON and redeploy Vercel.`
     );
   }
   const signer = crypto.createSign('RSA-SHA256');
