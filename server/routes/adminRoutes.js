@@ -1668,7 +1668,7 @@ router.get('/payment-config', async (req, res) => {
       usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
       adsEnabled: doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true,
-      watchAdShortUrl: String(doc?.watchAdShortUrl || '').trim(),
+      watchAdShortUrl: String(doc?.watchAdShortUrl || 'https://vplink.in/i29CQ').trim(),
       watchAdDestinationKey,
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,

@@ -199,13 +199,20 @@ async function ensureSeedData() {
   if (!existingCfg) {
     await PaymentConfig.create({
       key: 'default',
+      watchAdShortUrl: 'https://vplink.in/i29CQ',
       watchAdDestinationKey: crypto.randomBytes(16).toString('hex'),
     });
-  } else if (!existingCfg.watchAdDestinationKey) {
-    await PaymentConfig.updateOne(
-      { key: 'default' },
-      { $set: { watchAdDestinationKey: crypto.randomBytes(16).toString('hex') } }
-    );
+  } else {
+    const patch = {};
+    if (!existingCfg.watchAdDestinationKey) {
+      patch.watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
+    }
+    if (!existingCfg.watchAdShortUrl) {
+      patch.watchAdShortUrl = 'https://vplink.in/i29CQ';
+    }
+    if (Object.keys(patch).length > 0) {
+      await PaymentConfig.updateOne({ key: 'default' }, { $set: patch });
+    }
   }
 }
 

@@ -47,7 +47,7 @@ async function getEffectivePaymentConfig() {
   const orderExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.orderExpiryMinutes) || 15));
 
   const adsEnabled = doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true;
-  const watchAdShortUrl = String(doc?.watchAdShortUrl || '').trim();
+  const watchAdShortUrl = String(doc?.watchAdShortUrl || 'https://vplink.in/i29CQ').trim();
   let watchAdDestinationKey = String(doc?.watchAdDestinationKey || '').trim();
   if (!watchAdDestinationKey) {
     watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
