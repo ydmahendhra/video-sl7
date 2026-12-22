@@ -113,6 +113,12 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setSuccess('');
     setVerified(false);
 
+    // Open VPLINK synchronously during user click with 'noopener' (preserving Referer header for VPLINK view tracking)
+    let openedWindow = null;
+    if (config?.watchAdUrl) {
+      openedWindow = window.open(config.watchAdUrl, '_blank', 'noopener');
+    }
+
     try {
       const res = await api.startAdReward();
       setSession({
@@ -123,11 +129,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         verified: false,
       });
 
-      if (res.watchAdUrl) {
-        const win = window.open(res.watchAdUrl, '_blank', 'noopener,noreferrer');
-        if (!win) {
-          setError('Please tap "Open Ad Link" below to complete the advertisement.');
-        }
+      if (!openedWindow && res.watchAdUrl) {
+        setError('Please tap "Open Ad Link" below to complete the advertisement.');
       }
     } catch (err) {
       setError(err.message || 'Unable to start ad reward.');
@@ -242,7 +245,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
               <a
                 href={session.watchAdUrl}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"
               >
                 <ExternalLink className="h-3.5 w-3.5" />

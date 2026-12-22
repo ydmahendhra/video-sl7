@@ -347,6 +347,7 @@ router.get('/ads/config', requireAuth, async (req, res) => {
       return res.json({
         adsEnabled: config.adsEnabled,
         watchAdConfigured: Boolean(config.watchAdShortUrl),
+        watchAdUrl: config.watchAdShortUrl,
         silverRewardPerAd: config.silverRewardPerAd,
         adCooldownSeconds: config.adCooldownSeconds,
         adDailyLimit: config.adDailyLimit,
@@ -381,6 +382,7 @@ router.get('/ads/config', requireAuth, async (req, res) => {
     res.json({
       adsEnabled: config.adsEnabled,
       watchAdConfigured: Boolean(config.watchAdShortUrl),
+      watchAdUrl: config.watchAdShortUrl,
       silverRewardPerAd: config.silverRewardPerAd,
       adCooldownSeconds: config.adCooldownSeconds,
       adDailyLimit: config.adDailyLimit,
