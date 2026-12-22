@@ -36,7 +36,7 @@ function ScrollToTop() {
 export default function App() {
   return (
     <AuthProvider>
-      <div className="flex min-h-screen flex-col bg-[#030407] pb-16 text-[#F1F5FF] md:pb-0">
+      <div className="flex min-h-screen flex-col bg-[#030407] pb-20 text-[#F1F5FF] md:pb-24">
         <ScrollToTop />
         <Navbar />
 

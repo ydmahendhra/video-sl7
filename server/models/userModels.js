@@ -150,6 +150,7 @@ const adRewardSessionSchema = new mongoose.Schema(
     adBlockDetected: { type: Boolean, default: false },
     postbackVerified: { type: Boolean, default: false },
     postbackRef: { type: String, default: '', trim: true },
+    duplicateAttempts: { type: Number, default: 0, min: 0 },
     claimedAt: { type: Date, default: null },
     expiresAt: { type: Date, required: true },
     ipHash: { type: String, default: '', trim: true },

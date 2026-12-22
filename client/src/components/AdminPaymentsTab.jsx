@@ -674,14 +674,20 @@ export default function AdminPaymentsTab({ onNotice }) {
 
       {/* Ad Reward Statistics & Suspicious Activity */}
       {coinStats && (
-        <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm space-y-4">
+        <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm space-y-5">
           <h2 className="text-lg font-extrabold text-white">
-            Ad Reward Stats &amp; Dual Coin Activity
+            Ad Reward Stats &amp; Security Monitoring
           </h2>
-          <div className="grid grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
             <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
-              <span className="text-slate-400">Total Ad Rewards</span>
+              <span className="text-slate-400">Total Sessions</span>
               <p className="mt-1 text-xl font-black text-white">
+                {coinStats.adStats?.totalAdSessions ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Verified Claims</span>
+              <p className="mt-1 text-xl font-black text-emerald-400">
                 {coinStats.adStats?.totalAdClaims ?? 0}
               </p>
             </div>
@@ -692,12 +698,69 @@ export default function AdminPaymentsTab({ onNotice }) {
               </p>
             </div>
             <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
-              <span className="text-slate-400">Suspicious / Rejected</span>
+              <span className="text-slate-400">Silver Distributed</span>
+              <p className="mt-1 text-xl font-black text-slate-200">
+                {coinStats.adStats?.totalSilverDistributed ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Failed / Rejected</span>
               <p className="mt-1 text-xl font-black text-rose-400">
                 {coinStats.adStats?.rejectedAdCount ?? 0}
               </p>
             </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Duplicate Attempts</span>
+              <p className="mt-1 text-xl font-black text-amber-300">
+                {coinStats.adStats?.duplicateAttemptsTotal ?? 0}
+              </p>
+            </div>
           </div>
+
+          {Array.isArray(coinStats.adStats?.recentSessions) &&
+            coinStats.adStats.recentSessions.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-white/10">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#030407] text-[11px] uppercase text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2.5">User</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-3 py-2.5">Silver</th>
+                      <th className="px-3 py-2.5">Duplicates</th>
+                      <th className="px-3 py-2.5">Reason / Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {coinStats.adStats.recentSessions.slice(0, 12).map((s) => (
+                      <tr key={s.id} className="hover:bg-white/5">
+                        <td className="px-3 py-2 font-semibold text-white">
+                          {s.userName}{' '}
+                          <span className="block text-[10px] font-normal text-slate-400">
+                            {s.userMobile}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              s.status === 'claimed'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-rose-500/20 text-rose-300'
+                            }`}
+                          >
+                            {s.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 font-bold text-slate-200">+{s.rewardCoins}</td>
+                        <td className="px-3 py-2 text-amber-300">{s.duplicateAttempts || 0}</td>
+                        <td className="px-3 py-2 text-slate-400">
+                          {s.rejectionReason || (s.status === 'claimed' ? 'Verified' : '-')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
         </section>
       )}
     </div>

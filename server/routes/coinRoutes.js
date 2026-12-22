@@ -709,7 +709,12 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       uaHash: hashValue(req.headers['user-agent'] || ''),
     });
     if (!check.ok) {
-      if (check.expired) {
+      if (session.status === 'claimed') {
+        await AdRewardSession.updateOne(
+          { _id: session._id },
+          { $inc: { duplicateAttempts: 1 } }
+        );
+      } else if (check.expired) {
         await AdRewardSession.updateOne(
           { _id: session._id, status: 'started' },
           { $set: { status: 'expired', rejectionReason: 'Session expired' } }

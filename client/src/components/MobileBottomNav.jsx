@@ -77,8 +77,8 @@ export default function MobileBottomNav() {
 
   return (
     <nav
-      aria-label="Mobile Bottom Navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#1C2640] bg-[#0B0E17]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
+      aria-label="Bottom Navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#1C2640] bg-[#0B0E17]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:bottom-4 md:left-1/2 md:right-auto md:w-auto md:min-w-[460px] md:-translate-x-1/2 md:rounded-2xl md:border md:px-3 md:pb-0 md:shadow-cardBlue"
     >
       <div className="grid grid-cols-5">
         {items.map((item) => {

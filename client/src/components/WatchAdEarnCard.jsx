@@ -152,14 +152,22 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       return;
     }
 
+    // Open Smart Link synchronously during user click gesture so mobile/desktop browsers don't block it
+    let openedWindow = null;
+    if (config?.smartLinkUrl) {
+      openedWindow = window.open(config.smartLinkUrl, '_blank', 'noopener,noreferrer');
+    }
+
     try {
       const res = await api.startAdReward({ adBlockDetected: false });
       setSession(res);
-      if (res.smartLinkUrl) {
-        const win = window.open(res.smartLinkUrl, '_blank', 'noopener,noreferrer');
-        if (!win) {
-          setError('Pop-up blocked. Please click "Open Ad Link" below to view the advertisement.');
-        }
+      if (openedWindow) {
+        openedMarkedRef.current = true;
+        api
+          .markAdOpened({ sessionId: res.sessionId, token: res.token })
+          .catch(() => {});
+      } else if (res.smartLinkUrl) {
+        setError('Please tap "Open Ad Link" below to view the advertisement.');
       }
     } catch (err) {
       setError(err.message || 'Unable to start ad reward.');

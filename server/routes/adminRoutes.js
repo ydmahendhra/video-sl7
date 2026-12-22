@@ -1339,21 +1339,37 @@ router.get('/coins/stats', async (req, res) => {
     startOfDay.setHours(0, 0, 0, 0);
 
     const [
+      totalAdSessions,
       totalAdClaims,
       todayAdClaims,
       rejectedAdCount,
+      silverAgg,
+      dupAgg,
       recentAdSessions,
       recentSilverTx,
       recentGoldTx,
       failedPayments,
     ] = await Promise.all([
+      AdRewardSession.countDocuments(),
       AdRewardSession.countDocuments({ status: 'claimed' }),
       AdRewardSession.countDocuments({ status: 'claimed', claimedAt: { $gte: startOfDay } }),
       AdRewardSession.countDocuments({
         $or: [{ status: 'rejected' }, { rejectionReason: { $ne: '' } }],
       }),
+      AdRewardSession.aggregate([
+        { $match: { status: 'claimed' } },
+        { $group: { _id: null, total: { $sum: '$rewardCoins' } } },
+      ]),
+      AdRewardSession.aggregate([
+        { $group: { _id: null, total: { $sum: '$duplicateAttempts' } } },
+      ]),
       AdRewardSession.find({
-        $or: [{ status: 'claimed' }, { status: 'rejected' }, { rejectionReason: { $ne: '' } }],
+        $or: [
+          { status: 'claimed' },
+          { status: 'rejected' },
+          { rejectionReason: { $ne: '' } },
+          { duplicateAttempts: { $gt: 0 } },
+        ],
       })
         .sort({ createdAt: -1 })
         .limit(20)
@@ -1365,6 +1381,9 @@ router.get('/coins/stats', async (req, res) => {
         .limit(15)
         .lean(),
     ]);
+
+    const totalSilverDistributed = silverAgg?.[0]?.total || 0;
+    const duplicateAttemptsTotal = dupAgg?.[0]?.total || 0;
 
     const userIds = [
       ...new Set([
@@ -1397,9 +1416,12 @@ router.get('/coins/stats', async (req, res) => {
 
     res.json({
       adStats: {
+        totalAdSessions,
         totalAdClaims,
         todayAdClaims,
         rejectedAdCount,
+        totalSilverDistributed,
+        duplicateAttemptsTotal,
         recentSessions: recentAdSessions.map((s) => {
           const u = userMap.get(String(s.userId));
           return {
@@ -1408,6 +1430,9 @@ router.get('/coins/stats', async (req, res) => {
             userName: u?.displayName || 'User',
             userMobile: u?.mobileNumber || '',
             rewardCoins: s.rewardCoins,
+            duplicateAttempts: s.duplicateAttempts || 0,
+            adBlockDetected: Boolean(s.adBlockDetected),
+            postbackVerified: Boolean(s.postbackVerified),
             status: s.status,
             rejectionReason: s.rejectionReason || '',
             createdAt: s.claimedAt || s.createdAt,
