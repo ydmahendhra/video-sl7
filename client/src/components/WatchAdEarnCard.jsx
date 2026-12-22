@@ -1,46 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   Coins,
   ExternalLink,
   Loader2,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client';
-
-function detectAdBlocker() {
-  if (typeof document === 'undefined') return false;
-  try {
-    const bait = document.createElement('div');
-    bait.className = 'adsbox ad-banner ad-placement pub_300x250';
-    bait.style.cssText = 'position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;';
-    bait.innerHTML = '&nbsp;';
-    document.body.appendChild(bait);
-    const blocked =
-      bait.offsetHeight === 0 ||
-      bait.offsetParent === null ||
-      window.getComputedStyle(bait).display === 'none' ||
-      window.getComputedStyle(bait).visibility === 'hidden';
-    bait.remove();
-    return blocked;
-  } catch {
-    return false;
-  }
-}
 
 export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(null);
-  const [readyToClaim, setReadyToClaim] = useState(false);
+  const [watchRemaining, setWatchRemaining] = useState(0);
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-
-  const openedMarkedRef = useRef(false);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -59,115 +36,31 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }, [loadConfig]);
 
   useEffect(() => {
+    if (watchRemaining <= 0) return undefined;
+    const t = setTimeout(() => setWatchRemaining((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [watchRemaining]);
+
+  useEffect(() => {
     if (cooldownRemaining <= 0) return undefined;
     const t = setTimeout(() => setCooldownRemaining((s) => Math.max(0, s - 1)), 1000);
     return () => clearTimeout(t);
   }, [cooldownRemaining]);
-
-  const checkServerVerification = useCallback(
-    async (activeSession) => {
-      if (!activeSession) return;
-      const adBlockDetected = detectAdBlocker();
-      try {
-        const res = await api.verifyAdReward({
-          sessionId: activeSession.sessionId,
-          token: activeSession.token,
-          adBlockDetected,
-        });
-        if (res?.readyToClaim) {
-          setReadyToClaim(true);
-          setError('');
-        } else if (res?.adBlockDetected) {
-          setReadyToClaim(false);
-          setSession(null);
-          setError(res.error || 'Ad blocker detected. Please disable your ad blocker to earn Silver Coins.');
-        } else if (res?.error) {
-          setReadyToClaim(false);
-          setSession(null);
-          setError(res.error);
-        }
-      } catch (err) {
-        if (err?.status === 403 || err?.adBlockDetected) {
-          setReadyToClaim(false);
-          setSession(null);
-        }
-        if (err?.message) {
-          setError(err.message);
-        }
-      }
-    },
-    []
-  );
-
-  // Track when user actually leaves to view the opened Smart Link ad tab and verify upon return
-  useEffect(() => {
-    if (!session || readyToClaim) return undefined;
-
-    function handleLeftPage() {
-      if (openedMarkedRef.current || !session) return;
-      openedMarkedRef.current = true;
-      api
-        .markAdOpened({ sessionId: session.sessionId, token: session.token })
-        .catch(() => {});
-    }
-
-    function handleVisibilityOrFocus() {
-      if (document.hidden) {
-        handleLeftPage();
-      } else if (openedMarkedRef.current) {
-        checkServerVerification(session);
-      }
-    }
-
-    window.addEventListener('blur', handleLeftPage);
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-
-    const interval = setInterval(() => {
-      if (openedMarkedRef.current) {
-        checkServerVerification(session);
-      }
-    }, 3000);
-
-    return () => {
-      window.removeEventListener('blur', handleLeftPage);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-      clearInterval(interval);
-    };
-  }, [session, readyToClaim, checkServerVerification]);
 
   async function handleStartAd() {
     if (busy || cooldownRemaining > 0) return;
     setBusy(true);
     setError('');
     setSuccess('');
-    setReadyToClaim(false);
-    openedMarkedRef.current = false;
-
-    const adBlockDetected = detectAdBlocker();
-    if (adBlockDetected) {
-      setBusy(false);
-      setError('Ad blocker detected. Please disable your ad blocker to earn Silver Coins.');
-      return;
-    }
-
-    // Open Smart Link synchronously during user click gesture so mobile/desktop browsers don't block it
-    let openedWindow = null;
-    if (config?.smartLinkUrl) {
-      openedWindow = window.open(config.smartLinkUrl, '_blank', 'noopener,noreferrer');
-    }
-
     try {
-      const res = await api.startAdReward({ adBlockDetected: false });
+      const res = await api.startAdReward();
       setSession(res);
-      if (openedWindow) {
-        openedMarkedRef.current = true;
-        api
-          .markAdOpened({ sessionId: res.sessionId, token: res.token })
-          .catch(() => {});
-      } else if (res.smartLinkUrl) {
-        setError('Please tap "Open Ad Link" below to view the advertisement.');
+      setWatchRemaining(Number(res.minWatchSeconds) || 15);
+      if (res.smartLinkUrl) {
+        const win = window.open(res.smartLinkUrl, '_blank', 'noopener,noreferrer');
+        if (!win) {
+          setError('Pop-up blocked. Please use the "Open Ad Link" button below to complete the ad.');
+        }
       }
     } catch (err) {
       setError(err.message || 'Unable to start ad reward.');
@@ -180,26 +73,22 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }
 
   async function handleClaimReward() {
-    if (!session || !readyToClaim || busy) return;
+    if (!session || busy || watchRemaining > 0) return;
     setBusy(true);
     setError('');
-    const adBlockDetected = detectAdBlocker();
     try {
       const res = await api.claimAdReward({
         sessionId: session.sessionId,
         token: session.token,
-        adBlockDetected,
       });
       setSession(null);
-      setReadyToClaim(false);
-      openedMarkedRef.current = false;
       setSuccess(`+${res.coinsEarned} Silver Coins added to your wallet!`);
       onCoinsEarned?.(res);
       loadConfig();
     } catch (err) {
       setError(err.message || 'Could not claim Silver Coins yet.');
-      if (err?.status === 400 || err?.status === 403 || err?.status === 409) {
-        setReadyToClaim(false);
+      if (err.remainingSec) {
+        setWatchRemaining(err.remainingSec);
       }
     } finally {
       setBusy(false);
@@ -232,7 +121,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
             </h3>
             <p className="text-xs text-[#94A3C0]">
               Earn <strong className="text-slate-100">+{rewardAmount} Silver Coins</strong> per
-              verified ad • {remainingToday}/{config?.adDailyLimit || 20} remaining today
+              completed ad • {remainingToday}/{config?.adDailyLimit || 20} remaining today
             </p>
           </div>
         </div>
@@ -268,53 +157,36 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       ) : session ? (
         <div className="mt-4 space-y-3 rounded-xl border border-[#1558C9]/35 bg-[#030407]/80 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-              {readyToClaim ? (
-                <>
-                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                  Advertisement verified! You can claim your Silver Coins now.
-                </>
-              ) : (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-[#6DA2FF]" />
-                  Viewing sponsored advertisement... Keep the ad tab open until verification completes.
-                </>
-              )}
+            <span className="font-semibold text-white">
+              {watchRemaining > 0
+                ? 'Complete viewing the sponsored ad tab...'
+                : 'Ad interaction complete! Claim your Silver Coins.'}
             </span>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            {!readyToClaim && session.smartLinkUrl && (
+            {session.smartLinkUrl && (
               <a
                 href={session.smartLinkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => {
-                  if (!openedMarkedRef.current) {
-                    openedMarkedRef.current = true;
-                    api
-                      .markAdOpened({ sessionId: session.sessionId, token: session.token })
-                      .catch(() => {});
-                  }
-                }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Open Ad Link
               </a>
             )}
-
-            {readyToClaim && (
+            {watchRemaining === 0 && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleClaimReward}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-2 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
               >
                 {busy ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Crediting...
+                    Verifying...
                   </>
                 ) : (
                   `Claim +${session.rewardCoins} Silver Coins`

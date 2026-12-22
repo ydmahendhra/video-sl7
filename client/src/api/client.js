@@ -229,25 +229,8 @@ export const api = {
     return request('/coins/ads/config');
   },
 
-  startAdReward(payload = {}) {
-    return request('/coins/ads/start', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  markAdOpened(payload) {
-    return request('/coins/ads/opened', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  verifyAdReward(payload) {
-    return request('/coins/ads/verify', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+  startAdReward() {
+    return request('/coins/ads/start', { method: 'POST' });
   },
 
   claimAdReward(payload) {

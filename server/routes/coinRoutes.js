@@ -378,6 +378,7 @@ router.get('/ads/config', requireAuth, async (req, res) => {
       smartLinkConfigured: Boolean(config.smartLinkUrl),
       smartLinkUrl: config.smartLinkUrl,
       silverRewardPerAd: config.silverRewardPerAd,
+      adMinWatchSeconds: config.adMinWatchSeconds,
       adCooldownSeconds: config.adCooldownSeconds,
       adDailyLimit: config.adDailyLimit,
       todayClaims,
@@ -406,12 +407,6 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     }
     if (!config.smartLinkUrl) {
       return res.status(503).json({ error: 'Smart Link URL is not configured in Admin Panel yet.' });
-    }
-    if (req.body?.adBlockDetected === true) {
-      return res.status(403).json({
-        error: 'Ad blocker detected. Please disable your ad blocker to earn Silver Coins.',
-        adBlockDetected: true,
-      });
     }
 
     const { AdRewardSession } = getUserModels();
@@ -466,7 +461,6 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       startedAt: new Date(),
       expiresAt,
       ipHash: hashValue(req.ip || ''),
-      userAgentHash: hashValue(req.headers['user-agent'] || ''),
     });
 
     res.status(201).json({
@@ -474,6 +468,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       token,
       smartLinkUrl: config.smartLinkUrl,
       rewardCoins: config.silverRewardPerAd,
+      minWatchSeconds: config.adMinWatchSeconds,
       expiresAt,
     });
   } catch (err) {
@@ -483,209 +478,13 @@ router.post('/ads/start', requireAuth, async (req, res) => {
 });
 
 /**
- * POST /api/coins/ads/opened
- * Records server timestamp when the user switches to the opened Smart Link ad tab.
- */
-router.post('/ads/opened', requireAuth, async (req, res) => {
-  try {
-    const sessionId = String(req.body?.sessionId || '').trim();
-    const token = String(req.body?.token || '').trim();
-    if (!sessionId || !token || !verifyAdSessionToken(token, sessionId, req.account.id)) {
-      return res.status(400).json({ error: 'Invalid ad session token.' });
-    }
-
-    const { AdRewardSession } = getUserModels();
-    const uaHash = hashValue(req.headers['user-agent'] || '');
-    const session = await AdRewardSession.findOne({ sessionId, userId: req.account.id });
-    if (!session || session.status !== 'started') {
-      return res.status(400).json({ error: 'Ad session is not active.' });
-    }
-    if (session.tokenHash !== hashValue(token) || (session.userAgentHash && session.userAgentHash !== uaHash)) {
-      return res.status(403).json({ error: 'Ad session mismatch.' });
-    }
-
-    if (!session.adOpenedAt) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started', adOpenedAt: null },
-        { $set: { adOpenedAt: new Date() } }
-      );
-    }
-
-    res.json({ recorded: true });
-  } catch {
-    res.status(500).json({ error: 'Unable to record ad view.' });
-  }
-});
-
-/**
- * GET /api/coins/ads/postback
- * Optional S2S postback endpoint when Smart Link provider supports conversion callbacks.
- */
-router.get('/ads/postback', async (req, res) => {
-  try {
-    const expectedSecret = String(process.env.SMART_LINK_POSTBACK_SECRET || '').trim();
-    if (!expectedSecret) {
-      return res.status(404).json({ error: 'Postback not enabled.' });
-    }
-    const providedSecret = String(req.query?.secret || req.headers['x-postback-secret'] || '').trim();
-    if (providedSecret !== expectedSecret) {
-      return res.status(403).json({ error: 'Invalid postback secret.' });
-    }
-    const sessionId = String(req.query?.subid || req.query?.sessionId || '').trim();
-    if (!sessionId) {
-      return res.status(400).json({ error: 'Missing sessionId.' });
-    }
-    const { AdRewardSession } = getUserModels();
-    await AdRewardSession.updateOne(
-      { sessionId, status: 'started' },
-      {
-        $set: {
-          postbackVerified: true,
-          postbackRef: String(req.query?.tx || req.query?.clickid || 'postback').slice(0, 120),
-        },
-      }
-    );
-    res.json({ ok: true });
-  } catch {
-    res.status(500).json({ error: 'Postback error.' });
-  }
-});
-
-function evaluateAdSessionCompletion(session, { adBlockDetected, uaHash }) {
-  if (!session) return { ok: false, status: 404, error: 'Ad reward session not found.' };
-  if (session.status === 'claimed') {
-    return { ok: false, status: 409, error: 'This ad reward has already been claimed.' };
-  }
-  if (session.status !== 'started') {
-    return { ok: false, status: 400, error: 'Ad session is no longer active. Please start a new ad.' };
-  }
-  if (session.userAgentHash && session.userAgentHash !== uaHash) {
-    return { ok: false, status: 403, error: 'Session verification failed.' };
-  }
-  if (Date.now() > new Date(session.expiresAt).getTime()) {
-    return { ok: false, status: 400, expired: true, error: 'Ad session expired. Please watch a new ad.' };
-  }
-  if (adBlockDetected || session.adBlockDetected) {
-    return {
-      ok: false,
-      status: 403,
-      adBlockDetected: true,
-      error: 'Ad blocker detected. Please disable your ad blocker and try again.',
-    };
-  }
-  if (!session.adOpenedAt) {
-    return {
-      ok: false,
-      status: 400,
-      pending: true,
-      error: 'Please open and view the sponsored advertisement tab first.',
-    };
-  }
-
-  const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
-  const elapsedMs = Date.now() - new Date(session.startedAt).getTime();
-  const awayMs = Date.now() - new Date(session.adOpenedAt).getTime();
-  const requiredAwayMs = Math.max(5000, Math.floor(requiredMs * 0.65));
-
-  if (elapsedMs < requiredMs || awayMs < requiredAwayMs) {
-    return {
-      ok: false,
-      status: 400,
-      pending: true,
-      error: 'Advertisement viewing is still in progress. Please complete viewing the ad tab.',
-    };
-  }
-
-  const postbackRequired =
-    String(process.env.SMART_LINK_POSTBACK_REQUIRED || 'false').toLowerCase() === 'true' &&
-    Boolean(process.env.SMART_LINK_POSTBACK_SECRET);
-  if (postbackRequired && !session.postbackVerified) {
-    return {
-      ok: false,
-      status: 400,
-      pending: true,
-      error: 'Waiting for advertisement completion confirmation.',
-    };
-  }
-
-  return { ok: true };
-}
-
-/**
- * POST /api/coins/ads/verify
- * Server-side check returning readyToClaim ONLY after waiting duration + ad completion are verified.
- */
-router.post('/ads/verify', requireAuth, async (req, res) => {
-  try {
-    const sessionId = String(req.body?.sessionId || '').trim();
-    const token = String(req.body?.token || '').trim();
-    const adBlockDetected = req.body?.adBlockDetected === true;
-
-    if (!sessionId || !token || !verifyAdSessionToken(token, sessionId, req.account.id)) {
-      return res.status(400).json({ readyToClaim: false, error: 'Invalid ad verification token.' });
-    }
-
-    const { AdRewardSession } = getUserModels();
-    const session = await AdRewardSession.findOne({ sessionId, userId: req.account.id });
-    if (!session || session.tokenHash !== hashValue(token)) {
-      return res.status(403).json({ readyToClaim: false, error: 'Ad verification failed.' });
-    }
-
-    if (adBlockDetected && !session.adBlockDetected) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started' },
-        { $set: { status: 'rejected', adBlockDetected: true, rejectionReason: 'Ad blocker detected' } }
-      );
-      return res.status(403).json({
-        readyToClaim: false,
-        adBlockDetected: true,
-        error: 'Ad blocker detected. Please disable your ad blocker to earn Silver Coins.',
-      });
-    }
-
-    const check = evaluateAdSessionCompletion(session, {
-      adBlockDetected,
-      uaHash: hashValue(req.headers['user-agent'] || ''),
-    });
-
-    if (!check.ok) {
-      if (check.expired) {
-        await AdRewardSession.updateOne(
-          { _id: session._id, status: 'started' },
-          { $set: { status: 'expired', rejectionReason: 'Session expired' } }
-        );
-      }
-      return res.json({
-        readyToClaim: false,
-        pending: Boolean(check.pending),
-        adBlockDetected: Boolean(check.adBlockDetected),
-        error: check.pending ? '' : check.error,
-      });
-    }
-
-    if (!session.verifiedAt) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started', verifiedAt: null },
-        { $set: { verifiedAt: new Date() } }
-      );
-    }
-
-    res.json({ readyToClaim: true });
-  } catch (err) {
-    console.error('Verify ad session error:', err);
-    res.status(500).json({ readyToClaim: false, error: 'Unable to verify ad completion.' });
-  }
-});
-
-/**
  * POST /api/coins/ads/claim
- * Verifies single-use HMAC token, server-side verification timestamp, and atomically credits Silver Coins once.
+ * Verifies single-use HMAC token, server-side elapsed watch timer, and atomically credits Silver Coins once.
  */
 router.post('/ads/claim', requireAuth, async (req, res) => {
   try {
     const sessionId = String(req.body?.sessionId || '').trim();
     const token = String(req.body?.token || '').trim();
-    const adBlockDetected = req.body?.adBlockDetected === true;
 
     if (!sessionId || !token || !verifyAdSessionToken(token, sessionId, req.account.id)) {
       return res.status(400).json({ error: 'Invalid or tampered ad reward token.' });
@@ -696,6 +495,12 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
     if (!session) {
       return res.status(404).json({ error: 'Ad reward session not found.' });
     }
+    if (session.status === 'claimed') {
+      return res.status(409).json({ error: 'This ad reward has already been claimed.' });
+    }
+    if (session.status !== 'started') {
+      return res.status(400).json({ error: 'Ad session is no longer active. Please watch a new ad.' });
+    }
     if (session.tokenHash !== hashValue(token)) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
@@ -703,47 +508,31 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       );
       return res.status(403).json({ error: 'Ad verification failed.' });
     }
-
-    const check = evaluateAdSessionCompletion(session, {
-      adBlockDetected,
-      uaHash: hashValue(req.headers['user-agent'] || ''),
-    });
-    if (!check.ok) {
-      if (session.status === 'claimed') {
-        await AdRewardSession.updateOne(
-          { _id: session._id },
-          { $inc: { duplicateAttempts: 1 } }
-        );
-      } else if (check.expired) {
-        await AdRewardSession.updateOne(
-          { _id: session._id, status: 'started' },
-          { $set: { status: 'expired', rejectionReason: 'Session expired' } }
-        );
-      } else if (check.adBlockDetected) {
-        await AdRewardSession.updateOne(
-          { _id: session._id, status: 'started' },
-          { $set: { status: 'rejected', adBlockDetected: true, rejectionReason: 'Ad blocker detected' } }
-        );
-      } else {
-        await AdRewardSession.updateOne(
-          { _id: session._id, status: 'started' },
-          { $set: { rejectionReason: check.error } }
-        );
-      }
-      return res.status(check.status || 400).json({ error: check.error });
-    }
-
-    if (!session.verifiedAt) {
+    if (Date.now() > new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
-        { $set: { rejectionReason: 'Direct claim attempted before server verification' } }
+        { $set: { status: 'expired', rejectionReason: 'Session expired' } }
       );
-      return res.status(403).json({ error: 'Advertisement completion has not been verified yet.' });
+      return res.status(400).json({ error: 'Ad session expired. Please start a new ad.' });
+    }
+
+    const elapsedMs = Date.now() - new Date(session.startedAt).getTime();
+    const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
+    if (elapsedMs < requiredMs - 1000) {
+      const remainingSec = Math.ceil((requiredMs - elapsedMs) / 1000);
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { rejectionReason: `Early claim attempt (${Math.floor(elapsedMs / 1000)}s)` } }
+      );
+      return res.status(400).json({
+        error: `Please complete watching the ad (${remainingSec}s remaining) before claiming.`,
+        remainingSec,
+      });
     }
 
     // Atomic single-use transition prevents refresh/double-click duplicate credits
     const claimed = await AdRewardSession.findOneAndUpdate(
-      { _id: session._id, status: 'started', verifiedAt: { $ne: null } },
+      { _id: session._id, status: 'started' },
       { $set: { status: 'claimed', claimedAt: new Date() } },
       { new: true }
     );
