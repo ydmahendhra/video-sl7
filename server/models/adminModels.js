@@ -158,7 +158,7 @@ const paymentConfigSchema = new mongoose.Schema(
     usdExchangeRate: { type: Number, default: 84, min: 1 },
     orderExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },
     adsEnabled: { type: Boolean, default: true },
-    watchAdShortUrl: { type: String, default: 'https://vplink.in/i29CQ', trim: true },
+    watchAdShortUrl: { type: String, default: 'https://nowshort.com/CRT9', trim: true },
     watchAdDestinationKey: { type: String, default: '', trim: true },
     silverRewardPerAd: { type: Number, default: 5, min: 1, max: 1000 },
     adMinWatchSeconds: { type: Number, default: 15, min: 5, max: 180 },
