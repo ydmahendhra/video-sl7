@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Clock, Folder, Heart, Home, User } from 'lucide-react';
+
+export default function MobileBottomNav() {
+  const { pathname, search } = useLocation();
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    function handleFsChange() {
+      setIsFullscreen(
+        Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+      );
+    }
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+    };
+  }, []);
+
+  if (isFullscreen) return null;
+
+  const params = new URLSearchParams(search);
+  const activeSection = params.get('section');
+
+  const items = [
+    {
+      id: 'home',
+      label: 'Home',
+      ariaLabel: 'Home',
+      to: '/',
+      icon: Home,
+      active: pathname === '/',
+    },
+    {
+      id: 'library',
+      label: 'Library',
+      ariaLabel: 'Library',
+      to: '/donghua',
+      icon: Folder,
+      active:
+        pathname === '/donghua' ||
+        pathname === '/movies' ||
+        pathname === '/ongoing' ||
+        pathname === '/completed' ||
+        pathname === '/search',
+    },
+    {
+      id: 'favourites',
+      label: 'Favourites',
+      ariaLabel: 'Favourites',
+      to: '/user?section=favourites',
+      icon: Heart,
+      active: (pathname === '/user' || pathname === '/profile') && activeSection === 'favourites',
+    },
+    {
+      id: 'continue',
+      label: 'Continue',
+      ariaLabel: 'Continue Watching',
+      to: '/user?section=continue',
+      icon: Clock,
+      active: (pathname === '/user' || pathname === '/profile') && activeSection === 'continue',
+    },
+    {
+      id: 'profile',
+      label: 'My Profile',
+      ariaLabel: 'My Profile',
+      to: '/user',
+      icon: User,
+      active:
+        (pathname === '/user' || pathname === '/profile' || pathname === '/wallet' || pathname === '/coins') &&
+        !activeSection,
+    },
+  ];
+
+  return (
+    <nav
+      aria-label="Mobile Bottom Navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#1C2640] bg-[#0B0E17]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      <div className="grid grid-cols-5">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.id}
+              to={item.to}
+              aria-label={item.ariaLabel}
+              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition ${
+                item.active
+                  ? 'text-[#D4FF24]'
+                  : 'text-[#8496B8] hover:text-white'
+              }`}
+            >
+              <span
+                className={`flex h-7 w-10 items-center justify-center rounded-full transition ${
+                  item.active ? 'bg-[#1558C9]/30 text-[#D4FF24]' : ''
+                }`}
+              >
+                <Icon className="h-4.5 w-4.5" strokeWidth={item.active ? 2.4 : 2} />
+              </span>
+              <span className="max-w-full truncate px-1 leading-none">{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

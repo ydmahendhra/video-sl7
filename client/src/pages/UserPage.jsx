@@ -34,6 +34,7 @@ export default function UserPage() {
   const { account, setAccount } = useAuth();
   const [searchParams] = useSearchParams();
   const activeCoinFocus = searchParams.get('coin');
+  const activeSection = searchParams.get('section');
 
   const [displayName, setDisplayName] = useState(account?.displayName || '');
   const [bio, setBio] = useState(account?.bio || '');
@@ -93,6 +94,21 @@ export default function UserPage() {
       ignore = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!activeSection || walletLoading) return;
+    const targetId =
+      activeSection === 'favourites'
+        ? 'favourites-section'
+        : activeSection === 'continue'
+          ? 'continue-watching-section'
+          : '';
+    if (!targetId) return;
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [activeSection, walletLoading]);
 
   async function handleSaveProfile(e) {
     e.preventDefault();
@@ -398,7 +414,10 @@ export default function UserPage() {
         </section>
 
         {/* Continue Watching History */}
-        <section className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-7">
+        <section
+          id="continue-watching-section"
+          className="scroll-mt-24 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-7"
+        >
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
               <Clock className="h-5 w-5 text-[#1558C9]" />
@@ -701,8 +720,8 @@ export default function UserPage() {
         />
       )}
 
-      {/* Watchlist */}
-      <section>
+      {/* Watchlist / Favourites */}
+      <section id="favourites-section" className="scroll-mt-24">
         <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-bold text-white">
           <Bookmark className="h-5 w-5 text-[#1558C9]" />
           My Saved Watchlist ({watchlist.length})

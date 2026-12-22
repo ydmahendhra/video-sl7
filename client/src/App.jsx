@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext';
 import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import MobileBottomNav from './components/MobileBottomNav';
 import HomePage from './pages/HomePage';
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
@@ -35,7 +36,7 @@ function ScrollToTop() {
 export default function App() {
   return (
     <AuthProvider>
-      <div className="flex min-h-screen flex-col bg-[#030407] text-[#F1F5FF]">
+      <div className="flex min-h-screen flex-col bg-[#030407] pb-16 text-[#F1F5FF] md:pb-0">
         <ScrollToTop />
         <Navbar />
 
@@ -213,6 +214,7 @@ export default function App() {
         </div>
 
         <Footer />
+        <MobileBottomNav />
       </div>
     </AuthProvider>
   );

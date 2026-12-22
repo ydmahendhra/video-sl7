@@ -145,9 +145,15 @@ const adRewardSessionSchema = new mongoose.Schema(
     },
     rejectionReason: { type: String, default: '', trim: true },
     startedAt: { type: Date, default: Date.now },
+    adOpenedAt: { type: Date, default: null },
+    verifiedAt: { type: Date, default: null },
+    adBlockDetected: { type: Boolean, default: false },
+    postbackVerified: { type: Boolean, default: false },
+    postbackRef: { type: String, default: '', trim: true },
     claimedAt: { type: Date, default: null },
     expiresAt: { type: Date, required: true },
     ipHash: { type: String, default: '', trim: true },
+    userAgentHash: { type: String, default: '', trim: true },
   },
   { timestamps: true, collection: 'adRewardSessions' }
 );
