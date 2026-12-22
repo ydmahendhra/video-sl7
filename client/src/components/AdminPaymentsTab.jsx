@@ -409,7 +409,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                     <button
                       type="button"
                       onClick={() => {
-                        const destUrl = `${window.location.origin}/api/coins/ads/verify-return?key=${config.watchAdDestinationKey}`;
+                        const destUrl = `${window.location.origin}/watch-ad-complete/${config.watchAdDestinationKey}`;
                         navigator.clipboard?.writeText(destUrl);
                         onNotice?.('success', 'Copied Watch Ad Destination URL to clipboard.');
                       }}
@@ -445,7 +445,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                   readOnly
                   value={
                     config.watchAdDestinationKey
-                      ? `${typeof window !== 'undefined' ? window.location.origin : ''}/api/coins/ads/verify-return?key=${config.watchAdDestinationKey}`
+                      ? `${typeof window !== 'undefined' ? window.location.origin : ''}/watch-ad-complete/${config.watchAdDestinationKey}`
                       : 'Loading...'
                   }
                   className="w-full rounded-lg border border-white/10 bg-[#030407] px-3 py-2 font-mono text-[11px] text-emerald-300 focus:outline-none"

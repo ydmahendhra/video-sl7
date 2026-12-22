@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
@@ -31,6 +31,49 @@ function ScrollToTop() {
     window.scrollTo(0, 0);
   }, [pathname]);
   return null;
+}
+
+function WatchAdCompleteHandler() {
+  const { key } = useParams();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let cancelled = false;
+    async function verify() {
+      try {
+        const res = await fetch(
+          `/api/coins/ads/verify-return?key=${encodeURIComponent(key || '')}&mode=json`,
+          { credentials: 'include' }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        const status = data?.status || 'error';
+        const sid = data?.sessionId ? `&sessionId=${encodeURIComponent(data.sessionId)}` : '';
+        navigate(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sid}`, {
+          replace: true,
+        });
+      } catch {
+        if (!cancelled) {
+          navigate('/user?coin=silver&adStatus=error', { replace: true });
+        }
+      }
+    }
+    verify();
+    return () => {
+      cancelled = true;
+    };
+  }, [key, navigate]);
+
+  return (
+    <main className="mx-auto max-w-md px-4 py-16 text-center">
+      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-8 shadow-cardBlue">
+        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#1558C9] border-t-[#D4FF24]" />
+        <p className="mt-4 font-display text-base font-bold text-white">
+          Verifying Advertisement Completion...
+        </p>
+      </div>
+    </main>
+  );
 }
 
 export default function App() {
@@ -105,6 +148,7 @@ export default function App() {
 
             <Route path="/watch/movie/:movieId" element={<WatchPage isMovieMode />} />
             <Route path="/watch/:donghuaId/:episodeNumber?" element={<WatchPage />} />
+            <Route path="/watch-ad-complete/:key" element={<WatchAdCompleteHandler />} />
 
             {/* Authenticated User Routes */}
             <Route

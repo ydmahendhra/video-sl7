@@ -503,49 +503,56 @@ router.post('/ads/start', requireAuth, async (req, res) => {
  */
 router.get('/ads/verify-return', async (req, res) => {
   const providedKey = String(req.query?.key || '').trim();
+  const isJsonMode = req.query?.mode === 'json';
   const rawCookie = String(req.cookies?.donghua_ad_session || '').trim();
   const dotIdx = rawCookie.indexOf('.');
   const sessionId = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : '';
   const token = dotIdx > 0 ? rawCookie.slice(dotIdx + 1) : '';
 
-  const redirectTarget = (status) =>
-    `/user?coin=silver&adStatus=${encodeURIComponent(status)}${
-      sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''
-    }`;
+  const respondStatus = (status) => {
+    if (isJsonMode) {
+      return res.json({ status, sessionId });
+    }
+    return res.redirect(
+      `/user?coin=silver&adStatus=${encodeURIComponent(status)}${
+        sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''
+      }`
+    );
+  };
 
   try {
     const config = await getEffectivePaymentConfig();
     if (!providedKey || providedKey !== config.watchAdDestinationKey) {
-      return res.redirect(redirectTarget('invalid'));
+      return respondStatus('invalid');
     }
 
     if (!sessionId || !token) {
-      return res.redirect(redirectTarget('no_session'));
+      return respondStatus('no_session');
     }
 
     const { AdRewardSession } = getUserModels();
     const session = await AdRewardSession.findOne({ sessionId });
     if (!session) {
-      return res.redirect(redirectTarget('not_found'));
+      return respondStatus('not_found');
     }
     if (!verifyAdSessionToken(token, sessionId, String(session.userId))) {
-      return res.redirect(redirectTarget('invalid'));
+      return respondStatus('invalid');
     }
     if (session.tokenHash !== hashValue(token)) {
-      return res.redirect(redirectTarget('invalid'));
+      return respondStatus('invalid');
     }
     if (session.status === 'claimed') {
-      return res.redirect(redirectTarget('claimed'));
+      return respondStatus('claimed');
     }
     if (session.status === 'verified') {
-      return res.redirect(redirectTarget('verified'));
+      return respondStatus('verified');
     }
     if (Date.now() > new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
         { $set: { status: 'expired', rejectionReason: 'Session expired before return' } }
       );
-      return res.redirect(redirectTarget('expired'));
+      return respondStatus('expired');
     }
 
     const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
@@ -560,7 +567,7 @@ router.get('/ads/verify-return', async (req, res) => {
           },
         }
       );
-      return res.redirect(redirectTarget('too_fast'));
+      return respondStatus('too_fast');
     }
 
     await AdRewardSession.updateOne(
@@ -568,10 +575,10 @@ router.get('/ads/verify-return', async (req, res) => {
       { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'destination_return' } }
     );
     res.clearCookie('donghua_ad_session', { path: '/' });
-    return res.redirect(redirectTarget('verified'));
+    return respondStatus('verified');
   } catch (err) {
     console.error('Watch Ad verify-return error:', err);
-    return res.redirect(redirectTarget('error'));
+    return respondStatus('error');
   }
 });
 
