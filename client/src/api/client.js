@@ -233,6 +233,10 @@ export const api = {
     return request('/coins/ads/start', { method: 'POST' });
   },
 
+  getActiveAdSession() {
+    return request('/coins/ads/active');
+  },
+
   getAdRewardStatus(sessionId) {
     return request(`/coins/ads/status/${encodeURIComponent(sessionId)}`);
   },

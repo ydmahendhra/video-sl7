@@ -96,7 +96,13 @@ export default function UserPage() {
   }, []);
 
   useEffect(() => {
-    if (!activeSection || walletLoading) return;
+    if (walletLoading) return;
+    const adStatus = searchParams.get('adStatus');
+    if (adStatus === 'verified' || activeCoinFocus === 'silver') {
+      document.getElementById('silver-coins-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (!activeSection) return;
     const targetId =
       activeSection === 'favourites'
         ? 'favourites-section'
@@ -108,7 +114,7 @@ export default function UserPage() {
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [activeSection, walletLoading]);
+  }, [activeSection, activeCoinFocus, searchParams, walletLoading]);
 
   async function handleSaveProfile(e) {
     e.preventDefault();

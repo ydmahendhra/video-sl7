@@ -610,6 +610,77 @@ router.get('/ads/postback', async (req, res) => {
 });
 
 /**
+ * GET /api/coins/ads/active
+ * Retrieves the authenticated user's latest active (started or verified) ad session from MongoDB
+ * so returning from an external URL shortener in any tab immediately shows the Claim button.
+ */
+router.get('/ads/active', requireAuth, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    if (req.account.role === 'admin') {
+      return res.json({ session: null });
+    }
+
+    const { AdRewardSession } = getUserModels();
+    const session = await AdRewardSession.findOne({
+      userId: req.account.id,
+      status: { $in: ['verified', 'started'] },
+    }).sort({ createdAt: -1 });
+
+    if (!session) {
+      return res.json({ session: null });
+    }
+
+    if (Date.now() > new Date(session.expiresAt).getTime()) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: { $in: ['started', 'verified'] } },
+        { $set: { status: 'expired', rejectionReason: 'Session expired' } }
+      );
+      return res.json({ session: null });
+    }
+
+    const config = await getEffectivePaymentConfig();
+
+    if (session.status === 'verified') {
+      const freshToken = signAdSessionToken(session.sessionId, req.account.id);
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'verified' },
+        {
+          $set: {
+            tokenHash: hashValue(freshToken),
+            userAgentHash: hashValue(req.headers['user-agent'] || ''),
+          },
+        }
+      );
+      return res.json({
+        session: {
+          sessionId: session.sessionId,
+          token: freshToken,
+          watchAdUrl: config.watchAdShortUrl,
+          rewardCoins: session.rewardCoins,
+          status: 'verified',
+          verified: true,
+        },
+      });
+    }
+
+    return res.json({
+      session: {
+        sessionId: session.sessionId,
+        token: '',
+        watchAdUrl: config.watchAdShortUrl,
+        rewardCoins: session.rewardCoins,
+        status: 'started',
+        verified: false,
+      },
+    });
+  } catch (err) {
+    console.error('Get active ad session error:', err);
+    res.status(500).json({ error: 'Unable to check active ad session.' });
+  }
+});
+
+/**
  * GET /api/coins/ads/status/:sessionId
  * Allows authenticated user to check whether their Smart Link session is server-verified.
  */

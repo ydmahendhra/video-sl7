@@ -11,46 +11,37 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 
-const AD_SESSION_STORAGE_KEY = 'dt_active_ad_session';
-
-function readStoredSession() {
-  try {
-    const raw = sessionStorage.getItem(AD_SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed?.sessionId && parsed?.token) return parsed;
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-function writeStoredSession(session) {
-  try {
-    if (!session) {
-      sessionStorage.removeItem(AD_SESSION_STORAGE_KEY);
-    } else {
-      sessionStorage.setItem(AD_SESSION_STORAGE_KEY, JSON.stringify(session));
-    }
-  } catch {
-    // ignore
-  }
-}
-
 export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState(() => readStoredSession());
+  const [session, setSession] = useState(null);
   const [verified, setVerified] = useState(false);
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const syncActiveSession = useCallback(async () => {
+    try {
+      const res = await api.getActiveAdSession();
+      const active = res?.session || null;
+      if (active) {
+        setSession(active);
+        setVerified(Boolean(active.verified));
+        if (active.verified) setError('');
+      } else {
+        setSession(null);
+        setVerified(false);
+      }
+    } catch {
+      // ignore transient errors
+    }
+  }, []);
+
   const loadConfig = useCallback(async () => {
     try {
-      const cfg = await api.getAdConfig();
+      const [cfg] = await Promise.all([api.getAdConfig(), syncActiveSession()]);
       setConfig(cfg);
       setCooldownRemaining(Number(cfg?.cooldownRemainingSec) || 0);
     } catch {
@@ -58,7 +49,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncActiveSession]);
 
   useEffect(() => {
     loadConfig();
@@ -70,47 +61,19 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     return () => clearTimeout(t);
   }, [cooldownRemaining]);
 
-  const checkSessionStatus = useCallback(async (activeSession) => {
-    if (!activeSession?.sessionId) return;
-    try {
-      const res = await api.getAdRewardStatus(activeSession.sessionId);
-      if (res?.verified) {
-        setVerified(true);
-        setError('');
-      } else if (res?.status === 'claimed') {
-        writeStoredSession(null);
-        setSession(null);
-        setVerified(false);
-      } else if (res?.status === 'expired' || res?.status === 'rejected') {
-        writeStoredSession(null);
-        setSession(null);
-        setVerified(false);
-        setError(
-          res?.rejectionReason || 'Advertisement could not be verified. Please try again.'
-        );
-      }
-    } catch {
-      // ignore transient errors
-    }
-  }, []);
-
-  // Handle verified redirect back from /api/coins/ads/verify-return
+  // Handle redirect back from /watch-ad-complete/:key (/user?coin=silver&adStatus=...&sessionId=...)
   useEffect(() => {
     const adStatus = searchParams.get('adStatus');
-    const returnedSessionId = searchParams.get('sessionId');
     if (!adStatus) return;
 
-    const stored = readStoredSession();
-    if (adStatus === 'verified' && stored && (!returnedSessionId || stored.sessionId === returnedSessionId)) {
-      setSession(stored);
-      checkSessionStatus(stored);
+    if (adStatus === 'verified') {
+      syncActiveSession();
     } else if (
       adStatus === 'too_fast' ||
       adStatus === 'invalid' ||
       adStatus === 'expired' ||
       adStatus === 'no_session'
     ) {
-      writeStoredSession(null);
       setSession(null);
       setVerified(false);
       setError('Advertisement verification failed. Please click Watch Ad and complete the full process.');
@@ -120,29 +83,28 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     next.delete('adStatus');
     next.delete('sessionId');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams, checkSessionStatus]);
+  }, [searchParams, setSearchParams, syncActiveSession]);
 
+  // Auto-sync when user returns to tab or while waiting for verification
   useEffect(() => {
     if (!session || verified) return undefined;
 
-    checkSessionStatus(session);
-
     function handleReturn() {
       if (!document.hidden) {
-        checkSessionStatus(session);
+        syncActiveSession();
       }
     }
 
     window.addEventListener('focus', handleReturn);
     document.addEventListener('visibilitychange', handleReturn);
-    const interval = setInterval(() => checkSessionStatus(session), 4000);
+    const interval = setInterval(syncActiveSession, 4000);
 
     return () => {
       window.removeEventListener('focus', handleReturn);
       document.removeEventListener('visibilitychange', handleReturn);
       clearInterval(interval);
     };
-  }, [session, verified, checkSessionStatus]);
+  }, [session, verified, syncActiveSession]);
 
   async function handleStartAd() {
     if (busy || cooldownRemaining > 0) return;
@@ -153,14 +115,13 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
     try {
       const res = await api.startAdReward();
-      const nextSession = {
+      setSession({
         sessionId: res.sessionId,
         token: res.token,
         watchAdUrl: res.watchAdUrl,
         rewardCoins: res.rewardCoins,
-      };
-      writeStoredSession(nextSession);
-      setSession(nextSession);
+        verified: false,
+      });
 
       if (res.watchAdUrl) {
         const win = window.open(res.watchAdUrl, '_blank', 'noopener,noreferrer');
@@ -187,7 +148,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         sessionId: session.sessionId,
         token: session.token,
       });
-      writeStoredSession(null);
       setSession(null);
       setVerified(false);
       setSuccess(`+${res.coinsEarned} Silver Coins added to your wallet!`);
