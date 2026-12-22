@@ -193,6 +193,11 @@ async function ensureSeedData() {
       await ep.save();
     }
   }
+
+  await PaymentConfig.updateOne(
+    { key: 'default', smartLinkUrl: 'https://araplhn.org/4/2e9be3a52aa5a6a77c9f27d700ca2f47' },
+    { $set: { smartLinkUrl: 'https://vplink.in/LR7kS' } }
+  );
 }
 
 module.exports = { ensureSeedData };

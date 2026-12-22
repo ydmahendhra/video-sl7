@@ -61,7 +61,9 @@ export default function AdminPaymentsTab({ onNotice }) {
     usdExchangeRate: 84,
     orderExpiryMinutes: 15,
     adsEnabled: true,
-    smartLinkUrl: '',
+    smartLinkUrl: 'https://vplink.in/LR7kS',
+    vplinkApiKey: '',
+    vplinkApiConfigured: false,
     silverRewardPerAd: 5,
     adMinWatchSeconds: 15,
     adCooldownSeconds: 30,
@@ -118,7 +120,9 @@ export default function AdminPaymentsTab({ onNotice }) {
         usdExchangeRate: Number(data.usdExchangeRate || 84),
         orderExpiryMinutes: Number(data.orderExpiryMinutes || 15),
         adsEnabled: data.adsEnabled !== false,
-        smartLinkUrl: data.smartLinkUrl || '',
+        smartLinkUrl: data.smartLinkUrl || 'https://vplink.in/LR7kS',
+        vplinkApiKey: '',
+        vplinkApiConfigured: Boolean(data.vplinkApiConfigured),
         silverRewardPerAd: Number(data.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(data.adMinWatchSeconds || 15),
         adCooldownSeconds: Number(data.adCooldownSeconds ?? 30),
@@ -148,7 +152,11 @@ export default function AdminPaymentsTab({ onNotice }) {
     e.preventDefault();
     setSavingConfig(true);
     try {
-      const res = await api.updateAdminPaymentConfig(config);
+      const payload = { ...config };
+      if (!payload.vplinkApiKey) {
+        delete payload.vplinkApiKey;
+      }
+      const res = await api.updateAdminPaymentConfig(payload);
       setConfig({
         cashfreeMode: res.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
         indiaEnabled: res.indiaEnabled !== false,
@@ -158,7 +166,9 @@ export default function AdminPaymentsTab({ onNotice }) {
         usdExchangeRate: Number(res.usdExchangeRate || 84),
         orderExpiryMinutes: Number(res.orderExpiryMinutes || 15),
         adsEnabled: res.adsEnabled !== false,
-        smartLinkUrl: res.smartLinkUrl || '',
+        smartLinkUrl: res.smartLinkUrl || 'https://vplink.in/LR7kS',
+        vplinkApiKey: '',
+        vplinkApiConfigured: Boolean(res.vplinkApiConfigured),
         silverRewardPerAd: Number(res.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(res.adMinWatchSeconds || 15),
         adCooldownSeconds: Number(res.adCooldownSeconds ?? 30),
@@ -396,7 +406,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
                 <div className="md:col-span-2">
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Smart Link URL
@@ -405,7 +415,22 @@ export default function AdminPaymentsTab({ onNotice }) {
                     type="url"
                     value={config.smartLinkUrl}
                     onChange={(e) => setConfig((c) => ({ ...c, smartLinkUrl: e.target.value }))}
-                    placeholder="https://your-smartlink-url.com/..."
+                    placeholder="https://vplink.in/LR7kS"
+                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    vplink.in API Token{' '}
+                    <span className={config.vplinkApiConfigured ? 'text-emerald-400' : 'text-amber-300'}>
+                      ({config.vplinkApiConfigured ? 'Configured' : 'Optional'})
+                    </span>
+                  </label>
+                  <input
+                    type="password"
+                    value={config.vplinkApiKey}
+                    onChange={(e) => setConfig((c) => ({ ...c, vplinkApiKey: e.target.value }))}
+                    placeholder={config.vplinkApiConfigured ? 'Saved (enter new key to replace)' : 'Paste vplink.in API key for dynamic callback'}
                     className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
                   />
                 </div>
@@ -674,30 +699,97 @@ export default function AdminPaymentsTab({ onNotice }) {
 
       {/* Ad Reward Statistics & Suspicious Activity */}
       {coinStats && (
-        <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm space-y-4">
+        <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm space-y-5">
           <h2 className="text-lg font-extrabold text-white">
-            Ad Reward Stats &amp; Dual Coin Activity
+            Smart Link Ad Verification &amp; Reward History
           </h2>
-          <div className="grid grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
             <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
-              <span className="text-slate-400">Total Ad Rewards</span>
+              <span className="text-slate-400">Total Sessions</span>
               <p className="mt-1 text-xl font-black text-white">
+                {coinStats.adStats?.totalAdSessions ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Pending</span>
+              <p className="mt-1 text-xl font-black text-amber-300">
+                {coinStats.adStats?.pendingAdCount ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Verified</span>
+              <p className="mt-1 text-xl font-black text-[#6DA2FF]">
+                {coinStats.adStats?.verifiedAdCount ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Completed / Claimed</span>
+              <p className="mt-1 text-xl font-black text-emerald-400">
                 {coinStats.adStats?.totalAdClaims ?? 0}
               </p>
             </div>
             <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
-              <span className="text-slate-400">Today&apos;s Claims</span>
-              <p className="mt-1 text-xl font-black text-[#D4FF24]">
-                {coinStats.adStats?.todayAdClaims ?? 0}
-              </p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
-              <span className="text-slate-400">Suspicious / Rejected</span>
+              <span className="text-slate-400">Failed / Rejected</span>
               <p className="mt-1 text-xl font-black text-rose-400">
                 {coinStats.adStats?.rejectedAdCount ?? 0}
               </p>
             </div>
+            <div className="rounded-xl border border-white/10 bg-[#030407] p-3.5">
+              <span className="text-slate-400">Silver Distributed</span>
+              <p className="mt-1 text-xl font-black text-[#D4FF24]">
+                {coinStats.adStats?.totalSilverDistributed ?? 0}
+              </p>
+            </div>
           </div>
+
+          {Array.isArray(coinStats.adStats?.recentSessions) &&
+            coinStats.adStats.recentSessions.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-white/10">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#030407] text-[11px] uppercase text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2.5">User</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-3 py-2.5">Method</th>
+                      <th className="px-3 py-2.5">Silver</th>
+                      <th className="px-3 py-2.5">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {coinStats.adStats.recentSessions.slice(0, 15).map((s) => (
+                      <tr key={s.id} className="hover:bg-white/5">
+                        <td className="px-3 py-2 font-semibold text-white">
+                          {s.userName}{' '}
+                          <span className="block text-[10px] font-normal text-slate-400">
+                            {s.userMobile}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              s.status === 'claimed'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : s.status === 'verified'
+                                  ? 'bg-[#1558C9]/30 text-[#6DA2FF]'
+                                  : s.status === 'started'
+                                    ? 'bg-amber-500/20 text-amber-300'
+                                    : 'bg-rose-500/20 text-rose-300'
+                            }`}
+                          >
+                            {s.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-slate-300">{s.verificationMethod || 'pending'}</td>
+                        <td className="px-3 py-2 font-bold text-slate-200">+{s.rewardCoins}</td>
+                        <td className="px-3 py-2 text-slate-400">
+                          {s.rejectionReason || (s.status === 'claimed' ? 'Completed' : '-')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
         </section>
       )}
     </div>

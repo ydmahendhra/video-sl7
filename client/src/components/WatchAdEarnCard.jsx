@@ -1,19 +1,48 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
   Coins,
   ExternalLink,
   Loader2,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client';
 
+const AD_SESSION_STORAGE_KEY = 'dt_active_ad_session';
+
+function readStoredSession() {
+  try {
+    const raw = sessionStorage.getItem(AD_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.sessionId && parsed?.token) return parsed;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function writeStoredSession(session) {
+  try {
+    if (!session) {
+      sessionStorage.removeItem(AD_SESSION_STORAGE_KEY);
+    } else {
+      sessionStorage.setItem(AD_SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState(null);
-  const [watchRemaining, setWatchRemaining] = useState(0);
+  const [session, setSession] = useState(() => readStoredSession());
+  const [verified, setVerified] = useState(false);
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -36,30 +65,107 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }, [loadConfig]);
 
   useEffect(() => {
-    if (watchRemaining <= 0) return undefined;
-    const t = setTimeout(() => setWatchRemaining((s) => Math.max(0, s - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [watchRemaining]);
-
-  useEffect(() => {
     if (cooldownRemaining <= 0) return undefined;
     const t = setTimeout(() => setCooldownRemaining((s) => Math.max(0, s - 1)), 1000);
     return () => clearTimeout(t);
   }, [cooldownRemaining]);
+
+  const checkSessionStatus = useCallback(
+    async (activeSession) => {
+      if (!activeSession?.sessionId) return;
+      try {
+        const res = await api.getAdRewardStatus(activeSession.sessionId);
+        if (res?.verified) {
+          setVerified(true);
+          setError('');
+        } else if (res?.status === 'claimed') {
+          writeStoredSession(null);
+          setSession(null);
+          setVerified(false);
+        } else if (res?.status === 'expired' || res?.status === 'rejected') {
+          writeStoredSession(null);
+          setSession(null);
+          setVerified(false);
+          setError(
+            res?.rejectionReason || 'Advertisement could not be verified. Please try again.'
+          );
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    },
+    []
+  );
+
+  // Handle redirect back from vplink.in callback (/user?coin=silver&adStatus=...&sessionId=...)
+  useEffect(() => {
+    const adStatus = searchParams.get('adStatus');
+    const returnedSessionId = searchParams.get('sessionId');
+    if (!adStatus) return;
+
+    const stored = readStoredSession();
+    if (adStatus === 'verified' && stored && (!returnedSessionId || stored.sessionId === returnedSessionId)) {
+      setSession(stored);
+      checkSessionStatus(stored);
+    } else if (adStatus === 'too_fast' || adStatus === 'invalid' || adStatus === 'expired') {
+      writeStoredSession(null);
+      setSession(null);
+      setVerified(false);
+      setError('Advertisement verification failed. Please complete the full Smart Link process.');
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('adStatus');
+    next.delete('sessionId');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, checkSessionStatus]);
+
+  // Re-check verification status when user returns to the tab
+  useEffect(() => {
+    if (!session || verified) return undefined;
+
+    checkSessionStatus(session);
+
+    function handleReturn() {
+      if (!document.hidden) {
+        checkSessionStatus(session);
+      }
+    }
+
+    window.addEventListener('focus', handleReturn);
+    document.addEventListener('visibilitychange', handleReturn);
+    const interval = setInterval(() => checkSessionStatus(session), 4000);
+
+    return () => {
+      window.removeEventListener('focus', handleReturn);
+      document.removeEventListener('visibilitychange', handleReturn);
+      clearInterval(interval);
+    };
+  }, [session, verified, checkSessionStatus]);
 
   async function handleStartAd() {
     if (busy || cooldownRemaining > 0) return;
     setBusy(true);
     setError('');
     setSuccess('');
+    setVerified(false);
+
     try {
       const res = await api.startAdReward();
-      setSession(res);
-      setWatchRemaining(Number(res.minWatchSeconds) || 15);
+      const nextSession = {
+        sessionId: res.sessionId,
+        token: res.token,
+        smartLinkUrl: res.smartLinkUrl,
+        rewardCoins: res.rewardCoins,
+        verificationSupported: Boolean(res.verificationSupported),
+      };
+      writeStoredSession(nextSession);
+      setSession(nextSession);
+
       if (res.smartLinkUrl) {
         const win = window.open(res.smartLinkUrl, '_blank', 'noopener,noreferrer');
         if (!win) {
-          setError('Pop-up blocked. Please use the "Open Ad Link" button below to complete the ad.');
+          setError('Please tap "Open Ad Link" below to complete the Smart Link advertisement.');
         }
       }
     } catch (err) {
@@ -73,7 +179,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }
 
   async function handleClaimReward() {
-    if (!session || busy || watchRemaining > 0) return;
+    if (!session || !verified || busy) return;
     setBusy(true);
     setError('');
     try {
@@ -81,15 +187,14 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         sessionId: session.sessionId,
         token: session.token,
       });
+      writeStoredSession(null);
       setSession(null);
+      setVerified(false);
       setSuccess(`+${res.coinsEarned} Silver Coins added to your wallet!`);
       onCoinsEarned?.(res);
       loadConfig();
     } catch (err) {
-      setError(err.message || 'Could not claim Silver Coins yet.');
-      if (err.remainingSec) {
-        setWatchRemaining(err.remainingSec);
-      }
+      setError(err.message || 'Advertisement could not be verified yet.');
     } finally {
       setBusy(false);
     }
@@ -121,7 +226,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
             </h3>
             <p className="text-xs text-[#94A3C0]">
               Earn <strong className="text-slate-100">+{rewardAmount} Silver Coins</strong> per
-              completed ad • {remainingToday}/{config?.adDailyLimit || 20} remaining today
+              verified ad • {remainingToday}/{config?.adDailyLimit || 20} remaining today
             </p>
           </div>
         </div>
@@ -157,15 +262,28 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       ) : session ? (
         <div className="mt-4 space-y-3 rounded-xl border border-[#1558C9]/35 bg-[#030407]/80 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-white">
-              {watchRemaining > 0
-                ? 'Complete viewing the sponsored ad tab...'
-                : 'Ad interaction complete! Claim your Silver Coins.'}
+            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+              {verified ? (
+                <>
+                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                  Advertisement verified! Claim your Silver Coins below.
+                </>
+              ) : session.verificationSupported ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-[#6DA2FF]" />
+                  Waiting for verified ad completion via Smart Link...
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="h-4 w-4 text-amber-300" />
+                  Unverified Smart Link — automatic callback verification is not configured on the provider yet.
+                </>
+              )}
             </span>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            {session.smartLinkUrl && (
+            {!verified && session.smartLinkUrl && (
               <a
                 href={session.smartLinkUrl}
                 target="_blank"
@@ -176,17 +294,17 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                 Open Ad Link
               </a>
             )}
-            {watchRemaining === 0 && (
+            {verified && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleClaimReward}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-2 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
               >
                 {busy ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Verifying...
+                    Crediting...
                   </>
                 ) : (
                   `Claim +${session.rewardCoins} Silver Coins`

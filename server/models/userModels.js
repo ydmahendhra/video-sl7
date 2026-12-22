@@ -140,14 +140,19 @@ const adRewardSessionSchema = new mongoose.Schema(
     minWatchSeconds: { type: Number, required: true, min: 1 },
     status: {
       type: String,
-      enum: ['started', 'claimed', 'expired', 'rejected'],
+      enum: ['started', 'verified', 'claimed', 'expired', 'rejected'],
       default: 'started',
     },
+    verificationMethod: { type: String, default: 'pending', trim: true },
+    callbackTokenHash: { type: String, default: '', trim: true },
+    duplicateAttempts: { type: Number, default: 0, min: 0 },
     rejectionReason: { type: String, default: '', trim: true },
     startedAt: { type: Date, default: Date.now },
+    verifiedAt: { type: Date, default: null },
     claimedAt: { type: Date, default: null },
     expiresAt: { type: Date, required: true },
     ipHash: { type: String, default: '', trim: true },
+    userAgentHash: { type: String, default: '', trim: true },
   },
   { timestamps: true, collection: 'adRewardSessions' }
 );

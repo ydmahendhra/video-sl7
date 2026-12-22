@@ -233,6 +233,10 @@ export const api = {
     return request('/coins/ads/start', { method: 'POST' });
   },
 
+  getAdRewardStatus(sessionId) {
+    return request(`/coins/ads/status/${encodeURIComponent(sessionId)}`);
+  },
+
   claimAdReward(payload) {
     return request('/coins/ads/claim', {
       method: 'POST',

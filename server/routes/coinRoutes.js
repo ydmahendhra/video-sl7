@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
@@ -49,7 +50,10 @@ async function getEffectivePaymentConfig() {
   const smartLinkUrl = String(
     doc?.smartLinkUrl ||
       process.env.SMART_LINK_URL ||
-      'https://araplhn.org/4/2e9be3a52aa5a6a77c9f27d700ca2f47'
+      'https://vplink.in/LR7kS'
+  ).trim();
+  const vplinkApiKey = String(
+    doc?.vplinkApiKey || process.env.VPLINK_API_KEY || ''
   ).trim();
   const silverRewardPerAd = Math.min(1000, Math.max(1, Math.floor(Number(doc?.silverRewardPerAd) || 5)));
   const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
@@ -68,6 +72,8 @@ async function getEffectivePaymentConfig() {
     cashfreeConfigured: envStatus.cashfreeConfigured,
     adsEnabled,
     smartLinkUrl,
+    vplinkApiKey,
+    vplinkApiConfigured: Boolean(vplinkApiKey),
     silverRewardPerAd,
     adMinWatchSeconds,
     adCooldownSeconds,
@@ -377,8 +383,8 @@ router.get('/ads/config', requireAuth, async (req, res) => {
       adsEnabled: config.adsEnabled,
       smartLinkConfigured: Boolean(config.smartLinkUrl),
       smartLinkUrl: config.smartLinkUrl,
+      verificationSupported: Boolean(config.vplinkApiConfigured || process.env.SMART_LINK_POSTBACK_SECRET),
       silverRewardPerAd: config.silverRewardPerAd,
-      adMinWatchSeconds: config.adMinWatchSeconds,
       adCooldownSeconds: config.adCooldownSeconds,
       adDailyLimit: config.adDailyLimit,
       todayClaims,
@@ -443,32 +449,62 @@ router.post('/ads/start', requireAuth, async (req, res) => {
 
     // Expire any older un-claimed sessions for this user
     await AdRewardSession.updateMany(
-      { userId: req.account.id, status: 'started' },
+      { userId: req.account.id, status: { $in: ['started', 'verified'] } },
       { $set: { status: 'expired' } }
     );
 
     const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     const token = signAdSessionToken(sessionId, req.account.id);
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const callbackSecret = crypto.randomBytes(24).toString('hex');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const host = req.get('host');
+    const originBase =
+      String(req.headers.origin || '').trim() ||
+      (host ? `${proto}://${host}` : '');
+
+    let launchUrl = config.smartLinkUrl;
+    let verificationMethod = process.env.SMART_LINK_POSTBACK_SECRET ? 'postback' : 'unverified_static';
+
+    if (config.vplinkApiKey && originBase) {
+      const callbackUrl = `${originBase.replace(/\/+$/, '')}/api/coins/ads/callback?sessionId=${encodeURIComponent(sessionId)}&cb=${encodeURIComponent(callbackSecret)}`;
+      try {
+        const vpRes = await fetch(
+          `https://vplink.in/api?api=${encodeURIComponent(config.vplinkApiKey)}&url=${encodeURIComponent(callbackUrl)}`,
+          { signal: AbortSignal.timeout(8000) }
+        );
+        const vpData = await vpRes.json().catch(() => null);
+        if (vpRes.ok && vpData?.status === 'success' && vpData?.shortenedUrl) {
+          launchUrl = vpData.shortenedUrl;
+          verificationMethod = 'vplink_api_callback';
+        }
+      } catch (vpErr) {
+        console.warn('[vplink] Shortener API failed, falling back to configured Smart Link:', vpErr.message);
+      }
+    }
 
     await AdRewardSession.create({
       userId: req.account.id,
       sessionId,
       tokenHash: hashValue(token),
+      callbackTokenHash: hashValue(callbackSecret),
+      verificationMethod,
       rewardCoins: config.silverRewardPerAd,
       minWatchSeconds: config.adMinWatchSeconds,
       status: 'started',
       startedAt: new Date(),
       expiresAt,
       ipHash: hashValue(req.ip || ''),
+      userAgentHash: hashValue(req.headers['user-agent'] || ''),
     });
 
     res.status(201).json({
       sessionId,
       token,
-      smartLinkUrl: config.smartLinkUrl,
+      smartLinkUrl: launchUrl,
       rewardCoins: config.silverRewardPerAd,
-      minWatchSeconds: config.adMinWatchSeconds,
+      verificationSupported: verificationMethod !== 'unverified_static',
       expiresAt,
     });
   } catch (err) {
@@ -478,8 +514,129 @@ router.post('/ads/start', requireAuth, async (req, res) => {
 });
 
 /**
+ * GET /api/coins/ads/callback
+ * Official destination callback after user completes vplink.in ad steps.
+ */
+router.get('/ads/callback', async (req, res) => {
+  const sessionId = String(req.query?.sessionId || '').trim();
+  const cb = String(req.query?.cb || '').trim();
+  const redirectTarget = (status) =>
+    `/user?coin=silver&adStatus=${encodeURIComponent(status)}&sessionId=${encodeURIComponent(sessionId)}`;
+
+  try {
+    if (!sessionId || !cb) {
+      return res.redirect(redirectTarget('invalid'));
+    }
+
+    const { AdRewardSession } = getUserModels();
+    const session = await AdRewardSession.findOne({ sessionId });
+    if (!session) {
+      return res.redirect(redirectTarget('not_found'));
+    }
+    if (session.status === 'claimed') {
+      return res.redirect(redirectTarget('claimed'));
+    }
+    if (Date.now() > new Date(session.expiresAt).getTime()) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { status: 'expired', rejectionReason: 'Session expired before callback' } }
+      );
+      return res.redirect(redirectTarget('expired'));
+    }
+    if (session.callbackTokenHash !== hashValue(cb)) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { status: 'rejected', rejectionReason: 'Invalid callback signature' } }
+      );
+      return res.redirect(redirectTarget('invalid'));
+    }
+
+    const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
+    const elapsedMs = Date.now() - new Date(session.startedAt).getTime();
+    if (elapsedMs < requiredMs) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { status: 'rejected', rejectionReason: `Callback arrived too quickly (${Math.floor(elapsedMs / 1000)}s)` } }
+      );
+      return res.redirect(redirectTarget('too_fast'));
+    }
+
+    await AdRewardSession.updateOne(
+      { _id: session._id, status: 'started' },
+      { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'vplink_api_callback' } }
+    );
+    return res.redirect(redirectTarget('verified'));
+  } catch (err) {
+    console.error('Ad callback error:', err);
+    return res.redirect(redirectTarget('error'));
+  }
+});
+
+/**
+ * GET /api/coins/ads/postback
+ * Server-to-server postback endpoint for Smart Link providers supporting S2S callbacks.
+ */
+router.get('/ads/postback', async (req, res) => {
+  try {
+    const expectedSecret = String(process.env.SMART_LINK_POSTBACK_SECRET || '').trim();
+    if (!expectedSecret) {
+      return res.status(404).json({ error: 'Postback not configured.' });
+    }
+    const providedSecret = String(req.query?.secret || req.headers['x-postback-secret'] || '').trim();
+    if (providedSecret !== expectedSecret) {
+      return res.status(403).json({ error: 'Invalid postback secret.' });
+    }
+    const sessionId = String(req.query?.subid || req.query?.sessionId || '').trim();
+    if (!sessionId) {
+      return res.status(400).json({ error: 'Missing sessionId.' });
+    }
+    const { AdRewardSession } = getUserModels();
+    await AdRewardSession.updateOne(
+      { sessionId, status: 'started' },
+      { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'postback' } }
+    );
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'Postback error.' });
+  }
+});
+
+/**
+ * GET /api/coins/ads/status/:sessionId
+ * Allows authenticated user to check whether their Smart Link session is server-verified.
+ */
+router.get('/ads/status/:sessionId', requireAuth, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    const sessionId = String(req.params.sessionId || '').trim();
+    const { AdRewardSession } = getUserModels();
+    const session = await AdRewardSession.findOne({ sessionId, userId: req.account.id }).lean();
+    if (!session) {
+      return res.status(404).json({ error: 'Ad session not found.' });
+    }
+    if (session.status === 'started' && Date.now() > new Date(session.expiresAt).getTime()) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: 'started' },
+        { $set: { status: 'expired', rejectionReason: 'Session expired' } }
+      );
+      return res.json({ sessionId, status: 'expired', verified: false, rewardCoins: session.rewardCoins });
+    }
+    res.json({
+      sessionId,
+      status: session.status,
+      verified: session.status === 'verified',
+      verificationMethod: session.verificationMethod,
+      rewardCoins: session.rewardCoins,
+      rejectionReason: session.rejectionReason || '',
+    });
+  } catch {
+    res.status(500).json({ error: 'Unable to check ad session status.' });
+  }
+});
+
+/**
  * POST /api/coins/ads/claim
- * Verifies single-use HMAC token, server-side elapsed watch timer, and atomically credits Silver Coins once.
+ * Verifies single-use HMAC token, server-verified completion status, and atomically credits Silver Coins once.
  */
 router.post('/ads/claim', requireAuth, async (req, res) => {
   try {
@@ -496,43 +653,40 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Ad reward session not found.' });
     }
     if (session.status === 'claimed') {
+      await AdRewardSession.updateOne({ _id: session._id }, { $inc: { duplicateAttempts: 1 } });
       return res.status(409).json({ error: 'This ad reward has already been claimed.' });
-    }
-    if (session.status !== 'started') {
-      return res.status(400).json({ error: 'Ad session is no longer active. Please watch a new ad.' });
     }
     if (session.tokenHash !== hashValue(token)) {
       await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started' },
+        { _id: session._id, status: { $in: ['started', 'verified'] } },
         { $set: { status: 'rejected', rejectionReason: 'Token hash mismatch' } }
       );
       return res.status(403).json({ error: 'Ad verification failed.' });
     }
+    const uaHash = hashValue(req.headers['user-agent'] || '');
+    if (session.userAgentHash && session.userAgentHash !== uaHash) {
+      return res.status(403).json({ error: 'Session verification failed.' });
+    }
     if (Date.now() > new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started' },
+        { _id: session._id, status: { $in: ['started', 'verified'] } },
         { $set: { status: 'expired', rejectionReason: 'Session expired' } }
       );
       return res.status(400).json({ error: 'Ad session expired. Please start a new ad.' });
     }
-
-    const elapsedMs = Date.now() - new Date(session.startedAt).getTime();
-    const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
-    if (elapsedMs < requiredMs - 1000) {
-      const remainingSec = Math.ceil((requiredMs - elapsedMs) / 1000);
+    if (session.status !== 'verified' || !session.verifiedAt) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
-        { $set: { rejectionReason: `Early claim attempt (${Math.floor(elapsedMs / 1000)}s)` } }
+        { $set: { rejectionReason: 'Attempted claim without verified ad completion' } }
       );
-      return res.status(400).json({
-        error: `Please complete watching the ad (${remainingSec}s remaining) before claiming.`,
-        remainingSec,
+      return res.status(403).json({
+        error: 'Advertisement completion has not been verified yet. Complete the Smart Link process first.',
       });
     }
 
     // Atomic single-use transition prevents refresh/double-click duplicate credits
     const claimed = await AdRewardSession.findOneAndUpdate(
-      { _id: session._id, status: 'started' },
+      { _id: session._id, status: 'verified', verifiedAt: { $ne: null } },
       { $set: { status: 'claimed', claimedAt: new Date() } },
       { new: true }
     );

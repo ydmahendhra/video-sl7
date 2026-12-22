@@ -1339,24 +1339,37 @@ router.get('/coins/stats', async (req, res) => {
     startOfDay.setHours(0, 0, 0, 0);
 
     const [
+      totalAdSessions,
+      verifiedAdCount,
+      pendingAdCount,
       totalAdClaims,
       todayAdClaims,
       rejectedAdCount,
+      silverAgg,
+      dupAgg,
       recentAdSessions,
       recentSilverTx,
       recentGoldTx,
       failedPayments,
     ] = await Promise.all([
+      AdRewardSession.countDocuments(),
+      AdRewardSession.countDocuments({ status: 'verified' }),
+      AdRewardSession.countDocuments({ status: 'started' }),
       AdRewardSession.countDocuments({ status: 'claimed' }),
       AdRewardSession.countDocuments({ status: 'claimed', claimedAt: { $gte: startOfDay } }),
       AdRewardSession.countDocuments({
-        $or: [{ status: 'rejected' }, { rejectionReason: { $ne: '' } }],
+        $or: [{ status: 'rejected' }, { status: 'expired' }, { rejectionReason: { $ne: '' } }],
       }),
-      AdRewardSession.find({
-        $or: [{ status: 'claimed' }, { status: 'rejected' }, { rejectionReason: { $ne: '' } }],
-      })
+      AdRewardSession.aggregate([
+        { $match: { status: 'claimed' } },
+        { $group: { _id: null, total: { $sum: '$rewardCoins' } } },
+      ]),
+      AdRewardSession.aggregate([
+        { $group: { _id: null, total: { $sum: '$duplicateAttempts' } } },
+      ]),
+      AdRewardSession.find()
         .sort({ createdAt: -1 })
-        .limit(20)
+        .limit(25)
         .lean(),
       CoinTransaction.find({ coinType: 'silver' }).sort({ createdAt: -1 }).limit(30).lean(),
       CoinTransaction.find({ coinType: { $ne: 'silver' } }).sort({ createdAt: -1 }).limit(30).lean(),
@@ -1365,6 +1378,9 @@ router.get('/coins/stats', async (req, res) => {
         .limit(15)
         .lean(),
     ]);
+
+    const totalSilverDistributed = silverAgg?.[0]?.total || 0;
+    const duplicateAttemptsTotal = dupAgg?.[0]?.total || 0;
 
     const userIds = [
       ...new Set([
@@ -1397,9 +1413,14 @@ router.get('/coins/stats', async (req, res) => {
 
     res.json({
       adStats: {
+        totalAdSessions,
+        verifiedAdCount,
+        pendingAdCount,
         totalAdClaims,
         todayAdClaims,
         rejectedAdCount,
+        totalSilverDistributed,
+        duplicateAttemptsTotal,
         recentSessions: recentAdSessions.map((s) => {
           const u = userMap.get(String(s.userId));
           return {
@@ -1408,6 +1429,8 @@ router.get('/coins/stats', async (req, res) => {
             userName: u?.displayName || 'User',
             userMobile: u?.mobileNumber || '',
             rewardCoins: s.rewardCoins,
+            verificationMethod: s.verificationMethod || 'pending',
+            duplicateAttempts: s.duplicateAttempts || 0,
             status: s.status,
             rejectionReason: s.rejectionReason || '',
             createdAt: s.claimedAt || s.createdAt,
@@ -1638,8 +1661,9 @@ router.get('/payment-config', async (req, res) => {
       smartLinkUrl: String(
         doc?.smartLinkUrl ||
           process.env.SMART_LINK_URL ||
-          'https://araplhn.org/4/2e9be3a52aa5a6a77c9f27d700ca2f47'
+          'https://vplink.in/LR7kS'
       ).trim(),
+      vplinkApiConfigured: Boolean(doc?.vplinkApiKey || process.env.VPLINK_API_KEY),
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,
       adCooldownSeconds: Number(doc?.adCooldownSeconds) ?? 30,
@@ -1670,6 +1694,10 @@ router.put('/payment-config', async (req, res) => {
     if (smartLinkUrl && !/^https?:\/\//i.test(smartLinkUrl)) {
       return res.status(400).json({ error: 'Smart Link URL must start with http:// or https://' });
     }
+    const hasVplinkApiKeyField = req.body?.vplinkApiKey !== undefined;
+    const vplinkApiKey = hasVplinkApiKeyField
+      ? String(req.body.vplinkApiKey || '').trim().slice(0, 200)
+      : undefined;
     const silverRewardPerAd = Math.min(
       1000,
       Math.max(1, Math.floor(Number(req.body?.silverRewardPerAd) || 5))
@@ -1702,6 +1730,7 @@ router.put('/payment-config', async (req, res) => {
           orderExpiryMinutes,
           adsEnabled,
           smartLinkUrl,
+          ...(vplinkApiKey !== undefined ? { vplinkApiKey } : {}),
           silverRewardPerAd,
           adMinWatchSeconds,
           adCooldownSeconds,
@@ -1723,6 +1752,7 @@ router.put('/payment-config', async (req, res) => {
       orderExpiryMinutes: Number(updated.orderExpiryMinutes) || 15,
       adsEnabled: Boolean(updated.adsEnabled),
       smartLinkUrl: updated.smartLinkUrl || '',
+      vplinkApiConfigured: Boolean(updated.vplinkApiKey || process.env.VPLINK_API_KEY),
       silverRewardPerAd: Number(updated.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(updated.adMinWatchSeconds) || 15,
       adCooldownSeconds: Number(updated.adCooldownSeconds) ?? 30,
