@@ -32,6 +32,34 @@ function verifyAdSessionToken(token, sessionId, userId) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function signVerifiedClaimToken(sessionId, userId, verifiedAtMs) {
+  const payload = `verified:${sessionId}:${userId}:${verifiedAtMs}`;
+  const sig = crypto.createHmac('sha256', getAdSigningSecret()).update(payload).digest('hex');
+  return `${payload}:${sig}`;
+}
+
+function verifyVerifiedClaimToken(token, sessionId, userId, verifiedAtMs) {
+  const parts = String(token || '').split(':');
+  if (parts.length !== 5) return false;
+  const [prefix, tokSessionId, tokUserId, tokVerifiedMs, sig] = parts;
+  if (
+    prefix !== 'verified' ||
+    tokSessionId !== String(sessionId) ||
+    tokUserId !== String(userId) ||
+    tokVerifiedMs !== String(verifiedAtMs) ||
+    !sig
+  ) {
+    return false;
+  }
+  const expected = crypto
+    .createHmac('sha256', getAdSigningSecret())
+    .update(`verified:${tokSessionId}:${tokUserId}:${tokVerifiedMs}`)
+    .digest('hex');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function resolveItemCoinRequirement(doc) {
   if (!doc || doc.accessType !== 'premium') {
     return { accessType: 'free', coinType: 'gold', coinPrice: 0 };
@@ -221,6 +249,8 @@ module.exports = {
   hashValue,
   signAdSessionToken,
   verifyAdSessionToken,
+  signVerifiedClaimToken,
+  verifyVerifiedClaimToken,
   resolveItemCoinRequirement,
   extractUserCoinBalances,
   creditUserCoins,

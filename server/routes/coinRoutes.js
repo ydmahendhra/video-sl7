@@ -17,6 +17,8 @@ const {
   hashValue,
   signAdSessionToken,
   verifyAdSessionToken,
+  signVerifiedClaimToken,
+  verifyVerifiedClaimToken,
   resolveItemCoinRequirement,
   extractUserCoinBalances,
   creditUserCoins,
@@ -643,21 +645,16 @@ router.get('/ads/active', requireAuth, async (req, res) => {
 
     const config = await getEffectivePaymentConfig();
 
-    if (session.status === 'verified') {
-      const freshToken = signAdSessionToken(session.sessionId, req.account.id);
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: 'verified' },
-        {
-          $set: {
-            tokenHash: hashValue(freshToken),
-            userAgentHash: hashValue(req.headers['user-agent'] || ''),
-          },
-        }
+    if (session.status === 'verified' && session.verifiedAt) {
+      const claimToken = signVerifiedClaimToken(
+        session.sessionId,
+        req.account.id,
+        new Date(session.verifiedAt).getTime()
       );
       return res.json({
         session: {
           sessionId: session.sessionId,
-          token: freshToken,
+          token: claimToken,
           watchAdUrl: config.watchAdShortUrl,
           rewardCoins: session.rewardCoins,
           status: 'verified',
@@ -724,8 +721,8 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
     const sessionId = String(req.body?.sessionId || '').trim();
     const token = String(req.body?.token || '').trim();
 
-    if (!sessionId || !token || !verifyAdSessionToken(token, sessionId, req.account.id)) {
-      return res.status(400).json({ error: 'Invalid or tampered ad reward token.' });
+    if (!sessionId || !token) {
+      return res.status(400).json({ error: 'Invalid or missing ad reward token.' });
     }
 
     const { AdRewardSession } = getUserModels();
@@ -736,17 +733,6 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
     if (session.status === 'claimed') {
       await AdRewardSession.updateOne({ _id: session._id }, { $inc: { duplicateAttempts: 1 } });
       return res.status(409).json({ error: 'This ad reward has already been claimed.' });
-    }
-    if (session.tokenHash !== hashValue(token)) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: { $in: ['started', 'verified'] } },
-        { $set: { status: 'rejected', rejectionReason: 'Token hash mismatch' } }
-      );
-      return res.status(403).json({ error: 'Ad verification failed.' });
-    }
-    const uaHash = hashValue(req.headers['user-agent'] || '');
-    if (session.userAgentHash && session.userAgentHash !== uaHash) {
-      return res.status(403).json({ error: 'Session verification failed.' });
     }
     if (Date.now() > new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
@@ -761,8 +747,22 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
         { $set: { rejectionReason: 'Attempted claim without verified ad completion' } }
       );
       return res.status(403).json({
-        error: 'Advertisement completion has not been verified yet. Complete the Smart Link process first.',
+        error: 'Advertisement completion has not been verified yet. Complete the Watch Ad process first.',
       });
+    }
+
+    const verifiedAtMs = new Date(session.verifiedAt).getTime();
+    const isVerifiedClaimToken = verifyVerifiedClaimToken(token, sessionId, req.account.id, verifiedAtMs);
+    const isOriginalToken =
+      verifyAdSessionToken(token, sessionId, req.account.id) &&
+      session.tokenHash === hashValue(token);
+
+    if (!isVerifiedClaimToken && !isOriginalToken) {
+      await AdRewardSession.updateOne(
+        { _id: session._id, status: { $in: ['started', 'verified'] } },
+        { $set: { status: 'rejected', rejectionReason: 'Token verification mismatch' } }
+      );
+      return res.status(403).json({ error: 'Ad verification failed.' });
     }
 
     // Atomic single-use transition prevents refresh/double-click duplicate credits
