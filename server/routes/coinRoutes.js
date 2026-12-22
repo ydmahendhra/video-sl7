@@ -47,14 +47,16 @@ async function getEffectivePaymentConfig() {
   const orderExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.orderExpiryMinutes) || 15));
 
   const adsEnabled = doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true;
-  const smartLinkUrl = String(
-    doc?.smartLinkUrl ||
-      process.env.SMART_LINK_URL ||
-      'https://vplink.in/LR7kS'
-  ).trim();
-  const vplinkApiKey = String(
-    doc?.vplinkApiKey || process.env.VPLINK_API_KEY || ''
-  ).trim();
+  const watchAdShortUrl = String(doc?.watchAdShortUrl || '').trim();
+  let watchAdDestinationKey = String(doc?.watchAdDestinationKey || '').trim();
+  if (!watchAdDestinationKey) {
+    watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
+    await PaymentConfig.updateOne(
+      { key: 'default' },
+      { $setOnInsert: { key: 'default' }, $set: { watchAdDestinationKey } },
+      { upsert: true }
+    ).catch(() => {});
+  }
   const silverRewardPerAd = Math.min(1000, Math.max(1, Math.floor(Number(doc?.silverRewardPerAd) || 5)));
   const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
   const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds) || 30)));
@@ -71,9 +73,8 @@ async function getEffectivePaymentConfig() {
     orderExpiryMinutes,
     cashfreeConfigured: envStatus.cashfreeConfigured,
     adsEnabled,
-    smartLinkUrl,
-    vplinkApiKey,
-    vplinkApiConfigured: Boolean(vplinkApiKey),
+    watchAdShortUrl,
+    watchAdDestinationKey,
     silverRewardPerAd,
     adMinWatchSeconds,
     adCooldownSeconds,
@@ -345,10 +346,8 @@ router.get('/ads/config', requireAuth, async (req, res) => {
     if (req.account.role === 'admin') {
       return res.json({
         adsEnabled: config.adsEnabled,
-        smartLinkConfigured: Boolean(config.smartLinkUrl),
-        smartLinkUrl: config.smartLinkUrl,
+        watchAdConfigured: Boolean(config.watchAdShortUrl),
         silverRewardPerAd: config.silverRewardPerAd,
-        adMinWatchSeconds: config.adMinWatchSeconds,
         adCooldownSeconds: config.adCooldownSeconds,
         adDailyLimit: config.adDailyLimit,
         todayClaims: 0,
@@ -381,9 +380,7 @@ router.get('/ads/config', requireAuth, async (req, res) => {
 
     res.json({
       adsEnabled: config.adsEnabled,
-      smartLinkConfigured: Boolean(config.smartLinkUrl),
-      smartLinkUrl: config.smartLinkUrl,
-      verificationSupported: Boolean(config.vplinkApiConfigured || process.env.SMART_LINK_POSTBACK_SECRET),
+      watchAdConfigured: Boolean(config.watchAdShortUrl),
       silverRewardPerAd: config.silverRewardPerAd,
       adCooldownSeconds: config.adCooldownSeconds,
       adDailyLimit: config.adDailyLimit,
@@ -411,8 +408,10 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     if (!config.adsEnabled) {
       return res.status(503).json({ error: 'Silver Coin ad rewards are currently paused by the Admin.' });
     }
-    if (!config.smartLinkUrl) {
-      return res.status(503).json({ error: 'Smart Link URL is not configured in Admin Panel yet.' });
+    if (!config.watchAdShortUrl) {
+      return res.status(503).json({
+        error: 'Watch Ad Link is not configured in Admin Panel yet.',
+      });
     }
 
     const { AdRewardSession } = getUserModels();
@@ -455,41 +454,14 @@ router.post('/ads/start', requireAuth, async (req, res) => {
 
     const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     const token = signAdSessionToken(sessionId, req.account.id);
-    const callbackSecret = crypto.randomBytes(24).toString('hex');
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const host = req.get('host');
-    const originBase =
-      String(req.headers.origin || '').trim() ||
-      (host ? `${proto}://${host}` : '');
-
-    let launchUrl = config.smartLinkUrl;
-    let verificationMethod = process.env.SMART_LINK_POSTBACK_SECRET ? 'postback' : 'unverified_static';
-
-    if (config.vplinkApiKey && originBase) {
-      const callbackUrl = `${originBase.replace(/\/+$/, '')}/api/coins/ads/callback?sessionId=${encodeURIComponent(sessionId)}&cb=${encodeURIComponent(callbackSecret)}`;
-      try {
-        const vpRes = await fetch(
-          `https://vplink.in/api?api=${encodeURIComponent(config.vplinkApiKey)}&url=${encodeURIComponent(callbackUrl)}`,
-          { signal: AbortSignal.timeout(8000) }
-        );
-        const vpData = await vpRes.json().catch(() => null);
-        if (vpRes.ok && vpData?.status === 'success' && vpData?.shortenedUrl) {
-          launchUrl = vpData.shortenedUrl;
-          verificationMethod = 'vplink_api_callback';
-        }
-      } catch (vpErr) {
-        console.warn('[vplink] Shortener API failed, falling back to configured Smart Link:', vpErr.message);
-      }
-    }
 
     await AdRewardSession.create({
       userId: req.account.id,
       sessionId,
       tokenHash: hashValue(token),
-      callbackTokenHash: hashValue(callbackSecret),
-      verificationMethod,
+      callbackTokenHash: '',
+      verificationMethod: 'destination_return',
       rewardCoins: config.silverRewardPerAd,
       minWatchSeconds: config.adMinWatchSeconds,
       status: 'started',
@@ -499,12 +471,23 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       userAgentHash: hashValue(req.headers['user-agent'] || ''),
     });
 
+    // Bind active ad session in an HttpOnly cookie so return from external URL shortener verifies the exact user & session
+    const isHttps = Boolean(
+      req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL
+    );
+    res.cookie('donghua_ad_session', `${sessionId}.${token}`, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttps,
+      maxAge: 15 * 60 * 1000,
+      path: '/',
+    });
+
     res.status(201).json({
       sessionId,
       token,
-      smartLinkUrl: launchUrl,
+      watchAdUrl: config.watchAdShortUrl,
       rewardCoins: config.silverRewardPerAd,
-      verificationSupported: verificationMethod !== 'unverified_static',
       expiresAt,
     });
   } catch (err) {
@@ -514,18 +497,30 @@ router.post('/ads/start', requireAuth, async (req, res) => {
 });
 
 /**
- * GET /api/coins/ads/callback
- * Official destination callback after user completes vplink.in ad steps.
+ * GET /api/coins/ads/verify-return
+ * Destination URL pasted into external URL shorteners.
+ * Verifies destination key + signed HttpOnly session cookie + server-side duration before marking verified.
  */
-router.get('/ads/callback', async (req, res) => {
-  const sessionId = String(req.query?.sessionId || '').trim();
-  const cb = String(req.query?.cb || '').trim();
+router.get('/ads/verify-return', async (req, res) => {
+  const providedKey = String(req.query?.key || '').trim();
+  const rawCookie = String(req.cookies?.donghua_ad_session || '').trim();
+  const dotIdx = rawCookie.indexOf('.');
+  const sessionId = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : '';
+  const token = dotIdx > 0 ? rawCookie.slice(dotIdx + 1) : '';
+
   const redirectTarget = (status) =>
-    `/user?coin=silver&adStatus=${encodeURIComponent(status)}&sessionId=${encodeURIComponent(sessionId)}`;
+    `/user?coin=silver&adStatus=${encodeURIComponent(status)}${
+      sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''
+    }`;
 
   try {
-    if (!sessionId || !cb) {
+    const config = await getEffectivePaymentConfig();
+    if (!providedKey || providedKey !== config.watchAdDestinationKey) {
       return res.redirect(redirectTarget('invalid'));
+    }
+
+    if (!sessionId || !token) {
+      return res.redirect(redirectTarget('no_session'));
     }
 
     const { AdRewardSession } = getUserModels();
@@ -533,22 +528,24 @@ router.get('/ads/callback', async (req, res) => {
     if (!session) {
       return res.redirect(redirectTarget('not_found'));
     }
+    if (!verifyAdSessionToken(token, sessionId, String(session.userId))) {
+      return res.redirect(redirectTarget('invalid'));
+    }
+    if (session.tokenHash !== hashValue(token)) {
+      return res.redirect(redirectTarget('invalid'));
+    }
     if (session.status === 'claimed') {
       return res.redirect(redirectTarget('claimed'));
+    }
+    if (session.status === 'verified') {
+      return res.redirect(redirectTarget('verified'));
     }
     if (Date.now() > new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
-        { $set: { status: 'expired', rejectionReason: 'Session expired before callback' } }
+        { $set: { status: 'expired', rejectionReason: 'Session expired before return' } }
       );
       return res.redirect(redirectTarget('expired'));
-    }
-    if (session.callbackTokenHash !== hashValue(cb)) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started' },
-        { $set: { status: 'rejected', rejectionReason: 'Invalid callback signature' } }
-      );
-      return res.redirect(redirectTarget('invalid'));
     }
 
     const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
@@ -556,34 +553,38 @@ router.get('/ads/callback', async (req, res) => {
     if (elapsedMs < requiredMs) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
-        { $set: { status: 'rejected', rejectionReason: `Callback arrived too quickly (${Math.floor(elapsedMs / 1000)}s)` } }
+        {
+          $set: {
+            status: 'rejected',
+            rejectionReason: `Returned too quickly (${Math.floor(elapsedMs / 1000)}s)`,
+          },
+        }
       );
       return res.redirect(redirectTarget('too_fast'));
     }
 
     await AdRewardSession.updateOne(
       { _id: session._id, status: 'started' },
-      { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'vplink_api_callback' } }
+      { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'destination_return' } }
     );
+    res.clearCookie('donghua_ad_session', { path: '/' });
     return res.redirect(redirectTarget('verified'));
   } catch (err) {
-    console.error('Ad callback error:', err);
+    console.error('Watch Ad verify-return error:', err);
     return res.redirect(redirectTarget('error'));
   }
 });
 
 /**
  * GET /api/coins/ads/postback
- * Server-to-server postback endpoint for Smart Link providers supporting S2S callbacks.
+ * Optional S2S postback endpoint when an external shortener supports postbacks.
  */
 router.get('/ads/postback', async (req, res) => {
   try {
-    const expectedSecret = String(process.env.SMART_LINK_POSTBACK_SECRET || '').trim();
-    if (!expectedSecret) {
-      return res.status(404).json({ error: 'Postback not configured.' });
-    }
-    const providedSecret = String(req.query?.secret || req.headers['x-postback-secret'] || '').trim();
-    if (providedSecret !== expectedSecret) {
+    const config = await getEffectivePaymentConfig();
+    const expectedSecret = config.watchAdDestinationKey || String(process.env.SMART_LINK_POSTBACK_SECRET || '').trim();
+    const providedSecret = String(req.query?.secret || req.query?.key || req.headers['x-postback-secret'] || '').trim();
+    if (!expectedSecret || providedSecret !== expectedSecret) {
       return res.status(403).json({ error: 'Invalid postback secret.' });
     }
     const sessionId = String(req.query?.subid || req.query?.sessionId || '').trim();

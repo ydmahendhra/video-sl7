@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const multer = require('multer');
@@ -1647,7 +1648,16 @@ router.get('/payments', async (req, res) => {
 router.get('/payment-config', async (req, res) => {
   try {
     const { PaymentConfig } = getAdminModels();
-    const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
+    let doc = await PaymentConfig.findOne({ key: 'default' }).lean();
+    let watchAdDestinationKey = String(doc?.watchAdDestinationKey || '').trim();
+    if (!watchAdDestinationKey) {
+      watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
+      doc = await PaymentConfig.findOneAndUpdate(
+        { key: 'default' },
+        { $setOnInsert: { key: 'default' }, $set: { watchAdDestinationKey } },
+        { upsert: true, new: true }
+      ).lean();
+    }
     res.json({
       gateway: 'cashfree',
       cashfreeMode: doc?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
@@ -1658,12 +1668,8 @@ router.get('/payment-config', async (req, res) => {
       usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
       adsEnabled: doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true,
-      smartLinkUrl: String(
-        doc?.smartLinkUrl ||
-          process.env.SMART_LINK_URL ||
-          'https://vplink.in/LR7kS'
-      ).trim(),
-      vplinkApiConfigured: Boolean(doc?.vplinkApiKey || process.env.VPLINK_API_KEY),
+      watchAdShortUrl: String(doc?.watchAdShortUrl || '').trim(),
+      watchAdDestinationKey,
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,
       adCooldownSeconds: Number(doc?.adCooldownSeconds) ?? 30,
@@ -1690,14 +1696,11 @@ router.put('/payment-config', async (req, res) => {
     );
 
     const adsEnabled = req.body?.adsEnabled !== undefined ? Boolean(req.body.adsEnabled) : true;
-    const smartLinkUrl = String(req.body?.smartLinkUrl || '').trim().slice(0, 500);
-    if (smartLinkUrl && !/^https?:\/\//i.test(smartLinkUrl)) {
-      return res.status(400).json({ error: 'Smart Link URL must start with http:// or https://' });
+    const watchAdShortUrl = String(req.body?.watchAdShortUrl || '').trim().slice(0, 500);
+    if (watchAdShortUrl && !/^https?:\/\//i.test(watchAdShortUrl)) {
+      return res.status(400).json({ error: 'External Shortened Watch Ad URL must start with http:// or https://' });
     }
-    const hasVplinkApiKeyField = req.body?.vplinkApiKey !== undefined;
-    const vplinkApiKey = hasVplinkApiKeyField
-      ? String(req.body.vplinkApiKey || '').trim().slice(0, 200)
-      : undefined;
+    const regenerateWatchAdKey = Boolean(req.body?.regenerateWatchAdKey);
     const silverRewardPerAd = Math.min(
       1000,
       Math.max(1, Math.floor(Number(req.body?.silverRewardPerAd) || 5))
@@ -1716,6 +1719,12 @@ router.put('/payment-config', async (req, res) => {
     );
 
     const { PaymentConfig } = getAdminModels();
+    const existingCfg = await PaymentConfig.findOne({ key: 'default' }).lean();
+    const watchAdDestinationKey =
+      regenerateWatchAdKey || !existingCfg?.watchAdDestinationKey
+        ? crypto.randomBytes(16).toString('hex')
+        : existingCfg.watchAdDestinationKey;
+
     const updated = await PaymentConfig.findOneAndUpdate(
       { key: 'default' },
       {
@@ -1729,8 +1738,8 @@ router.put('/payment-config', async (req, res) => {
           usdExchangeRate,
           orderExpiryMinutes,
           adsEnabled,
-          smartLinkUrl,
-          ...(vplinkApiKey !== undefined ? { vplinkApiKey } : {}),
+          watchAdShortUrl,
+          watchAdDestinationKey,
           silverRewardPerAd,
           adMinWatchSeconds,
           adCooldownSeconds,
@@ -1751,8 +1760,8 @@ router.put('/payment-config', async (req, res) => {
       usdExchangeRate: Number(updated.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(updated.orderExpiryMinutes) || 15,
       adsEnabled: Boolean(updated.adsEnabled),
-      smartLinkUrl: updated.smartLinkUrl || '',
-      vplinkApiConfigured: Boolean(updated.vplinkApiKey || process.env.VPLINK_API_KEY),
+      watchAdShortUrl: updated.watchAdShortUrl || '',
+      watchAdDestinationKey: updated.watchAdDestinationKey || '',
       silverRewardPerAd: Number(updated.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(updated.adMinWatchSeconds) || 15,
       adCooldownSeconds: Number(updated.adCooldownSeconds) ?? 30,

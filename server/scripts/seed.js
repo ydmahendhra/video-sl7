@@ -194,10 +194,19 @@ async function ensureSeedData() {
     }
   }
 
-  await PaymentConfig.updateOne(
-    { key: 'default', smartLinkUrl: 'https://araplhn.org/4/2e9be3a52aa5a6a77c9f27d700ca2f47' },
-    { $set: { smartLinkUrl: 'https://vplink.in/LR7kS' } }
-  );
+  const crypto = require('crypto');
+  const existingCfg = await PaymentConfig.findOne({ key: 'default' }).lean();
+  if (!existingCfg) {
+    await PaymentConfig.create({
+      key: 'default',
+      watchAdDestinationKey: crypto.randomBytes(16).toString('hex'),
+    });
+  } else if (!existingCfg.watchAdDestinationKey) {
+    await PaymentConfig.updateOne(
+      { key: 'default' },
+      { $set: { watchAdDestinationKey: crypto.randomBytes(16).toString('hex') } }
+    );
+  }
 }
 
 module.exports = { ensureSeedData };

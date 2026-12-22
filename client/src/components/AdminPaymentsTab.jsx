@@ -61,9 +61,8 @@ export default function AdminPaymentsTab({ onNotice }) {
     usdExchangeRate: 84,
     orderExpiryMinutes: 15,
     adsEnabled: true,
-    smartLinkUrl: 'https://vplink.in/LR7kS',
-    vplinkApiKey: '',
-    vplinkApiConfigured: false,
+    watchAdShortUrl: '',
+    watchAdDestinationKey: '',
     silverRewardPerAd: 5,
     adMinWatchSeconds: 15,
     adCooldownSeconds: 30,
@@ -120,9 +119,8 @@ export default function AdminPaymentsTab({ onNotice }) {
         usdExchangeRate: Number(data.usdExchangeRate || 84),
         orderExpiryMinutes: Number(data.orderExpiryMinutes || 15),
         adsEnabled: data.adsEnabled !== false,
-        smartLinkUrl: data.smartLinkUrl || 'https://vplink.in/LR7kS',
-        vplinkApiKey: '',
-        vplinkApiConfigured: Boolean(data.vplinkApiConfigured),
+        watchAdShortUrl: data.watchAdShortUrl || '',
+        watchAdDestinationKey: data.watchAdDestinationKey || '',
         silverRewardPerAd: Number(data.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(data.adMinWatchSeconds || 15),
         adCooldownSeconds: Number(data.adCooldownSeconds ?? 30),
@@ -152,11 +150,7 @@ export default function AdminPaymentsTab({ onNotice }) {
     e.preventDefault();
     setSavingConfig(true);
     try {
-      const payload = { ...config };
-      if (!payload.vplinkApiKey) {
-        delete payload.vplinkApiKey;
-      }
-      const res = await api.updateAdminPaymentConfig(payload);
+      const res = await api.updateAdminPaymentConfig(config);
       setConfig({
         cashfreeMode: res.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
         indiaEnabled: res.indiaEnabled !== false,
@@ -166,9 +160,8 @@ export default function AdminPaymentsTab({ onNotice }) {
         usdExchangeRate: Number(res.usdExchangeRate || 84),
         orderExpiryMinutes: Number(res.orderExpiryMinutes || 15),
         adsEnabled: res.adsEnabled !== false,
-        smartLinkUrl: res.smartLinkUrl || 'https://vplink.in/LR7kS',
-        vplinkApiKey: '',
-        vplinkApiConfigured: Boolean(res.vplinkApiConfigured),
+        watchAdShortUrl: res.watchAdShortUrl || '',
+        watchAdDestinationKey: res.watchAdDestinationKey || '',
         silverRewardPerAd: Number(res.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(res.adMinWatchSeconds || 15),
         adCooldownSeconds: Number(res.adCooldownSeconds ?? 30),
@@ -389,11 +382,11 @@ export default function AdminPaymentsTab({ onNotice }) {
               </div>
             </div>
 
-            {/* Smart Link & Silver Coin Ad Configuration */}
-            <div className="rounded-xl border border-slate-400/20 bg-[#030407]/80 p-4 space-y-3">
+            {/* Watch Ad Link Generator & Silver Coin Configuration */}
+            <div className="rounded-xl border border-slate-400/20 bg-[#030407]/80 p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                  Smart Link &amp; Silver Coin Ad Rewards
+                  Watch Ad Link Generator &amp; Silver Coin Rewards
                 </p>
                 <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
                   <input
@@ -406,31 +399,69 @@ export default function AdminPaymentsTab({ onNotice }) {
                 </label>
               </div>
 
+              {/* Generated Destination URL to paste into external link shorteners */}
+              <div className="rounded-xl border border-[#1558C9]/30 bg-[#0b1120] p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#6DA2FF]">
+                    Step 1: Copy This Destination URL Into Your External URL Shortener
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const destUrl = `${window.location.origin}/api/coins/ads/verify-return?key=${config.watchAdDestinationKey}`;
+                        navigator.clipboard?.writeText(destUrl);
+                        onNotice?.('success', 'Copied Watch Ad Destination URL to clipboard.');
+                      }}
+                      className="rounded-lg bg-[#D4FF24] px-3 py-1 text-[11px] font-extrabold text-[#030407] hover:brightness-95"
+                    >
+                      Copy Destination URL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const updated = await api.updateAdminPaymentConfig({
+                            ...config,
+                            regenerateWatchAdKey: true,
+                          });
+                          setConfig((c) => ({
+                            ...c,
+                            watchAdDestinationKey: updated.watchAdDestinationKey || '',
+                          }));
+                          onNotice?.('success', 'Generated a new Watch Ad Destination URL.');
+                        } catch (err) {
+                          onNotice?.('error', err.message || 'Failed to regenerate URL');
+                        }
+                      }}
+                      className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-slate-200 hover:bg-white/10"
+                    >
+                      Regenerate URL
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  readOnly
+                  value={
+                    config.watchAdDestinationKey
+                      ? `${typeof window !== 'undefined' ? window.location.origin : ''}/api/coins/ads/verify-return?key=${config.watchAdDestinationKey}`
+                      : 'Loading...'
+                  }
+                  className="w-full rounded-lg border border-white/10 bg-[#030407] px-3 py-2 font-mono text-[11px] text-emerald-300 focus:outline-none"
+                />
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
-                <div className="md:col-span-2">
+                <div className="md:col-span-2 lg:col-span-2">
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    Smart Link URL
+                    Step 2: Paste External Shortened Link Here
                   </label>
                   <input
                     type="url"
-                    value={config.smartLinkUrl}
-                    onChange={(e) => setConfig((c) => ({ ...c, smartLinkUrl: e.target.value }))}
-                    placeholder="https://vplink.in/LR7kS"
-                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    vplink.in API Token{' '}
-                    <span className={config.vplinkApiConfigured ? 'text-emerald-400' : 'text-amber-300'}>
-                      ({config.vplinkApiConfigured ? 'Configured' : 'Optional'})
-                    </span>
-                  </label>
-                  <input
-                    type="password"
-                    value={config.vplinkApiKey}
-                    onChange={(e) => setConfig((c) => ({ ...c, vplinkApiKey: e.target.value }))}
-                    placeholder={config.vplinkApiConfigured ? 'Saved (enter new key to replace)' : 'Paste vplink.in API key for dynamic callback'}
+                    value={config.watchAdShortUrl}
+                    onChange={(e) => setConfig((c) => ({ ...c, watchAdShortUrl: e.target.value }))}
+                    placeholder="https://shortener.example/abc123"
                     className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
                   />
                 </div>
