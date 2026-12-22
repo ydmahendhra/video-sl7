@@ -10,7 +10,7 @@ const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProvi
  * only the user's own uploaded test content (Renegade Immortal) when empty.
  */
 async function ensureSeedData() {
-  const { Admin, Donghua, DonghuaMovie, Episode, CoinPackage } = getAdminModels();
+  const { Admin, Donghua, DonghuaMovie, Episode, CoinPackage, PaymentConfig } = getAdminModels();
 
   const adminMobile = String(process.env.ADMIN_MOBILE || '').trim();
   const adminPassword = String(process.env.ADMIN_PASSWORD || '');
