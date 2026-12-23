@@ -34,12 +34,17 @@ async function getEffectivePaymentConfig() {
   const { PaymentConfig } = getAdminModels();
   const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
   const envStatus = getCashfreeEnvStatus();
+  const isTestKey =
+    String(process.env.CASHFREE_CLIENT_ID || '').startsWith('TEST') ||
+    String(process.env.CASHFREE_CLIENT_SECRET || '').startsWith('cfsk_ma_test_');
   const envOverride =
     process.env.CASHFREE_ENV === 'sandbox'
       ? 'sandbox'
       : process.env.CASHFREE_ENV === 'production'
         ? 'production'
-        : null;
+        : isTestKey
+          ? 'sandbox'
+          : null;
   const cashfreeMode = envOverride || (doc?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production');
   const indiaEnabled = doc?.indiaEnabled !== undefined ? Boolean(doc.indiaEnabled) : true;
   const sriLankaEnabled = doc?.sriLankaEnabled !== undefined ? Boolean(doc.sriLankaEnabled) : true;

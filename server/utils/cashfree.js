@@ -23,14 +23,19 @@ function getCashfreeEnvStatus() {
 }
 
 function getCashfreeBaseUrl(mode = 'production') {
+  const clientId = String(process.env.CASHFREE_CLIENT_ID || '');
+  const clientSecret = String(process.env.CASHFREE_CLIENT_SECRET || '');
+  const isTestKey = clientId.startsWith('TEST') || clientSecret.startsWith('cfsk_ma_test_');
   const effectiveMode =
     process.env.CASHFREE_ENV === 'sandbox'
       ? 'sandbox'
       : process.env.CASHFREE_ENV === 'production'
         ? 'production'
-        : mode === 'sandbox'
+        : isTestKey
           ? 'sandbox'
-          : 'production';
+          : mode === 'sandbox'
+            ? 'sandbox'
+            : 'production';
   return effectiveMode === 'sandbox'
     ? 'https://sandbox.cashfree.com/pg'
     : 'https://api.cashfree.com/pg';
