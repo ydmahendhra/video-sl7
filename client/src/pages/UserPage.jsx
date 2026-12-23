@@ -338,88 +338,11 @@ export default function UserPage() {
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* Profile Form */}
-        <section className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-5">
-          <h2 className="font-display text-lg font-bold text-white">Profile Settings</h2>
-          <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
-                Display Name
-              </label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
-              />
-            </div>
-
-            {account?.role === 'user' && (
-              <>
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
-                    Preferred Language
-                  </label>
-                  <select
-                    value={preferredLanguage}
-                    onChange={(e) => setPreferredLanguage(e.target.value)}
-                    className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
-                  >
-                    <option value="Tamil">Tamil</option>
-                    <option value="Chinese">Chinese</option>
-                    <option value="English">English</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">Bio</label>
-                  <textarea
-                    rows={3}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-xs font-semibold text-[#CBD5E8]">
-                    Avatar Theme
-                  </label>
-                  <div className="flex gap-2.5">
-                    {AVATAR_THEMES.map((theme) => (
-                      <button
-                        key={theme}
-                        type="button"
-                        onClick={() => setAvatarColor(theme)}
-                        className={`h-8 w-8 rounded-full bg-gradient-to-tr ${theme} ring-2 transition ${
-                          avatarColor === theme
-                            ? 'scale-110 ring-[#1558C9] ring-offset-2'
-                            : 'ring-transparent opacity-75'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#1558C9] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#1045A1]"
-            >
-              <Save className="h-3.5 w-3.5" />
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
-          </form>
-        </section>
-
-        {/* Continue Watching History */}
-        <section
-          id="continue-watching-section"
-          className="scroll-mt-24 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-7"
-        >
+      {/* Continue Watching History */}
+      <section
+        id="continue-watching-section"
+        className="scroll-mt-24 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue"
+      >
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
               <Clock className="h-5 w-5 text-[#1558C9]" />
@@ -493,7 +416,6 @@ export default function UserPage() {
             </div>
           )}
         </section>
-      </div>
 
       {/* Watch Ads & Earn Silver, Buy Gold Coins, and Coin Transaction History */}
       {account?.role === 'user' && (
