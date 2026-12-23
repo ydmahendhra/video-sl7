@@ -1,15 +1,9 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { LogIn, LogOut, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Navbar() {
-  const { account, brandLogo, logout } = useAuth();
-  const navigate = useNavigate();
-
-  async function handleLogout() {
-    await logout();
-    navigate('/');
-  }
+  const { account, brandLogo } = useAuth();
 
   return (
     <header className="sticky top-0 z-50 border-b border-blue-900/50 bg-[#030407]/95 text-white backdrop-blur-md shadow-md shadow-blue-950/15">
@@ -29,30 +23,18 @@ export default function Navbar() {
           />
         </Link>
 
-        {/* Minimal Right Actions (No Top Nav Links or Coin Pills) */}
+        {/* Minimal Right Actions (No Logout button in header; moved to Profile Card) */}
         <div className="flex items-center gap-2">
           {account ? (
-            <>
-              {account.role === 'admin' && (
-                <Link
-                  to="/admin"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-[#1558C9]/20 hover:text-white"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#1558C9]" />
-                  <span>Admin</span>
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Sign out"
-                aria-label="Sign out"
-                className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-blue-100 transition hover:bg-white hover:text-[#030407]"
+            account.role === 'admin' && (
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-[#1558C9]/20 hover:text-white"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Logout</span>
-              </button>
-            </>
+                <ShieldCheck className="h-3.5 w-3.5 text-[#1558C9]" />
+                <span>Admin</span>
+              </Link>
+            )
           ) : (
             <Link
               to="/login"
