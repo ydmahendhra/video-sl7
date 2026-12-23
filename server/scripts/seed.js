@@ -199,7 +199,7 @@ async function ensureSeedData() {
   if (!existingCfg) {
     await PaymentConfig.create({
       key: 'default',
-      watchAdShortUrl: 'https://vplink.in/DBvO',
+      watchAdShortUrl: 'https://mdiskshortner.link/slanime',
       watchAdDestinationKey: crypto.randomBytes(16).toString('hex'),
     });
   } else {
@@ -210,9 +210,10 @@ async function ensureSeedData() {
     if (
       !existingCfg.watchAdShortUrl ||
       existingCfg.watchAdShortUrl === 'https://nowshort.com/CRT9' ||
-      existingCfg.watchAdShortUrl === 'https://vplink.in/i29CQ'
+      existingCfg.watchAdShortUrl === 'https://vplink.in/i29CQ' ||
+      existingCfg.watchAdShortUrl === 'https://vplink.in/DBvO'
     ) {
-      patch.watchAdShortUrl = 'https://vplink.in/DBvO';
+      patch.watchAdShortUrl = 'https://mdiskshortner.link/slanime';
     }
     if (Object.keys(patch).length > 0) {
       await PaymentConfig.updateOne({ key: 'default' }, { $set: patch });
