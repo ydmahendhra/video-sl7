@@ -338,6 +338,104 @@ export default function UserPage() {
         </div>
       </section>
 
+      {/* 2. Side-by-Side Silver Coins & Gold Coins Cards */}
+      {account?.role === 'user' && (
+        <section className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+          {/* Silver Coins Card */}
+          <div className="relative rounded-2xl border border-slate-300/45 bg-gradient-to-br from-[#1b2232] via-[#2b3446] to-[#111624] p-4 shadow-lg sm:p-5">
+            <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-300/40 bg-[#1c2433] px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-100 shadow">
+              100% FREE • DAILY REWARDS
+            </span>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300/40 bg-slate-200/15 text-slate-100">
+                  <Coins className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                    SILVER COINS
+                  </p>
+                  <p className="font-display text-lg font-extrabold text-white sm:text-xl">
+                    {silverBalance} Silver Coins
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full border border-slate-300/30 bg-slate-200/15 px-2.5 py-1 text-[10px] font-extrabold text-slate-100">
+                +5 Free
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-xl border border-white/10 bg-[#070B14]/75 px-3 py-2">
+                <span className="block text-[10px] text-slate-400">Total Earned</span>
+                <strong className="text-slate-100">{totalSilverEarned} Silver</strong>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#070B14]/75 px-3 py-2">
+                <span className="block text-[10px] text-slate-400">Total Spent</span>
+                <strong className="text-slate-100">{totalSilverSpent} Silver</strong>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById('silver-coins-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="mt-3.5 w-full rounded-xl bg-gradient-to-r from-slate-200 via-white to-slate-200 py-2.5 text-xs font-extrabold text-[#030407] shadow transition hover:brightness-95"
+            >
+              Earn Free Coins Now
+            </button>
+          </div>
+
+          {/* Gold Coins Card */}
+          <div className="relative rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#1a150b] via-[#231b0b] to-[#0B0E17] p-4 shadow-lg sm:p-5">
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/15 text-amber-300">
+                  <Coins className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    GOLD COINS
+                  </p>
+                  <p className="font-display text-lg font-extrabold text-amber-300 sm:text-xl">
+                    {goldBalance} Gold Coins
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full border border-amber-400/30 bg-amber-400/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-300">
+                Buy Coins
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-xl border border-amber-400/15 bg-[#070B14]/75 px-3 py-2">
+                <span className="block text-[10px] text-slate-400">Total Purchased</span>
+                <strong className="text-amber-200">{totalPurchased} Gold</strong>
+              </div>
+              <div className="rounded-xl border border-amber-400/15 bg-[#070B14]/75 px-3 py-2">
+                <span className="block text-[10px] text-slate-400">Total Spent</span>
+                <strong className="text-amber-200">{totalSpent} Gold</strong>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById('gold-coins-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="mt-3.5 w-full rounded-xl bg-gradient-to-r from-[#5a4210] via-[#7b5b16] to-[#5a4210] py-2.5 text-xs font-extrabold text-amber-200 border border-amber-400/35 shadow transition hover:brightness-110"
+            >
+              Buy Coins
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* 3. Continue Watching History */}
       <section
         id="continue-watching-section"
