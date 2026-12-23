@@ -3,11 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
-  Coins,
   ExternalLink,
+  Gift,
   Loader2,
+  Play,
   ShieldCheck,
-  Sparkles,
+  Star,
 } from 'lucide-react';
 import { api } from '../api/client';
 
@@ -61,7 +62,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     return () => clearTimeout(t);
   }, [cooldownRemaining]);
 
-  // Handle redirect back from /watch-ad-complete/:key (/user?coin=silver&adStatus=...&sessionId=...)
   useEffect(() => {
     const adStatus = searchParams.get('adStatus');
     if (!adStatus) return;
@@ -85,7 +85,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, syncActiveSession]);
 
-  // Auto-sync when user returns to tab or while waiting for verification
   useEffect(() => {
     if (!session || verified) return undefined;
 
@@ -113,7 +112,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setSuccess('');
     setVerified(false);
 
-    // Open VPLINK synchronously during user click with 'noopener' (preserving Referer header for VPLINK view tracking)
     let openedWindow = null;
     if (config?.watchAdUrl) {
       openedWindow = window.open(config.watchAdUrl, '_blank', 'noopener');
@@ -164,130 +162,166 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }
 
   if (loading) {
-    return <div className="h-32 rounded-2xl skeleton-shimmer" />;
+    return <div className="h-44 rounded-2xl skeleton-shimmer" />;
   }
 
   const adsEnabled = config?.adsEnabled !== false;
   const watchAdConfigured = Boolean(config?.watchAdConfigured);
   const rewardAmount = Number(config?.silverRewardPerAd) || 5;
-  const remainingToday = Number(config?.remainingToday ?? 0);
+  const dailyLimit = Number(config?.adDailyLimit) || 20;
+  const remainingToday = Number(config?.remainingToday ?? dailyLimit);
+  const todayClaims = Number(config?.todayClaims ?? Math.max(0, dailyLimit - remainingToday));
+  const todayEarnedCoins = todayClaims * rewardAmount;
+  const dailyMaxCoins = dailyLimit * rewardAmount;
+  const progressPercent = Math.min(100, Math.round((todayClaims / Math.max(1, dailyLimit)) * 100));
 
   return (
-    <div
-      className={`rounded-2xl border border-slate-400/35 bg-gradient-to-br from-[#0B0E17] via-[#111827] to-[#1558C9]/20 ${
-        compact ? 'p-4' : 'p-6'
-      } shadow-cardBlue`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300/35 bg-slate-200/10 text-slate-200">
-            <Sparkles className="h-5 w-5" />
-          </span>
-          <div>
-            <h3 className="font-display text-base font-extrabold text-white sm:text-lg">
-              Watch Ad &amp; Earn Silver Coins
-            </h3>
-            <p className="text-xs text-[#94A3C0]">
-              Earn <strong className="text-slate-100">+{rewardAmount} Silver Coins</strong> per
-              verified ad • {remainingToday}/{config?.adDailyLimit || 20} remaining today
-            </p>
-          </div>
-        </div>
-
-        <span className="inline-flex items-center gap-1 rounded-full border border-slate-300/30 bg-slate-200/10 px-3 py-1 text-xs font-extrabold text-slate-100">
-          <Coins className="h-3.5 w-3.5 text-slate-200" />+{rewardAmount} Silver
-        </span>
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white sm:text-sm">
+        <Gift className="h-4 w-4 text-[#6DA2FF]" />
+        <span>EARN FREE SILVER COINS (WATCH ADS)</span>
       </div>
 
-      {success && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-300">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-          {success}
+      <div
+        className={`rounded-2xl border border-[#243252] bg-gradient-to-b from-[#0E1629] to-[#080C15] ${
+          compact ? 'p-4' : 'p-5 sm:p-7'
+        } shadow-cardBlue`}
+      >
+        {/* Top Badges */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+            <Star className="h-3 w-3 fill-current" />
+            100% FREE - NO MONEY NEEDED
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#030407]/70 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-200">
+            DAILY LIMIT: {remainingToday}/{dailyLimit} REMAINING
+          </span>
         </div>
-      )}
 
-      {error && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3.5 py-2.5 text-xs font-medium text-rose-300">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {error}
+        {/* Title & Bilingual Subtitles */}
+        <div className="mt-4 text-center">
+          <h3 className="font-display text-lg font-extrabold text-white sm:text-2xl">
+            Watch Video Ads &amp; Earn +{rewardAmount} Free Silver Coins
+          </h3>
+          <p className="mt-1 text-xs font-semibold text-[#94A3C0] sm:text-sm">
+            விளம்பரம் பார்த்து இலவச சில்வர் காயின்கள் பெறுங்கள்!
+          </p>
+          <p className="mt-1 text-[11px] text-[#8496B8] sm:text-xs">
+            Watch a short ad to get +{rewardAmount} Silver Coins instantly. Use coins to watch Donghua series &amp; movies.
+          </p>
         </div>
-      )}
 
-      {!adsEnabled ? (
-        <p className="mt-4 rounded-xl border border-white/10 bg-[#030407]/70 p-3 text-xs text-slate-400">
-          Silver Coin ad rewards are currently paused by the Admin.
-        </p>
-      ) : !watchAdConfigured ? (
-        <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-          Watch Ad Link is not configured yet. Admin can generate &amp; link it in{' '}
-          <strong>Admin Panel → Payments &amp; Ads</strong>.
-        </p>
-      ) : session ? (
-        <div className="mt-4 space-y-3 rounded-xl border border-[#1558C9]/35 bg-[#030407]/80 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-              {verified ? (
-                <>
-                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                  Advertisement verified! Claim your Silver Coins below.
-                </>
-              ) : (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-[#6DA2FF]" />
-                  Complete the advertisement steps and return to verify your reward...
-                </>
-              )}
-            </span>
+        {/* Today's Reward Progress */}
+        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[#050811]/80 px-4 py-2.5 text-xs">
+          <span className="font-semibold text-[#94A3C0]">Today&apos;s Reward:</span>
+          <div className="relative h-2 flex-1 min-w-[120px] overflow-hidden rounded-full bg-[#1C2640]">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#10B981] transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
           </div>
+          <span className="inline-flex items-center gap-1.5 font-bold text-white">
+            <Gift className="h-3.5 w-3.5 text-amber-300" />
+            {todayEarnedCoins} / {dailyMaxCoins} Coins Earned
+          </span>
+        </div>
 
-          <div className="flex flex-wrap gap-2.5">
-            {!verified && session.watchAdUrl && (
-              <a
-                href={session.watchAdUrl}
-                target="_blank"
-                rel="noopener"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Open Ad Link
-              </a>
-            )}
-            {verified && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleClaimReward}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
-              >
-                {busy ? (
+        {success && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            {success}
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3.5 py-2.5 text-xs font-medium text-rose-300">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
+
+        {!adsEnabled ? (
+          <p className="mt-4 rounded-xl border border-white/10 bg-[#030407]/70 p-3 text-center text-xs text-slate-400">
+            Silver Coin ad rewards are currently paused by the Admin.
+          </p>
+        ) : !watchAdConfigured ? (
+          <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-center text-xs text-amber-200">
+            Watch Ad Link is not configured yet. Admin can generate &amp; link it in{' '}
+            <strong>Admin Panel → Payments &amp; Ads</strong>.
+          </p>
+        ) : session ? (
+          <div className="mt-5 space-y-3 rounded-xl border border-[#1558C9]/35 bg-[#030407]/80 p-4">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                {verified ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Crediting...
+                    <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                    Advertisement verified! Claim your Silver Coins below.
                   </>
                 ) : (
-                  `Claim +${session.rewardCoins} Silver Coins`
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-[#6DA2FF]" />
+                    Complete the advertisement steps and return to verify your reward...
+                  </>
                 )}
-              </button>
-            )}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5">
+              {!verified && session.watchAdUrl && (
+                <a
+                  href={session.watchAdUrl}
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open Ad Link
+                </a>
+              )}
+              {verified && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleClaimReward}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-3 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
+                >
+                  {busy ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Crediting...
+                    </>
+                  ) : (
+                    `Claim +${session.rewardCoins} Silver Coins`
+                  )}
+                </button>
+              )}
+            </div>
           </div>
+        ) : (
+          <div className="mt-5">
+            <button
+              type="button"
+              disabled={busy || cooldownRemaining > 0 || remainingToday <= 0}
+              onClick={handleStartAd}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-5 py-3.5 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:text-sm"
+            >
+              <Play className="h-4 w-4" />
+              {cooldownRemaining > 0
+                ? 'Please wait before next ad'
+                : remainingToday <= 0
+                  ? 'Daily Limit Reached'
+                  : `WATCH AD & GET +${rewardAmount} FREE SILVER COINS`}
+            </button>
+          </div>
+        )}
+
+        <div className="mt-4 flex justify-center">
+          <span className="rounded-full border border-white/10 bg-[#050811] px-4 py-1 text-[10px] font-semibold text-[#94A3C0]">
+            +{rewardAmount} Silver per ad • Instant Credit • Free Access
+          </span>
         </div>
-      ) : (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            disabled={busy || cooldownRemaining > 0 || remainingToday <= 0}
-            onClick={handleStartAd}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-slate-200 to-white px-5 py-2.5 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-50"
-          >
-            <ExternalLink className="h-4 w-4" />
-            {cooldownRemaining > 0
-              ? 'Please wait before next ad'
-              : remainingToday <= 0
-                ? 'Daily Limit Reached'
-                : `Watch Ad & Earn +${rewardAmount} Silver`}
-          </button>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
