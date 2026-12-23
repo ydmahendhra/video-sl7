@@ -27,6 +27,12 @@ const {
 
 const router = express.Router();
 
+function extractClientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const realIp = String(req.headers['x-real-ip'] || '').trim();
+  return xff || realIp || String(req.ip || req.socket?.remoteAddress || '').trim();
+}
+
 async function getEffectivePaymentConfig() {
   const cached = publicApiCache.get('effective_payment_config');
   if (cached) return cached;
@@ -456,12 +462,14 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       { $set: { status: 'expired' } }
     );
 
-    const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
     const token = signAdSessionToken(sessionId, req.account.id);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const clientIp = extractClientIp(req);
 
     await AdRewardSession.create({
       userId: req.account.id,
+      loginSessionId: String(req.account.loginSessionId || ''),
       sessionId,
       tokenHash: hashValue(token),
       callbackTokenHash: '',
@@ -471,7 +479,8 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       status: 'started',
       startedAt: new Date(),
       expiresAt,
-      ipHash: hashValue(req.ip || ''),
+      clientIp,
+      ipHash: hashValue(clientIp),
       userAgentHash: hashValue(req.headers['user-agent'] || ''),
     });
 
@@ -605,7 +614,14 @@ router.get('/ads/postback', async (req, res) => {
     const { AdRewardSession } = getUserModels();
     await AdRewardSession.updateOne(
       { sessionId, status: 'started' },
-      { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'postback' } }
+      {
+        $set: {
+          status: 'verified',
+          verifiedAt: new Date(),
+          verificationMethod: 'postback',
+          shortenerSubId: sessionId,
+        },
+      }
     );
     res.json({ ok: true });
   } catch {
@@ -765,26 +781,33 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Ad verification failed.' });
     }
 
-    // Atomic single-use transition prevents refresh/double-click duplicate credits
+    // Atomic single-use transition with unique Claim Transaction ID prevents refresh/double-click duplicate credits
+    const claimTransactionId = `CLM-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     const claimed = await AdRewardSession.findOneAndUpdate(
       { _id: session._id, status: 'verified', verifiedAt: { $ne: null } },
-      { $set: { status: 'claimed', claimedAt: new Date() } },
+      { $set: { status: 'claimed', claimedAt: new Date(), claimTransactionId } },
       { new: true }
     );
     if (!claimed) {
       return res.status(409).json({ error: 'This ad reward was already claimed.' });
     }
 
+    res.clearCookie('donghua_ad_session', { path: '/' });
+
     const credited = await creditUserCoins({
       userId: req.account.id,
       coinType: 'silver',
       coins: claimed.rewardCoins,
       type: 'ad_reward',
+      adSessionId: claimed.sessionId,
+      claimTransactionId,
       description: `Earned ${claimed.rewardCoins} Silver Coins via Smart Link Ad`,
     });
 
     res.json({
       claimed: true,
+      adSessionId: claimed.sessionId,
+      claimTransactionId,
       coinsEarned: claimed.rewardCoins,
       silverBalance: credited?.user?.silverBalance ?? 0,
       totalSilverEarned: credited?.user?.totalSilverEarned ?? 0,

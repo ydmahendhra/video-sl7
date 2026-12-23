@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
@@ -55,6 +56,7 @@ function signAuthToken(account) {
       sub: String(account._id),
       role: account.role,
       mobileNumber: account.mobileNumber,
+      jti: crypto.randomUUID(),
     },
     getJwtSecret(),
     { expiresIn: '7d' }
@@ -100,16 +102,21 @@ async function resolveAccountFromReq(req) {
     const decoded = jwt.verify(token, getJwtSecret());
     if (!decoded?.sub || !decoded?.role) return null;
 
+    const loginSessionId =
+      typeof decoded.jti === 'string' && decoded.jti.trim()
+        ? decoded.jti.trim()
+        : crypto.createHash('sha256').update(token).digest('hex').slice(0, 24);
+
     if (decoded.role === 'admin') {
       const { Admin } = getAdminModels();
       const admin = await Admin.findById(decoded.sub).select('-passwordHash').lean();
-      return admin ? sanitizeAccount(admin) : null;
+      return admin ? { ...sanitizeAccount(admin), loginSessionId } : null;
     }
 
     if (decoded.role === 'user') {
       const { User } = getUserModels();
       const user = await User.findById(decoded.sub).select('-passwordHash').lean();
-      return user ? sanitizeAccount(user) : null;
+      return user ? { ...sanitizeAccount(user), loginSessionId } : null;
     }
 
     return null;
