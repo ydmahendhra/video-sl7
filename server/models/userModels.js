@@ -121,8 +121,6 @@ const coinTransactionSchema = new mongoose.Schema(
     targetType: { type: String, default: '', trim: true },
     targetId: { type: String, default: '', trim: true },
     purchaseId: { type: mongoose.Schema.Types.ObjectId, default: null },
-    adSessionId: { type: String, default: '', trim: true },
-    claimTransactionId: { type: String, default: '', trim: true },
     performedByName: { type: String, default: '', trim: true },
     balanceAfter: { type: Number, required: true, min: 0 },
   },
@@ -132,18 +130,11 @@ const coinTransactionSchema = new mongoose.Schema(
 coinTransactionSchema.index({ userId: 1, createdAt: -1 });
 coinTransactionSchema.index({ coinType: 1, createdAt: -1 });
 coinTransactionSchema.index({ type: 1, createdAt: -1 });
-coinTransactionSchema.index(
-  { adSessionId: 1 },
-  { unique: true, partialFilterExpression: { adSessionId: { $type: 'string', $gt: '' } } }
-);
 
 const adRewardSessionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    loginSessionId: { type: String, default: '', trim: true, index: true },
     sessionId: { type: String, required: true, unique: true, trim: true, index: true },
-    claimTransactionId: { type: String, default: '', trim: true },
-    shortenerSubId: { type: String, default: '', trim: true },
     tokenHash: { type: String, required: true, trim: true },
     rewardCoins: { type: Number, required: true, min: 1 },
     minWatchSeconds: { type: Number, required: true, min: 1 },
@@ -160,7 +151,6 @@ const adRewardSessionSchema = new mongoose.Schema(
     verifiedAt: { type: Date, default: null },
     claimedAt: { type: Date, default: null },
     expiresAt: { type: Date, required: true },
-    clientIp: { type: String, default: '', trim: true },
     ipHash: { type: String, default: '', trim: true },
     userAgentHash: { type: String, default: '', trim: true },
   },
@@ -169,10 +159,6 @@ const adRewardSessionSchema = new mongoose.Schema(
 
 adRewardSessionSchema.index({ userId: 1, startedAt: -1 });
 adRewardSessionSchema.index({ status: 1, createdAt: -1 });
-adRewardSessionSchema.index(
-  { claimTransactionId: 1 },
-  { unique: true, partialFilterExpression: { claimTransactionId: { $type: 'string', $gt: '' } } }
-);
 
 const commentSchema = new mongoose.Schema(
   {

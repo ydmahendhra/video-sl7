@@ -90,8 +90,6 @@ async function creditUserCoins({
   type = 'purchase',
   description,
   purchaseId = null,
-  adSessionId = '',
-  claimTransactionId = '',
   performedByName = '',
   countAsEarnedOrPurchased = true,
 }) {
@@ -154,8 +152,6 @@ async function creditUserCoins({
     coins: amount,
     description,
     purchaseId,
-    adSessionId: String(adSessionId || '').trim(),
-    claimTransactionId: String(claimTransactionId || '').trim(),
     performedByName,
     balanceAfter,
   });
