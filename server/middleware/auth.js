@@ -151,6 +151,7 @@ module.exports = {
   signAuthToken,
   setAuthCookie,
   clearAuthCookie,
+  resolveAccountFromReq,
   optionalAuth,
   requireAuth,
   requireAdmin,

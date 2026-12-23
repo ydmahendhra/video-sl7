@@ -3,7 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, resolveAccountFromReq } = require('../middleware/auth');
 const { publicApiCache } = require('../utils/cache');
 const {
   generateCashfreeOrderIdentifiers,
@@ -530,21 +530,39 @@ router.get('/ads/verify-return', async (req, res) => {
       return respondStatus('invalid');
     }
 
-    if (!sessionId || !token) {
-      return respondStatus('no_session');
+    const { AdRewardSession } = getUserModels();
+    let session = null;
+    let verifiedViaCookie = false;
+
+    if (sessionId && token) {
+      session = await AdRewardSession.findOne({ sessionId });
+      if (session) {
+        if (!verifyAdSessionToken(token, sessionId, String(session.userId))) {
+          return respondStatus('invalid');
+        }
+        if (session.tokenHash !== hashValue(token)) {
+          return respondStatus('invalid');
+        }
+        verifiedViaCookie = true;
+      }
     }
 
-    const { AdRewardSession } = getUserModels();
-    const session = await AdRewardSession.findOne({ sessionId });
+    // Fallback when mobile browser strips donghua_ad_session across external redirects:
+    // verify via authenticated user's latest active ad session while still enforcing key + duration.
     if (!session) {
-      return respondStatus('not_found');
+      const account = await resolveAccountFromReq(req);
+      if (!account || account.role !== 'user') {
+        return respondStatus('no_session');
+      }
+      session = await AdRewardSession.findOne({
+        userId: account.id,
+        status: { $in: ['started', 'verified'] },
+      }).sort({ createdAt: -1 });
+      if (!session) {
+        return respondStatus('no_session');
+      }
     }
-    if (!verifyAdSessionToken(token, sessionId, String(session.userId))) {
-      return respondStatus('invalid');
-    }
-    if (session.tokenHash !== hashValue(token)) {
-      return respondStatus('invalid');
-    }
+
     if (session.status === 'claimed') {
       return respondStatus('claimed');
     }
@@ -576,7 +594,13 @@ router.get('/ads/verify-return', async (req, res) => {
 
     await AdRewardSession.updateOne(
       { _id: session._id, status: 'started' },
-      { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'destination_return' } }
+      {
+        $set: {
+          status: 'verified',
+          verifiedAt: new Date(),
+          verificationMethod: verifiedViaCookie ? 'destination_return' : 'destination_return_auth',
+        },
+      }
     );
     res.clearCookie('donghua_ad_session', { path: '/' });
     return respondStatus('verified');
@@ -610,6 +634,24 @@ router.get('/ads/postback', async (req, res) => {
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: 'Postback error.' });
+  }
+});
+
+/**
+ * POST /api/coins/ads/cancel
+ * Allows user to cancel an unverified started ad session so they can start a fresh one.
+ */
+router.post('/ads/cancel', requireAuth, async (req, res) => {
+  try {
+    const { AdRewardSession } = getUserModels();
+    await AdRewardSession.updateMany(
+      { userId: req.account.id, status: 'started' },
+      { $set: { status: 'expired', rejectionReason: 'Cancelled by user' } }
+    );
+    res.clearCookie('donghua_ad_session', { path: '/' });
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'Unable to cancel ad session.' });
   }
 });
 
