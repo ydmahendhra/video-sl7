@@ -684,6 +684,10 @@ router.get('/ads/verify-return', async (req, res) => {
     const steps = Array.isArray(session.steps) ? session.steps : [];
     const activeIdx = steps.findIndex((s) => s.status === 'active');
     const activeStep = activeIdx >= 0 ? steps[activeIdx] : null;
+    if (steps.length > 0 && !activeStep) {
+      res.clearCookie('donghua_ad_session', { path: '/' });
+      return respondStatus('no_session');
+    }
     const stepStartMs = new Date(activeStep?.startedAt || session.startedAt).getTime();
 
     const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
@@ -811,7 +815,7 @@ router.get('/ads/active', requireAuth, async (req, res) => {
       shortUrl: s.status === 'active' ? s.shortUrl : '',
     }));
 
-    if (session.status === 'verified' && session.verifiedAt) {
+    if (session.status === 'verified' && session.verifiedAt && (steps.length === 0 || verifiedStep)) {
       const claimToken = signVerifiedClaimToken(
         session.sessionId,
         req.account.id,
@@ -832,6 +836,13 @@ router.get('/ads/active', requireAuth, async (req, res) => {
           verified: true,
         },
       });
+    }
+
+    // Self-heal if a session was previously marked verified while a step was still 'ready'
+    if (session.status === 'verified' && readyStep && !verifiedStep) {
+      session.status = 'started';
+      session.verifiedAt = null;
+      await session.save();
     }
 
     if (readyStep) {

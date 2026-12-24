@@ -17,11 +17,12 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(null);
-  const [verified, setVerified] = useState(false);
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  const verified = Boolean(session?.verified && !session?.stepReady && session?.status === 'verified');
 
   const syncActiveSession = useCallback(async () => {
     try {
@@ -29,11 +30,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       const active = res?.session || null;
       if (active) {
         setSession(active);
-        setVerified(Boolean(active.verified));
-        if (active.verified) setError('');
+        if (active.verified && !active.stepReady) setError('');
       } else {
         setSession(null);
-        setVerified(false);
       }
     } catch {
       // ignore transient errors
@@ -84,7 +83,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       adStatus === 'no_session'
     ) {
       setSession(null);
-      setVerified(false);
       setError('Advertisement verification failed. Please click Watch Ad and complete the full process.');
     }
 
@@ -120,7 +118,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setBusy(true);
     setError('');
     setSuccess('');
-    setVerified(false);
 
     const isStartingFirstStep = !session?.stepReady;
     let openedWindow = null;
@@ -168,10 +165,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     try {
       await fetch('/api/coins/ads/cancel', { method: 'POST', credentials: 'include' });
       setSession(null);
-      setVerified(false);
     } catch {
       setSession(null);
-      setVerified(false);
     } finally {
       setBusy(false);
     }
@@ -186,7 +181,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         sessionId: session.sessionId,
         token: session.token,
       });
-      setVerified(false);
       if (res.session && !res.cycleCompleted) {
         setSession(res.session);
         setSuccess(
@@ -204,6 +198,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       loadConfig();
     } catch (err) {
       setError(err.message || 'Advertisement could not be verified yet.');
+      syncActiveSession();
     } finally {
       setBusy(false);
     }
