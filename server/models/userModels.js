@@ -148,11 +148,12 @@ const adRewardSessionSchema = new mongoose.Schema(
           shortUrl: { type: String, default: '', trim: true },
           status: {
             type: String,
-            enum: ['locked', 'active', 'verified', 'rejected'],
+            enum: ['locked', 'ready', 'active', 'verified', 'claimed', 'rejected'],
             default: 'locked',
           },
           startedAt: { type: Date, default: null },
           verifiedAt: { type: Date, default: null },
+          claimedAt: { type: Date, default: null },
           verificationMethod: { type: String, default: '', trim: true },
           rejectionReason: { type: String, default: '', trim: true },
         },

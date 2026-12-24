@@ -96,7 +96,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }, [searchParams, setSearchParams, syncActiveSession]);
 
   useEffect(() => {
-    if (!session || verified) return undefined;
+    if (!session || verified || session.stepReady) return undefined;
 
     function handleReturn() {
       if (!document.hidden) {
@@ -122,27 +122,34 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setSuccess('');
     setVerified(false);
 
+    const isStartingFirstStep = !session?.stepReady;
     let openedWindow = null;
-    if (config?.watchAdUrl) {
+    if (isStartingFirstStep && config?.watchAdUrl) {
       openedWindow = window.open(config.watchAdUrl, '_blank', 'noopener');
     }
 
     try {
       const res = await api.startAdReward();
+      const stepUrl = res.activeStepUrl || res.watchAdUrl;
+      if (!isStartingFirstStep && stepUrl) {
+        openedWindow = window.open(stepUrl, '_blank', 'noopener');
+      }
+
       setSession({
         sessionId: res.sessionId,
         token: res.token,
-        watchAdUrl: res.activeStepUrl || res.watchAdUrl,
-        activeStepUrl: res.activeStepUrl || res.watchAdUrl,
+        watchAdUrl: stepUrl,
+        activeStepUrl: stepUrl,
         currentStep: res.currentStep || 1,
         totalSteps: res.totalSteps || 1,
+        stepReady: Boolean(res.stepReady),
         steps: Array.isArray(res.steps) ? res.steps : [],
         rewardCoins: res.rewardCoins,
         verified: false,
       });
 
-      if (!openedWindow && res.watchAdUrl) {
-        setError('Please tap "Open Ad Link" below to complete the advertisement.');
+      if (!openedWindow && stepUrl) {
+        setError(`Please tap "Open Ad ${res.currentStep || 1} Link" below to complete the advertisement.`);
       }
     } catch (err) {
       setError(err.message || 'Unable to start ad reward.');
@@ -179,9 +186,20 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         sessionId: session.sessionId,
         token: session.token,
       });
-      setSession(null);
       setVerified(false);
-      setSuccess(`+${res.coinsEarned} Silver Coins added to your wallet!`);
+      if (res.session && !res.cycleCompleted) {
+        setSession(res.session);
+        setSuccess(
+          `+${res.coinsEarned} Silver Coins added! Ad ${res.nextStep} is now available below.`
+        );
+      } else {
+        setSession(null);
+        setSuccess(
+          res.claimedStep && res.cycleCompleted && Number(session.totalSteps) > 1
+            ? `+${res.coinsEarned} Silver Coins added! All ${session.totalSteps} ads completed.`
+            : `+${res.coinsEarned} Silver Coins added to your wallet!`
+        );
+      }
       onCoinsEarned?.(res);
       loadConfig();
     } catch (err) {
@@ -285,27 +303,41 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
             {Array.isArray(session.steps) && session.steps.length > 1 && (
               <div className="grid grid-cols-3 gap-2">
                 {session.steps.map((step) => {
-                  const isDone = step.status === 'verified';
+                  const isClaimed = step.status === 'claimed';
+                  const isVerified = step.status === 'verified';
                   const isActive = step.status === 'active';
+                  const isReady = step.status === 'ready';
                   return (
                     <div
                       key={step.stepNumber}
                       className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-bold transition ${
-                        isDone
+                        isClaimed
                           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                          : isActive
-                            ? 'border-[#1558C9] bg-[#1558C9]/20 text-white shadow-sm'
-                            : 'border-white/10 bg-white/[0.03] text-slate-500'
+                          : isVerified
+                            ? 'border-[#D4FF24]/60 bg-[#D4FF24]/15 text-[#D4FF24]'
+                            : isActive
+                              ? 'border-[#1558C9] bg-[#1558C9]/20 text-white shadow-sm'
+                              : isReady
+                                ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                                : 'border-white/10 bg-white/[0.03] text-slate-500'
                       }`}
                     >
-                      {isDone ? (
+                      {isClaimed || isVerified ? (
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                       ) : isActive ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6DA2FF]" />
                       ) : null}
                       <span>
                         Ad {step.stepNumber}{' '}
-                        {isDone ? 'Verified' : isActive ? 'Active' : 'Locked'}
+                        {isClaimed
+                          ? 'Claimed'
+                          : isVerified
+                            ? 'Claim'
+                            : isActive
+                              ? 'Verifying'
+                              : isReady
+                                ? 'Ready'
+                                : 'Locked'}
                       </span>
                     </div>
                   );
@@ -318,13 +350,18 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                 {verified ? (
                   <>
                     <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                    All advertisements verified! Claim your Silver Coins below.
+                    Ad {session.currentStep || 1} verified! Claim your Silver Coins below.
+                  </>
+                ) : session.stepReady ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    Ad {session.currentStep} is unlocked! Watch Ad {session.currentStep} to earn +{session.rewardCoins} Silver Coins.
                   </>
                 ) : (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-[#6DA2FF]" />
                     {Number(session.totalSteps) > 1
-                      ? `Step ${session.currentStep || 1} of ${session.totalSteps}: Complete Ad ${session.currentStep || 1} and return to unlock the next step...`
+                      ? `Ad ${session.currentStep || 1} of ${session.totalSteps}: Complete the ad and return to claim your coins...`
                       : 'Complete the advertisement steps and return to verify your reward...'}
                   </>
                 )}
@@ -332,7 +369,21 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
             </div>
 
             <div className="flex flex-wrap gap-2.5">
-              {!verified && (session.activeStepUrl || session.watchAdUrl) && (
+              {!verified && session.stepReady && (
+                <button
+                  type="button"
+                  disabled={busy || cooldownRemaining > 0 || remainingToday <= 0}
+                  onClick={handleStartAd}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-white shadow transition hover:brightness-110 disabled:opacity-50"
+                >
+                  <Play className="h-4 w-4" />
+                  {cooldownRemaining > 0
+                    ? 'Please wait before next ad'
+                    : `Watch Ad ${session.currentStep} & Get +${session.rewardCoins} Silver Coins`}
+                </button>
+              )}
+
+              {!verified && !session.stepReady && (session.activeStepUrl || session.watchAdUrl) && (
                 <>
                   <a
                     href={session.activeStepUrl || session.watchAdUrl}
