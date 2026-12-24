@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const { getAdminModels } = require('../models/adminModels');
+const { getUserModels } = require('../models/userModels');
 const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProviders');
 
 /**
