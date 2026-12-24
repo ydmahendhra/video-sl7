@@ -1669,6 +1669,12 @@ router.get('/payment-config', async (req, res) => {
       orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
       adsEnabled: doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true,
       watchAdShortUrl: String(doc?.watchAdShortUrl || 'https://mdiskshortner.link/slanime').trim(),
+      watchAdShortUrl1: String(doc?.watchAdShortUrl1 ?? doc?.watchAdShortUrl ?? 'https://mdiskshortner.link/slanime').trim(),
+      watchAdShortUrl2: String(doc?.watchAdShortUrl2 || '').trim(),
+      watchAdShortUrl3: String(doc?.watchAdShortUrl3 || '').trim(),
+      watchAdEnabled1: doc?.watchAdEnabled1 !== undefined ? Boolean(doc.watchAdEnabled1) : true,
+      watchAdEnabled2: doc?.watchAdEnabled2 !== undefined ? Boolean(doc.watchAdEnabled2) : true,
+      watchAdEnabled3: doc?.watchAdEnabled3 !== undefined ? Boolean(doc.watchAdEnabled3) : true,
       watchAdDestinationKey,
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,
@@ -1696,9 +1702,21 @@ router.put('/payment-config', async (req, res) => {
     );
 
     const adsEnabled = req.body?.adsEnabled !== undefined ? Boolean(req.body.adsEnabled) : true;
-    const watchAdShortUrl = String(req.body?.watchAdShortUrl || '').trim().slice(0, 500);
-    if (watchAdShortUrl && !/^https?:\/\//i.test(watchAdShortUrl)) {
-      return res.status(400).json({ error: 'External Shortened Watch Ad URL must start with http:// or https://' });
+    const watchAdShortUrl1 = String(req.body?.watchAdShortUrl1 ?? req.body?.watchAdShortUrl ?? '').trim().slice(0, 500);
+    const watchAdShortUrl2 = String(req.body?.watchAdShortUrl2 || '').trim().slice(0, 500);
+    const watchAdShortUrl3 = String(req.body?.watchAdShortUrl3 || '').trim().slice(0, 500);
+    const watchAdEnabled1 = req.body?.watchAdEnabled1 !== undefined ? Boolean(req.body.watchAdEnabled1) : true;
+    const watchAdEnabled2 = req.body?.watchAdEnabled2 !== undefined ? Boolean(req.body.watchAdEnabled2) : true;
+    const watchAdEnabled3 = req.body?.watchAdEnabled3 !== undefined ? Boolean(req.body.watchAdEnabled3) : true;
+    const watchAdShortUrl = watchAdShortUrl1 || String(req.body?.watchAdShortUrl || '').trim().slice(0, 500);
+    for (const [label, url] of [
+      ['Ad 1 Short URL', watchAdShortUrl1],
+      ['Ad 2 Short URL', watchAdShortUrl2],
+      ['Ad 3 Short URL', watchAdShortUrl3],
+    ]) {
+      if (url && !/^https?:\/\//i.test(url)) {
+        return res.status(400).json({ error: `${label} must start with http:// or https://` });
+      }
     }
     const regenerateWatchAdKey = Boolean(req.body?.regenerateWatchAdKey);
     const silverRewardPerAd = Math.min(
@@ -1739,6 +1757,12 @@ router.put('/payment-config', async (req, res) => {
           orderExpiryMinutes,
           adsEnabled,
           watchAdShortUrl,
+          watchAdShortUrl1,
+          watchAdShortUrl2,
+          watchAdShortUrl3,
+          watchAdEnabled1,
+          watchAdEnabled2,
+          watchAdEnabled3,
           watchAdDestinationKey,
           silverRewardPerAd,
           adMinWatchSeconds,
@@ -1761,6 +1785,12 @@ router.put('/payment-config', async (req, res) => {
       orderExpiryMinutes: Number(updated.orderExpiryMinutes) || 15,
       adsEnabled: Boolean(updated.adsEnabled),
       watchAdShortUrl: updated.watchAdShortUrl || '',
+      watchAdShortUrl1: updated.watchAdShortUrl1 || '',
+      watchAdShortUrl2: updated.watchAdShortUrl2 || '',
+      watchAdShortUrl3: updated.watchAdShortUrl3 || '',
+      watchAdEnabled1: updated.watchAdEnabled1 !== undefined ? Boolean(updated.watchAdEnabled1) : true,
+      watchAdEnabled2: updated.watchAdEnabled2 !== undefined ? Boolean(updated.watchAdEnabled2) : true,
+      watchAdEnabled3: updated.watchAdEnabled3 !== undefined ? Boolean(updated.watchAdEnabled3) : true,
       watchAdDestinationKey: updated.watchAdDestinationKey || '',
       silverRewardPerAd: Number(updated.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(updated.adMinWatchSeconds) || 15,

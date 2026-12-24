@@ -68,6 +68,15 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
     if (adStatus === 'verified') {
       syncActiveSession();
+    } else if (adStatus === 'step_verified') {
+      syncActiveSession();
+      const stepNum = searchParams.get('step');
+      setError('');
+      setSuccess(
+        stepNum
+          ? `Ad ${stepNum} verified! Please complete the next ad step below.`
+          : 'Ad verified! Please complete the next ad step below.'
+      );
     } else if (
       adStatus === 'too_fast' ||
       adStatus === 'invalid' ||
@@ -82,6 +91,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     const next = new URLSearchParams(searchParams);
     next.delete('adStatus');
     next.delete('sessionId');
+    next.delete('step');
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, syncActiveSession]);
 
@@ -122,7 +132,11 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       setSession({
         sessionId: res.sessionId,
         token: res.token,
-        watchAdUrl: res.watchAdUrl,
+        watchAdUrl: res.activeStepUrl || res.watchAdUrl,
+        activeStepUrl: res.activeStepUrl || res.watchAdUrl,
+        currentStep: res.currentStep || 1,
+        totalSteps: res.totalSteps || 1,
+        steps: Array.isArray(res.steps) ? res.steps : [],
         rewardCoins: res.rewardCoins,
         verified: false,
       });
@@ -267,33 +281,69 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           </p>
         ) : session ? (
           <div className="mt-5 space-y-3 rounded-xl border border-[#1558C9]/35 bg-[#030407]/80 p-4">
+            {/* Sequential Ad Step Progress */}
+            {Array.isArray(session.steps) && session.steps.length > 1 && (
+              <div className="grid grid-cols-3 gap-2">
+                {session.steps.map((step) => {
+                  const isDone = step.status === 'verified';
+                  const isActive = step.status === 'active';
+                  return (
+                    <div
+                      key={step.stepNumber}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-bold transition ${
+                        isDone
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : isActive
+                            ? 'border-[#1558C9] bg-[#1558C9]/20 text-white shadow-sm'
+                            : 'border-white/10 bg-white/[0.03] text-slate-500'
+                      }`}
+                    >
+                      {isDone ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      ) : isActive ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6DA2FF]" />
+                      ) : null}
+                      <span>
+                        Ad {step.stepNumber}{' '}
+                        {isDone ? 'Verified' : isActive ? 'Active' : 'Locked'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                 {verified ? (
                   <>
                     <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                    Advertisement verified! Claim your Silver Coins below.
+                    All advertisements verified! Claim your Silver Coins below.
                   </>
                 ) : (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-[#6DA2FF]" />
-                    Complete the advertisement steps and return to verify your reward...
+                    {Number(session.totalSteps) > 1
+                      ? `Step ${session.currentStep || 1} of ${session.totalSteps}: Complete Ad ${session.currentStep || 1} and return to unlock the next step...`
+                      : 'Complete the advertisement steps and return to verify your reward...'}
                   </>
                 )}
               </span>
             </div>
 
             <div className="flex flex-wrap gap-2.5">
-              {!verified && session.watchAdUrl && (
+              {!verified && (session.activeStepUrl || session.watchAdUrl) && (
                 <>
                   <a
-                    href={session.watchAdUrl}
+                    href={session.activeStepUrl || session.watchAdUrl}
                     target="_blank"
                     rel="noopener"
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#1045A1]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    Open Ad Link
+                    {Number(session.totalSteps) > 1
+                      ? `Open Ad ${session.currentStep || 1} Link`
+                      : 'Open Ad Link'}
                   </a>
                   <button
                     type="button"

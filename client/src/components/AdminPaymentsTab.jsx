@@ -62,6 +62,12 @@ export default function AdminPaymentsTab({ onNotice }) {
     orderExpiryMinutes: 15,
     adsEnabled: true,
     watchAdShortUrl: '',
+    watchAdShortUrl1: '',
+    watchAdShortUrl2: '',
+    watchAdShortUrl3: '',
+    watchAdEnabled1: true,
+    watchAdEnabled2: true,
+    watchAdEnabled3: true,
     watchAdDestinationKey: '',
     silverRewardPerAd: 5,
     adMinWatchSeconds: 15,
@@ -120,6 +126,12 @@ export default function AdminPaymentsTab({ onNotice }) {
         orderExpiryMinutes: Number(data.orderExpiryMinutes || 15),
         adsEnabled: data.adsEnabled !== false,
         watchAdShortUrl: data.watchAdShortUrl || '',
+        watchAdShortUrl1: data.watchAdShortUrl1 ?? data.watchAdShortUrl ?? '',
+        watchAdShortUrl2: data.watchAdShortUrl2 || '',
+        watchAdShortUrl3: data.watchAdShortUrl3 || '',
+        watchAdEnabled1: data.watchAdEnabled1 !== false,
+        watchAdEnabled2: data.watchAdEnabled2 !== false,
+        watchAdEnabled3: data.watchAdEnabled3 !== false,
         watchAdDestinationKey: data.watchAdDestinationKey || '',
         silverRewardPerAd: Number(data.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(data.adMinWatchSeconds || 15),
@@ -161,6 +173,12 @@ export default function AdminPaymentsTab({ onNotice }) {
         orderExpiryMinutes: Number(res.orderExpiryMinutes || 15),
         adsEnabled: res.adsEnabled !== false,
         watchAdShortUrl: res.watchAdShortUrl || '',
+        watchAdShortUrl1: res.watchAdShortUrl1 ?? res.watchAdShortUrl ?? '',
+        watchAdShortUrl2: res.watchAdShortUrl2 || '',
+        watchAdShortUrl3: res.watchAdShortUrl3 || '',
+        watchAdEnabled1: res.watchAdEnabled1 !== false,
+        watchAdEnabled2: res.watchAdEnabled2 !== false,
+        watchAdEnabled3: res.watchAdEnabled3 !== false,
         watchAdDestinationKey: res.watchAdDestinationKey || '',
         silverRewardPerAd: Number(res.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(res.adMinWatchSeconds || 15),
@@ -452,19 +470,67 @@ export default function AdminPaymentsTab({ onNotice }) {
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
-                <div className="md:col-span-2 lg:col-span-2">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    Step 2: Paste External Shortened Link Here
-                  </label>
-                  <input
-                    type="url"
-                    value={config.watchAdShortUrl}
-                    onChange={(e) => setConfig((c) => ({ ...c, watchAdShortUrl: e.target.value }))}
-                    placeholder="https://shortener.example/abc123"
-                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
-                  />
+              {/* Multiple Ad Link Management (Sequential 3-Ad System) */}
+              <div className="rounded-xl border border-[#1558C9]/30 bg-[#0b1120] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-white">
+                      Multiple Ad Link Management
+                    </h4>
+                    <p className="text-[11px] text-slate-400">
+                      Configure up to 3 sequential shortener links. Ad 2 unlocks after Ad 1 is verified; Ad 3 unlocks after Ad 2 is verified.
+                    </p>
+                  </div>
                 </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {[
+                    { idx: 1, urlKey: 'watchAdShortUrl1', enabledKey: 'watchAdEnabled1', label: 'Ad 1 – Provider 1' },
+                    { idx: 2, urlKey: 'watchAdShortUrl2', enabledKey: 'watchAdEnabled2', label: 'Ad 2 – Provider 2' },
+                    { idx: 3, urlKey: 'watchAdShortUrl3', enabledKey: 'watchAdEnabled3', label: 'Ad 3 – Provider 3' },
+                  ].map((provider) => {
+                    const isEnabled = Boolean(config[provider.enabledKey]);
+                    return (
+                      <div
+                        key={provider.idx}
+                        className="rounded-xl border border-white/10 bg-[#030407]/80 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#6DA2FF]">
+                            {provider.label}
+                          </span>
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={isEnabled}
+                              onChange={(e) =>
+                                setConfig((c) => ({ ...c, [provider.enabledKey]: e.target.checked }))
+                              }
+                              className="h-3.5 w-3.5 accent-[#1558C9]"
+                            />
+                            {isEnabled ? 'Enabled' : 'Disabled'}
+                          </label>
+                        </div>
+                        <input
+                          type="url"
+                          value={config[provider.urlKey] || ''}
+                          onChange={(e) =>
+                            setConfig((c) => ({
+                              ...c,
+                              [provider.urlKey]: e.target.value,
+                              ...(provider.idx === 1 ? { watchAdShortUrl: e.target.value } : {}),
+                            }))
+                          }
+                          placeholder={`https://shortener${provider.idx}.example/link`}
+                          className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Silver / Ad

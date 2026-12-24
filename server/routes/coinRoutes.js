@@ -50,6 +50,17 @@ async function getEffectivePaymentConfig() {
 
   const adsEnabled = doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true;
   const watchAdShortUrl = String(doc?.watchAdShortUrl || 'https://mdiskshortner.link/slanime').trim();
+  const watchAdShortUrl1 = String(doc?.watchAdShortUrl1 ?? doc?.watchAdShortUrl ?? 'https://mdiskshortner.link/slanime').trim();
+  const watchAdShortUrl2 = String(doc?.watchAdShortUrl2 || '').trim();
+  const watchAdShortUrl3 = String(doc?.watchAdShortUrl3 || '').trim();
+  const watchAdEnabled1 = doc?.watchAdEnabled1 !== undefined ? Boolean(doc.watchAdEnabled1) : true;
+  const watchAdEnabled2 = doc?.watchAdEnabled2 !== undefined ? Boolean(doc.watchAdEnabled2) : true;
+  const watchAdEnabled3 = doc?.watchAdEnabled3 !== undefined ? Boolean(doc.watchAdEnabled3) : true;
+  const activeAdProviders = [
+    watchAdEnabled1 && watchAdShortUrl1 ? { providerIndex: 1, shortUrl: watchAdShortUrl1 } : null,
+    watchAdEnabled2 && watchAdShortUrl2 ? { providerIndex: 2, shortUrl: watchAdShortUrl2 } : null,
+    watchAdEnabled3 && watchAdShortUrl3 ? { providerIndex: 3, shortUrl: watchAdShortUrl3 } : null,
+  ].filter(Boolean);
   let watchAdDestinationKey = String(doc?.watchAdDestinationKey || '').trim();
   if (!watchAdDestinationKey) {
     watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
@@ -75,7 +86,8 @@ async function getEffectivePaymentConfig() {
     orderExpiryMinutes,
     cashfreeConfigured: envStatus.cashfreeConfigured,
     adsEnabled,
-    watchAdShortUrl,
+    watchAdShortUrl: activeAdProviders[0]?.shortUrl || watchAdShortUrl,
+    activeAdProviders,
     watchAdDestinationKey,
     silverRewardPerAd,
     adMinWatchSeconds,
@@ -348,8 +360,9 @@ router.get('/ads/config', requireAuth, async (req, res) => {
     if (req.account.role === 'admin') {
       return res.json({
         adsEnabled: config.adsEnabled,
-        watchAdConfigured: Boolean(config.watchAdShortUrl),
-        watchAdUrl: config.watchAdShortUrl,
+        watchAdConfigured: config.activeAdProviders.length > 0,
+        watchAdUrl: config.activeAdProviders[0]?.shortUrl || '',
+        totalAdSteps: config.activeAdProviders.length,
         silverRewardPerAd: config.silverRewardPerAd,
         adCooldownSeconds: config.adCooldownSeconds,
         adDailyLimit: config.adDailyLimit,
@@ -383,8 +396,9 @@ router.get('/ads/config', requireAuth, async (req, res) => {
 
     res.json({
       adsEnabled: config.adsEnabled,
-      watchAdConfigured: Boolean(config.watchAdShortUrl),
-      watchAdUrl: config.watchAdShortUrl,
+      watchAdConfigured: config.activeAdProviders.length > 0,
+      watchAdUrl: config.activeAdProviders[0]?.shortUrl || '',
+      totalAdSteps: config.activeAdProviders.length,
       silverRewardPerAd: config.silverRewardPerAd,
       adCooldownSeconds: config.adCooldownSeconds,
       adDailyLimit: config.adDailyLimit,
@@ -412,9 +426,9 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     if (!config.adsEnabled) {
       return res.status(503).json({ error: 'Silver Coin ad rewards are currently paused by the Admin.' });
     }
-    if (!config.watchAdShortUrl) {
+    if (!config.activeAdProviders.length) {
       return res.status(503).json({
-        error: 'Watch Ad Link is not configured in Admin Panel yet.',
+        error: 'Watch Ad Links are not configured or enabled in Admin Panel yet.',
       });
     }
 
@@ -456,11 +470,23 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       { $set: { status: 'expired' } }
     );
 
-    const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
     const token = signAdSessionToken(sessionId, req.account.id);
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
-    await AdRewardSession.create({
+    const steps = config.activeAdProviders.map((provider, idx) => ({
+      stepNumber: idx + 1,
+      providerIndex: provider.providerIndex,
+      shortUrl: provider.shortUrl,
+      status: idx === 0 ? 'active' : 'locked',
+      startedAt: idx === 0 ? now : null,
+      verifiedAt: null,
+      verificationMethod: '',
+      rejectionReason: '',
+    }));
+
+    const created = await AdRewardSession.create({
       userId: req.account.id,
       sessionId,
       tokenHash: hashValue(token),
@@ -468,8 +494,11 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       verificationMethod: 'destination_return',
       rewardCoins: config.silverRewardPerAd,
       minWatchSeconds: config.adMinWatchSeconds,
+      totalSteps: steps.length,
+      currentStep: 1,
+      steps,
       status: 'started',
-      startedAt: new Date(),
+      startedAt: now,
       expiresAt,
       ipHash: hashValue(req.ip || ''),
       userAgentHash: hashValue(req.headers['user-agent'] || ''),
@@ -483,14 +512,24 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       httpOnly: true,
       sameSite: 'lax',
       secure: isHttps,
-      maxAge: 15 * 60 * 1000,
+      maxAge: 30 * 60 * 1000,
       path: '/',
     });
 
+    const firstUrl = steps[0]?.shortUrl || '';
     res.status(201).json({
       sessionId,
       token,
-      watchAdUrl: config.watchAdShortUrl,
+      watchAdUrl: firstUrl,
+      activeStepUrl: firstUrl,
+      currentStep: 1,
+      totalSteps: created.totalSteps,
+      steps: created.steps.map((s) => ({
+        stepNumber: s.stepNumber,
+        providerIndex: s.providerIndex,
+        status: s.status,
+        shortUrl: s.status === 'active' ? s.shortUrl : '',
+      })),
       rewardCoins: config.silverRewardPerAd,
       expiresAt,
     });
@@ -513,14 +552,15 @@ router.get('/ads/verify-return', async (req, res) => {
   const sessionId = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : '';
   const token = dotIdx > 0 ? rawCookie.slice(dotIdx + 1) : '';
 
-  const respondStatus = (status) => {
+  const respondStatus = (status, extra = {}) => {
     if (isJsonMode) {
-      return res.json({ status, sessionId });
+      return res.json({ status, sessionId, ...extra });
     }
+    const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
     return res.redirect(
       `/user?coin=silver&adStatus=${encodeURIComponent(status)}${
         sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''
-      }`
+      }${stepParam}`
     );
   };
 
@@ -577,31 +617,51 @@ router.get('/ads/verify-return', async (req, res) => {
       return respondStatus('expired');
     }
 
+    const steps = Array.isArray(session.steps) ? session.steps : [];
+    const activeIdx = steps.findIndex((s) => s.status === 'active');
+    const activeStep = activeIdx >= 0 ? steps[activeIdx] : null;
+    const stepStartMs = new Date(activeStep?.startedAt || session.startedAt).getTime();
+
     const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
-    const elapsedMs = Date.now() - new Date(session.startedAt).getTime();
+    const elapsedMs = Date.now() - stepStartMs;
     if (elapsedMs < requiredMs) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started' },
-        {
-          $set: {
-            status: 'rejected',
-            rejectionReason: `Returned too quickly (${Math.floor(elapsedMs / 1000)}s)`,
-          },
-        }
-      );
+      if (activeStep) {
+        activeStep.status = 'rejected';
+        activeStep.rejectionReason = `Returned too quickly (${Math.floor(elapsedMs / 1000)}s)`;
+      }
+      session.status = 'rejected';
+      session.rejectionReason = `Returned too quickly (${Math.floor(elapsedMs / 1000)}s)`;
+      await session.save();
+      res.clearCookie('donghua_ad_session', { path: '/' });
       return respondStatus('too_fast');
     }
 
-    await AdRewardSession.updateOne(
-      { _id: session._id, status: 'started' },
-      {
-        $set: {
-          status: 'verified',
-          verifiedAt: new Date(),
-          verificationMethod: verifiedViaCookie ? 'destination_return' : 'destination_return_auth',
-        },
-      }
-    );
+    const method = verifiedViaCookie ? 'destination_return' : 'destination_return_auth';
+    const now = new Date();
+
+    if (activeStep && activeIdx + 1 < steps.length) {
+      activeStep.status = 'verified';
+      activeStep.verifiedAt = now;
+      activeStep.verificationMethod = method;
+
+      const nextStep = steps[activeIdx + 1];
+      nextStep.status = 'active';
+      nextStep.startedAt = now;
+      session.currentStep = nextStep.stepNumber;
+      await session.save();
+      return respondStatus('step_verified', { step: activeStep.stepNumber });
+    }
+
+    if (activeStep) {
+      activeStep.status = 'verified';
+      activeStep.verifiedAt = now;
+      activeStep.verificationMethod = method;
+    }
+    session.status = 'verified';
+    session.verifiedAt = now;
+    session.verificationMethod = method;
+    await session.save();
+
     res.clearCookie('donghua_ad_session', { path: '/' });
     return respondStatus('verified');
   } catch (err) {
@@ -687,6 +747,15 @@ router.get('/ads/active', requireAuth, async (req, res) => {
 
     const config = await getEffectivePaymentConfig();
 
+    const steps = Array.isArray(session.steps) ? session.steps : [];
+    const activeStep = steps.find((s) => s.status === 'active');
+    const serializedSteps = steps.map((s) => ({
+      stepNumber: s.stepNumber,
+      providerIndex: s.providerIndex,
+      status: s.status,
+      shortUrl: s.status === 'active' ? s.shortUrl : '',
+    }));
+
     if (session.status === 'verified' && session.verifiedAt) {
       const claimToken = signVerifiedClaimToken(
         session.sessionId,
@@ -697,7 +766,11 @@ router.get('/ads/active', requireAuth, async (req, res) => {
         session: {
           sessionId: session.sessionId,
           token: claimToken,
-          watchAdUrl: config.watchAdShortUrl,
+          watchAdUrl: '',
+          activeStepUrl: '',
+          currentStep: session.totalSteps || steps.length || 1,
+          totalSteps: session.totalSteps || steps.length || 1,
+          steps: serializedSteps,
           rewardCoins: session.rewardCoins,
           status: 'verified',
           verified: true,
@@ -705,11 +778,16 @@ router.get('/ads/active', requireAuth, async (req, res) => {
       });
     }
 
+    const activeUrl = activeStep?.shortUrl || config.watchAdShortUrl;
     return res.json({
       session: {
         sessionId: session.sessionId,
         token: '',
-        watchAdUrl: config.watchAdShortUrl,
+        watchAdUrl: activeUrl,
+        activeStepUrl: activeUrl,
+        currentStep: session.currentStep || activeStep?.stepNumber || 1,
+        totalSteps: session.totalSteps || steps.length || 1,
+        steps: serializedSteps,
         rewardCoins: session.rewardCoins,
         status: 'started',
         verified: false,
@@ -783,13 +861,17 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       );
       return res.status(400).json({ error: 'Ad session expired. Please start a new ad.' });
     }
-    if (session.status !== 'verified' || !session.verifiedAt) {
+    const allStepsVerified =
+      !Array.isArray(session.steps) ||
+      session.steps.length === 0 ||
+      session.steps.every((s) => s.status === 'verified');
+    if (session.status !== 'verified' || !session.verifiedAt || !allStepsVerified) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
-        { $set: { rejectionReason: 'Attempted claim without verified ad completion' } }
+        { $set: { rejectionReason: 'Attempted claim without completing all ad steps' } }
       );
       return res.status(403).json({
-        error: 'Advertisement completion has not been verified yet. Complete the Watch Ad process first.',
+        error: 'All advertisement steps must be verified before claiming Silver Coins.',
       });
     }
 

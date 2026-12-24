@@ -138,6 +138,27 @@ const adRewardSessionSchema = new mongoose.Schema(
     tokenHash: { type: String, required: true, trim: true },
     rewardCoins: { type: Number, required: true, min: 1 },
     minWatchSeconds: { type: Number, required: true, min: 1 },
+    totalSteps: { type: Number, default: 1, min: 1, max: 3 },
+    currentStep: { type: Number, default: 1, min: 1, max: 3 },
+    steps: {
+      type: [
+        {
+          stepNumber: { type: Number, required: true },
+          providerIndex: { type: Number, required: true },
+          shortUrl: { type: String, default: '', trim: true },
+          status: {
+            type: String,
+            enum: ['locked', 'active', 'verified', 'rejected'],
+            default: 'locked',
+          },
+          startedAt: { type: Date, default: null },
+          verifiedAt: { type: Date, default: null },
+          verificationMethod: { type: String, default: '', trim: true },
+          rejectionReason: { type: String, default: '', trim: true },
+        },
+      ],
+      default: [],
+    },
     status: {
       type: String,
       enum: ['started', 'verified', 'claimed', 'expired', 'rejected'],
