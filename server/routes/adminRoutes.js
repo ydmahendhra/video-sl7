@@ -1668,8 +1668,8 @@ router.get('/payment-config', async (req, res) => {
       usdExchangeRate: Number(doc?.usdExchangeRate) || 84,
       orderExpiryMinutes: Number(doc?.orderExpiryMinutes) || 15,
       adsEnabled: doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true,
-      watchAdShortUrl: String(doc?.watchAdShortUrl || 'https://mdiskshortner.link/slanime').trim(),
-      watchAdShortUrl1: String(doc?.watchAdShortUrl1 ?? doc?.watchAdShortUrl ?? 'https://mdiskshortner.link/slanime').trim(),
+      watchAdShortUrl: String(doc?.watchAdShortUrl || '').trim(),
+      watchAdShortUrl1: String(doc?.watchAdShortUrl1 ?? doc?.watchAdShortUrl ?? '').trim(),
       watchAdShortUrl2: String(doc?.watchAdShortUrl2 || '').trim(),
       watchAdShortUrl3: String(doc?.watchAdShortUrl3 || '').trim(),
       watchAdEnabled1: doc?.watchAdEnabled1 !== undefined ? Boolean(doc.watchAdEnabled1) : true,
@@ -1678,8 +1678,9 @@ router.get('/payment-config', async (req, res) => {
       watchAdDestinationKey,
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,
-      adCooldownSeconds: Number(doc?.adCooldownSeconds) ?? 30,
-      adDailyLimit: Number(doc?.adDailyLimit) || 20,
+      adCooldownSeconds: Number(doc?.adCooldownSeconds ?? 0),
+      adCycleCooldownHours: Number(doc?.adCycleCooldownHours ?? 12),
+      adDailyLimit: Number(doc?.adDailyLimit) || 6,
       envSecrets: getCashfreeEnvStatus(),
     });
   } catch {
@@ -1729,11 +1730,15 @@ router.put('/payment-config', async (req, res) => {
     );
     const adCooldownSeconds = Math.min(
       3600,
-      Math.max(0, Math.floor(Number(req.body?.adCooldownSeconds) ?? 30))
+      Math.max(0, Math.floor(Number(req.body?.adCooldownSeconds ?? 0)))
+    );
+    const adCycleCooldownHours = Math.min(
+      72,
+      Math.max(0, Number(req.body?.adCycleCooldownHours ?? 12))
     );
     const adDailyLimit = Math.min(
       500,
-      Math.max(1, Math.floor(Number(req.body?.adDailyLimit) || 20))
+      Math.max(1, Math.floor(Number(req.body?.adDailyLimit) || 6))
     );
 
     const { PaymentConfig } = getAdminModels();
@@ -1767,7 +1772,9 @@ router.put('/payment-config', async (req, res) => {
           silverRewardPerAd,
           adMinWatchSeconds,
           adCooldownSeconds,
+          adCycleCooldownHours,
           adDailyLimit,
+          adConfigVersion: 2,
         },
       },
       { upsert: true, new: true }
@@ -1794,8 +1801,9 @@ router.put('/payment-config', async (req, res) => {
       watchAdDestinationKey: updated.watchAdDestinationKey || '',
       silverRewardPerAd: Number(updated.silverRewardPerAd) || 5,
       adMinWatchSeconds: Number(updated.adMinWatchSeconds) || 15,
-      adCooldownSeconds: Number(updated.adCooldownSeconds) ?? 30,
-      adDailyLimit: Number(updated.adDailyLimit) || 20,
+      adCooldownSeconds: Number(updated.adCooldownSeconds ?? 0),
+      adCycleCooldownHours: Number(updated.adCycleCooldownHours ?? 12),
+      adDailyLimit: Number(updated.adDailyLimit) || 6,
       envSecrets: getCashfreeEnvStatus(),
     });
   } catch (err) {

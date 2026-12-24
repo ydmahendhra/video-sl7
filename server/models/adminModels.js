@@ -158,8 +158,8 @@ const paymentConfigSchema = new mongoose.Schema(
     usdExchangeRate: { type: Number, default: 84, min: 1 },
     orderExpiryMinutes: { type: Number, default: 15, min: 3, max: 60 },
     adsEnabled: { type: Boolean, default: true },
-    watchAdShortUrl: { type: String, default: 'https://mdiskshortner.link/slanime', trim: true },
-    watchAdShortUrl1: { type: String, default: 'https://mdiskshortner.link/slanime', trim: true },
+    watchAdShortUrl: { type: String, default: '', trim: true },
+    watchAdShortUrl1: { type: String, default: '', trim: true },
     watchAdShortUrl2: { type: String, default: '', trim: true },
     watchAdShortUrl3: { type: String, default: '', trim: true },
     watchAdEnabled1: { type: Boolean, default: true },
@@ -168,8 +168,10 @@ const paymentConfigSchema = new mongoose.Schema(
     watchAdDestinationKey: { type: String, default: '', trim: true },
     silverRewardPerAd: { type: Number, default: 5, min: 1, max: 1000 },
     adMinWatchSeconds: { type: Number, default: 15, min: 5, max: 180 },
-    adCooldownSeconds: { type: Number, default: 30, min: 0, max: 3600 },
-    adDailyLimit: { type: Number, default: 20, min: 1, max: 500 },
+    adCooldownSeconds: { type: Number, default: 0, min: 0, max: 3600 },
+    adCycleCooldownHours: { type: Number, default: 12, min: 0, max: 72 },
+    adDailyLimit: { type: Number, default: 6, min: 1, max: 500 },
+    adConfigVersion: { type: Number, default: 2 },
   },
   { timestamps: true, collection: 'paymentConfig' }
 );

@@ -183,11 +183,15 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       });
       if (res.session && !res.cycleCompleted) {
         setSession(res.session);
+        setCooldownRemaining(0);
         setSuccess(
           `+${res.coinsEarned} Silver Coins added! Ad ${res.nextStep} is now available below.`
         );
       } else {
         setSession(null);
+        if (res.cooldownRemainingSec > 0) {
+          setCooldownRemaining(Number(res.cooldownRemainingSec));
+        }
         setSuccess(
           res.claimedStep && res.cycleCompleted && Number(session.totalSteps) > 1
             ? `+${res.coinsEarned} Silver Coins added! All ${session.totalSteps} ads completed.`
@@ -211,12 +215,22 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const adsEnabled = config?.adsEnabled !== false;
   const watchAdConfigured = Boolean(config?.watchAdConfigured);
   const rewardAmount = Number(config?.silverRewardPerAd) || 5;
-  const dailyLimit = Number(config?.adDailyLimit) || 20;
+  const dailyLimit = Number(config?.adDailyLimit) || 6;
   const remainingToday = Number(config?.remainingToday ?? dailyLimit);
   const todayClaims = Number(config?.todayClaims ?? Math.max(0, dailyLimit - remainingToday));
   const todayEarnedCoins = todayClaims * rewardAmount;
   const dailyMaxCoins = dailyLimit * rewardAmount;
   const progressPercent = Math.min(100, Math.round((todayClaims / Math.max(1, dailyLimit)) * 100));
+
+  const formatCooldown = (sec) => {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) return `${h}h ${m}m ${rem}s`;
+    if (m > 0) return `${m}m ${rem}s`;
+    return `${rem}s`;
+  };
 
   return (
     <div className="space-y-3">
@@ -429,10 +443,10 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-5 py-3.5 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:text-sm"
             >
               <Play className="h-4 w-4" />
-              {cooldownRemaining > 0
-                ? 'Please wait before next ad'
-                : remainingToday <= 0
-                  ? 'Daily Limit Reached'
+              {remainingToday <= 0
+                ? 'Daily Limit Reached'
+                : cooldownRemaining > 0
+                  ? `Next cycle unlocks in ${formatCooldown(cooldownRemaining)}`
                   : `WATCH AD & GET +${rewardAmount} FREE SILVER COINS`}
             </button>
           </div>

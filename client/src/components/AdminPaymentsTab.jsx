@@ -71,8 +71,9 @@ export default function AdminPaymentsTab({ onNotice }) {
     watchAdDestinationKey: '',
     silverRewardPerAd: 5,
     adMinWatchSeconds: 15,
-    adCooldownSeconds: 30,
-    adDailyLimit: 20,
+    adCooldownSeconds: 0,
+    adCycleCooldownHours: 12,
+    adDailyLimit: 6,
   });
   const [packages, setPackages] = useState([]);
   const [newPkg, setNewPkg] = useState({ name: '', coins: 50, priceInr: 90, badge: '' });
@@ -135,8 +136,9 @@ export default function AdminPaymentsTab({ onNotice }) {
         watchAdDestinationKey: data.watchAdDestinationKey || '',
         silverRewardPerAd: Number(data.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(data.adMinWatchSeconds || 15),
-        adCooldownSeconds: Number(data.adCooldownSeconds ?? 30),
-        adDailyLimit: Number(data.adDailyLimit || 20),
+        adCooldownSeconds: Number(data.adCooldownSeconds ?? 0),
+        adCycleCooldownHours: Number(data.adCycleCooldownHours ?? 12),
+        adDailyLimit: Number(data.adDailyLimit || 6),
       });
       if (data.envSecrets) {
         setEnvSecrets(data.envSecrets);
@@ -182,8 +184,9 @@ export default function AdminPaymentsTab({ onNotice }) {
         watchAdDestinationKey: res.watchAdDestinationKey || '',
         silverRewardPerAd: Number(res.silverRewardPerAd || 5),
         adMinWatchSeconds: Number(res.adMinWatchSeconds || 15),
-        adCooldownSeconds: Number(res.adCooldownSeconds ?? 30),
-        adDailyLimit: Number(res.adDailyLimit || 20),
+        adCooldownSeconds: Number(res.adCooldownSeconds ?? 0),
+        adCycleCooldownHours: Number(res.adCycleCooldownHours ?? 12),
+        adDailyLimit: Number(res.adDailyLimit || 6),
       });
       if (res.envSecrets) {
         setEnvSecrets(res.envSecrets);
@@ -530,7 +533,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Silver / Ad
@@ -563,6 +566,21 @@ export default function AdminPaymentsTab({ onNotice }) {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Cycle Cooldown (h)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={72}
+                    value={config.adCycleCooldownHours}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, adCycleCooldownHours: Number(e.target.value ?? 12) }))
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Daily Limit
                   </label>
                   <input
@@ -571,7 +589,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                     max={500}
                     value={config.adDailyLimit}
                     onChange={(e) =>
-                      setConfig((c) => ({ ...c, adDailyLimit: Number(e.target.value || 20) }))
+                      setConfig((c) => ({ ...c, adDailyLimit: Number(e.target.value || 6) }))
                     }
                     className="w-full rounded-xl border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
                   />

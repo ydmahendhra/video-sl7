@@ -49,8 +49,8 @@ async function getEffectivePaymentConfig() {
   const orderExpiryMinutes = Math.min(60, Math.max(3, Number(doc?.orderExpiryMinutes) || 15));
 
   const adsEnabled = doc?.adsEnabled !== undefined ? Boolean(doc.adsEnabled) : true;
-  const watchAdShortUrl = String(doc?.watchAdShortUrl || 'https://mdiskshortner.link/slanime').trim();
-  const watchAdShortUrl1 = String(doc?.watchAdShortUrl1 ?? doc?.watchAdShortUrl ?? 'https://mdiskshortner.link/slanime').trim();
+  const watchAdShortUrl = String(doc?.watchAdShortUrl || '').trim();
+  const watchAdShortUrl1 = String(doc?.watchAdShortUrl1 ?? doc?.watchAdShortUrl ?? '').trim();
   const watchAdShortUrl2 = String(doc?.watchAdShortUrl2 || '').trim();
   const watchAdShortUrl3 = String(doc?.watchAdShortUrl3 || '').trim();
   const watchAdEnabled1 = doc?.watchAdEnabled1 !== undefined ? Boolean(doc.watchAdEnabled1) : true;
@@ -72,8 +72,9 @@ async function getEffectivePaymentConfig() {
   }
   const silverRewardPerAd = Math.min(1000, Math.max(1, Math.floor(Number(doc?.silverRewardPerAd) || 5)));
   const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
-  const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds) || 30)));
-  const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 20)));
+  const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds ?? 0))));
+  const adCycleCooldownHours = Math.min(72, Math.max(0, Number(doc?.adCycleCooldownHours ?? 12)));
+  const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 6)));
 
   const resolved = {
     gateway: 'cashfree',
@@ -92,6 +93,7 @@ async function getEffectivePaymentConfig() {
     silverRewardPerAd,
     adMinWatchSeconds,
     adCooldownSeconds,
+    adCycleCooldownHours,
     adDailyLimit,
   };
   publicApiCache.set('effective_payment_config', resolved, 15 * 1000);
@@ -348,9 +350,78 @@ router.get('/wallet', requireAuth, async (req, res) => {
   }
 });
 
+function formatCooldownLabel(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${rem}s`;
+  return `${rem}s`;
+}
+
+async function getUserAdScheduleState(userId, config) {
+  const { AdRewardSession, CoinTransaction } = getUserModels();
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const now = new Date();
+
+  const [todayClaims, lastClaimTx, lastCompletedCycle, activeCycle] = await Promise.all([
+    CoinTransaction.countDocuments({
+      userId,
+      coinType: 'silver',
+      type: 'ad_reward',
+      createdAt: { $gte: startOfDay },
+    }),
+    CoinTransaction.findOne({
+      userId,
+      coinType: 'silver',
+      type: 'ad_reward',
+    })
+      .sort({ createdAt: -1 })
+      .select('createdAt')
+      .lean(),
+    AdRewardSession.findOne({
+      userId,
+      status: 'claimed',
+      claimedAt: { $ne: null },
+    })
+      .sort({ claimedAt: -1 })
+      .select('claimedAt')
+      .lean(),
+    AdRewardSession.findOne({
+      userId,
+      status: { $in: ['started', 'verified'] },
+      expiresAt: { $gt: now },
+    })
+      .sort({ createdAt: -1 })
+      .select('_id status')
+      .lean(),
+  ]);
+
+  let cooldownRemainingSec = 0;
+  // Between Ad 1 -> Ad 2 -> Ad 3 inside an active cycle, there is NO 12h cooldown (instant transition).
+  if (!activeCycle && lastCompletedCycle?.claimedAt && config.adCycleCooldownHours > 0) {
+    const cycleCooldownMs = config.adCycleCooldownHours * 3600 * 1000;
+    const elapsedMs = Date.now() - new Date(lastCompletedCycle.claimedAt).getTime();
+    if (elapsedMs < cycleCooldownMs) {
+      cooldownRemainingSec = Math.ceil((cycleCooldownMs - elapsedMs) / 1000);
+    }
+  } else if (lastClaimTx?.createdAt && config.adCooldownSeconds > 0) {
+    const elapsedSec = Math.floor((Date.now() - new Date(lastClaimTx.createdAt).getTime()) / 1000);
+    cooldownRemainingSec = Math.max(0, config.adCooldownSeconds - elapsedSec);
+  }
+
+  return {
+    todayClaims,
+    remainingToday: Math.max(0, config.adDailyLimit - todayClaims),
+    cooldownRemainingSec,
+  };
+}
+
 /**
  * GET /api/coins/ads/config
- * Returns Smart Link ad reward settings + user's daily claim count and cooldown.
+ * Returns Smart Link ad reward settings + user's daily claim count and 12h cycle cooldown.
  */
 router.get('/ads/config', requireAuth, async (req, res) => {
   try {
@@ -365,6 +436,7 @@ router.get('/ads/config', requireAuth, async (req, res) => {
         totalAdSteps: config.activeAdProviders.length,
         silverRewardPerAd: config.silverRewardPerAd,
         adCooldownSeconds: config.adCooldownSeconds,
+        adCycleCooldownHours: config.adCycleCooldownHours,
         adDailyLimit: config.adDailyLimit,
         todayClaims: 0,
         remainingToday: config.adDailyLimit,
@@ -372,32 +444,10 @@ router.get('/ads/config', requireAuth, async (req, res) => {
       });
     }
 
-    const { CoinTransaction } = getUserModels();
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const [todayClaims, lastClaim] = await Promise.all([
-      CoinTransaction.countDocuments({
-        userId: req.account.id,
-        coinType: 'silver',
-        type: 'ad_reward',
-        createdAt: { $gte: startOfDay },
-      }),
-      CoinTransaction.findOne({
-        userId: req.account.id,
-        coinType: 'silver',
-        type: 'ad_reward',
-      })
-        .sort({ createdAt: -1 })
-        .select('createdAt')
-        .lean(),
-    ]);
-
-    let cooldownRemainingSec = 0;
-    if (lastClaim?.createdAt && config.adCooldownSeconds > 0) {
-      const elapsedSec = Math.floor((Date.now() - new Date(lastClaim.createdAt).getTime()) / 1000);
-      cooldownRemainingSec = Math.max(0, config.adCooldownSeconds - elapsedSec);
-    }
+    const { todayClaims, remainingToday, cooldownRemainingSec } = await getUserAdScheduleState(
+      req.account.id,
+      config
+    );
 
     res.json({
       adsEnabled: config.adsEnabled,
@@ -406,9 +456,10 @@ router.get('/ads/config', requireAuth, async (req, res) => {
       totalAdSteps: config.activeAdProviders.length,
       silverRewardPerAd: config.silverRewardPerAd,
       adCooldownSeconds: config.adCooldownSeconds,
+      adCycleCooldownHours: config.adCycleCooldownHours,
       adDailyLimit: config.adDailyLimit,
       todayClaims,
-      remainingToday: Math.max(0, config.adDailyLimit - todayClaims),
+      remainingToday,
       cooldownRemainingSec,
     });
   } catch (err) {
@@ -437,26 +488,11 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       });
     }
 
-    const { AdRewardSession, CoinTransaction } = getUserModels();
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const [todayClaims, lastClaim] = await Promise.all([
-      CoinTransaction.countDocuments({
-        userId: req.account.id,
-        coinType: 'silver',
-        type: 'ad_reward',
-        createdAt: { $gte: startOfDay },
-      }),
-      CoinTransaction.findOne({
-        userId: req.account.id,
-        coinType: 'silver',
-        type: 'ad_reward',
-      })
-        .sort({ createdAt: -1 })
-        .select('createdAt')
-        .lean(),
-    ]);
+    const { AdRewardSession } = getUserModels();
+    const { todayClaims, cooldownRemainingSec } = await getUserAdScheduleState(
+      req.account.id,
+      config
+    );
 
     if (todayClaims >= config.adDailyLimit) {
       return res.status(429).json({
@@ -464,14 +500,11 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       });
     }
 
-    if (lastClaim?.createdAt && config.adCooldownSeconds > 0) {
-      const elapsedSec = Math.floor((Date.now() - new Date(lastClaim.createdAt).getTime()) / 1000);
-      if (elapsedSec < config.adCooldownSeconds) {
-        return res.status(429).json({
-          error: `Please wait ${config.adCooldownSeconds - elapsedSec}s before starting the next ad.`,
-          cooldownRemainingSec: config.adCooldownSeconds - elapsedSec,
-        });
-      }
+    if (cooldownRemainingSec > 0) {
+      return res.status(429).json({
+        error: `Next ad cycle unlocks in ${formatCooldownLabel(cooldownRemainingSec)}.`,
+        cooldownRemainingSec,
+      });
     }
 
     const now = new Date();
@@ -1018,9 +1051,12 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
     const nextSteps = Array.isArray(claimed.steps) ? claimed.steps : [];
     const nextReadyStep = hasNextStep ? nextSteps[verifiedIdx + 1] : null;
 
+    const config = await getEffectivePaymentConfig();
     res.json({
       claimed: true,
       cycleCompleted: !hasNextStep,
+      cycleCooldownHours: !hasNextStep ? config.adCycleCooldownHours : 0,
+      cooldownRemainingSec: !hasNextStep ? Math.round(config.adCycleCooldownHours * 3600) : 0,
       claimedStep: verifiedIdx >= 0 ? steps[verifiedIdx].stepNumber : 1,
       nextStep: nextReadyStep ? nextReadyStep.stepNumber : null,
       session: hasNextStep

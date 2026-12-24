@@ -199,7 +199,17 @@ async function ensureSeedData() {
   if (!existingCfg) {
     await PaymentConfig.create({
       key: 'default',
-      watchAdShortUrl: 'https://mdiskshortner.link/slanime',
+      watchAdShortUrl: '',
+      watchAdShortUrl1: '',
+      watchAdShortUrl2: '',
+      watchAdShortUrl3: '',
+      watchAdEnabled1: true,
+      watchAdEnabled2: true,
+      watchAdEnabled3: true,
+      adCooldownSeconds: 0,
+      adCycleCooldownHours: 12,
+      adDailyLimit: 6,
+      adConfigVersion: 2,
       watchAdDestinationKey: crypto.randomBytes(16).toString('hex'),
     });
   } else {
@@ -207,13 +217,25 @@ async function ensureSeedData() {
     if (!existingCfg.watchAdDestinationKey) {
       patch.watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
     }
-    if (
-      !existingCfg.watchAdShortUrl ||
-      existingCfg.watchAdShortUrl === 'https://nowshort.com/CRT9' ||
-      existingCfg.watchAdShortUrl === 'https://vplink.in/i29CQ' ||
-      existingCfg.watchAdShortUrl === 'https://vplink.in/DBvO'
-    ) {
-      patch.watchAdShortUrl = 'https://mdiskshortner.link/slanime';
+    if ((existingCfg.adConfigVersion || 1) < 2) {
+      patch.watchAdShortUrl = '';
+      patch.watchAdShortUrl1 = '';
+      patch.watchAdShortUrl2 = '';
+      patch.watchAdShortUrl3 = '';
+      patch.watchAdEnabled1 = true;
+      patch.watchAdEnabled2 = true;
+      patch.watchAdEnabled3 = true;
+      patch.adCooldownSeconds = 0;
+      patch.adCycleCooldownHours = 12;
+      patch.adDailyLimit = 6;
+      patch.adConfigVersion = 2;
+
+      // Expire stale in-progress sessions from the previous configuration
+      const { AdRewardSession } = getUserModels();
+      await AdRewardSession.updateMany(
+        { status: { $in: ['started', 'verified'] } },
+        { $set: { status: 'expired', rejectionReason: 'Ad configuration reset' } }
+      ).catch(() => {});
     }
     if (Object.keys(patch).length > 0) {
       await PaymentConfig.updateOne({ key: 'default' }, { $set: patch });
