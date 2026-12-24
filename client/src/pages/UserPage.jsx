@@ -1,25 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Bookmark,
   CheckCircle2,
-  Clock,
   Coins,
   CreditCard,
   Globe,
   LogOut,
-  Play,
-  Save,
-  ShieldCheck,
   ShoppingCart,
   Sparkles,
-  Trash2,
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
-import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
-import DonghuaCard from '../components/DonghuaCard';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
@@ -36,7 +28,6 @@ export default function UserPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const activeCoinFocus = searchParams.get('coin');
-  const activeSection = searchParams.get('section');
 
   const [displayName, setDisplayName] = useState(account?.displayName || '');
   const [bio, setBio] = useState(account?.bio || '');
@@ -54,8 +45,6 @@ export default function UserPage() {
   const [paymentCountry, setPaymentCountry] = useState('IN');
   const [buyingPkgId, setBuyingPkgId] = useState('');
   const [checkoutData, setCheckoutData] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [watchlist, setWatchlist] = useState([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -71,17 +60,13 @@ export default function UserPage() {
     let ignore = false;
     async function loadUserData() {
       try {
-        const [walletRes, histRes, watchRes, pkgRes, cfgRes] = await Promise.all([
+        const [walletRes, pkgRes, cfgRes] = await Promise.all([
           api.getCoinWallet(),
-          api.getWatchHistory(),
-          api.getWatchlist(),
           api.getCoinPackages().catch(() => []),
           api.getPaymentConfig().catch(() => null),
         ]);
         if (!ignore) {
           setWallet(walletRes);
-          setHistory(Array.isArray(histRes) ? histRes : []);
-          setWatchlist(Array.isArray(watchRes) ? watchRes : []);
           setPackages(Array.isArray(pkgRes) ? pkgRes : []);
           if (cfgRes) setPaymentConfig(cfgRes);
         }
@@ -102,21 +87,8 @@ export default function UserPage() {
     const adStatus = searchParams.get('adStatus');
     if (adStatus === 'verified' || activeCoinFocus === 'silver') {
       document.getElementById('silver-coins-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
     }
-    if (!activeSection) return;
-    const targetId =
-      activeSection === 'favourites'
-        ? 'favourites-section'
-        : activeSection === 'continue'
-          ? 'continue-watching-section'
-          : '';
-    if (!targetId) return;
-    const el = document.getElementById(targetId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [activeSection, activeCoinFocus, searchParams, walletLoading]);
+  }, [activeCoinFocus, searchParams, walletLoading]);
 
   async function handleSaveProfile(e) {
     e.preventDefault();
@@ -135,24 +107,6 @@ export default function UserPage() {
       setMessage(err.message || 'Unable to save profile.');
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleRemoveHistory(contentId) {
-    try {
-      const updated = await api.removeWatchHistory(contentId);
-      setHistory(Array.isArray(updated) ? updated : []);
-    } catch {
-      // Ignore
-    }
-  }
-
-  async function handleClearHistory() {
-    try {
-      await api.clearWatchHistory();
-      setHistory([]);
-    } catch {
-      // Ignore
     }
   }
 
@@ -436,85 +390,6 @@ export default function UserPage() {
         </section>
       )}
 
-      {/* 3. Continue Watching History */}
-      <section
-        id="continue-watching-section"
-        className="scroll-mt-24 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue sm:p-6"
-      >
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
-              <Clock className="h-5 w-5 text-[#1558C9]" />
-              Continue Watching ({history.length})
-            </h2>
-            {history.length > 0 && (
-              <button
-                type="button"
-                onClick={handleClearHistory}
-                className="text-xs font-semibold text-rose-400 hover:underline"
-              >
-                Clear All
-              </button>
-            )}
-          </div>
-
-          {history.length === 0 ? (
-            <p className="mt-6 text-sm text-[#8496B8]">
-              No watch history yet. Start watching a Donghua series or Donghua Movie!
-            </p>
-          ) : (
-            <div className="mt-4 space-y-3">
-              {history.map((entry) => {
-                const targetUrl =
-                  entry.contentType === 'movie'
-                    ? `/watch/movie/${entry.contentId}`
-                    : `/watch/${entry.contentId}/${entry.episodeNumber}`;
-                return (
-                  <div
-                    key={entry.contentId}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[#1C2640] bg-[#111624] p-3"
-                  >
-                    <Link to={targetUrl} className="flex min-w-0 flex-1 items-center gap-3">
-                      <img
-                        src={getOptimizedImageUrl(entry.contentPoster, 120)}
-                        alt={entry.contentTitle}
-                        loading="lazy"
-                        decoding="async"
-                        onError={handleImageFallback}
-                        className="h-14 w-10 rounded-lg object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-display text-sm font-bold text-white hover:text-[#1558C9]">
-                          {entry.contentTitle}
-                        </p>
-                        <p className="text-xs text-[#8496B8]">
-                          {entry.contentType === 'movie'
-                            ? 'Donghua Movie'
-                            : `EP ${entry.episodeNumber} • ${entry.episodeTitle}`}
-                        </p>
-                      </div>
-                    </Link>
-                    <div className="flex items-center gap-2">
-                      <Link
-                        to={targetUrl}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1558C9]/20 text-[#1558C9] hover:bg-[#1558C9] hover:text-white"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveHistory(entry.contentId)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#1C2640] bg-[#0B0E17] text-[#94A3C0] hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
       {/* Watch Ads & Earn Silver, Buy Gold Coins, and Coin Transaction History */}
       {account?.role === 'user' && (
         <section className="space-y-6">
@@ -660,25 +535,6 @@ export default function UserPage() {
           }}
         />
       )}
-
-      {/* Watchlist / Favourites */}
-      <section id="favourites-section" className="scroll-mt-24">
-        <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-bold text-white">
-          <Bookmark className="h-5 w-5 text-[#1558C9]" />
-          My Saved Watchlist ({watchlist.length})
-        </h2>
-        {watchlist.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#1558C9]/40 bg-[#0B0E17] p-8 text-center text-sm text-[#8496B8] shadow-cardBlue">
-            Save your favorite Donghua and Donghua Movies to see them here.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {watchlist.map((item) => (
-              <DonghuaCard key={item.id} item={item} />
-            ))}
-          </div>
-        )}
-      </section>
     </main>
   );
 }

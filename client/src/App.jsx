@@ -12,6 +12,8 @@ const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const UserPage = lazy(() => import('./pages/UserPage'));
+const FavouritesPage = lazy(() => import('./pages/FavouritesPage'));
+const ContinueWatchingPage = lazy(() => import('./pages/ContinueWatchingPage'));
 const CoinWalletPage = lazy(() => import('./pages/CoinWalletPage'));
 const CoinPurchasePage = lazy(() => import('./pages/CoinPurchasePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -91,6 +93,16 @@ export default function App() {
             <Route path="/register" element={<LoginPage />} />
 
             <Route
+              path="/library"
+              element={
+                <CatalogPage
+                  title="Library"
+                  subtitle="Browse all Donghua series, Donghua Movies, and collections"
+                  mode="all"
+                />
+              }
+            />
+            <Route
               path="/donghua"
               element={
                 <CatalogPage
@@ -151,6 +163,22 @@ export default function App() {
             <Route path="/watch-ad-complete/:key" element={<WatchAdCompleteHandler />} />
 
             {/* Authenticated User Routes */}
+            <Route
+              path="/favourites"
+              element={
+                <ProtectedRoute>
+                  <FavouritesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/continue-watching"
+              element={
+                <ProtectedRoute>
+                  <ContinueWatchingPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/user"
               element={

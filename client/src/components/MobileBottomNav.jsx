@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Clock, Folder, Heart, Home, User } from 'lucide-react';
 
 export default function MobileBottomNav() {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
@@ -22,9 +22,6 @@ export default function MobileBottomNav() {
 
   if (isFullscreen) return null;
 
-  const params = new URLSearchParams(search);
-  const activeSection = params.get('section');
-
   const items = [
     {
       id: 'home',
@@ -38,9 +35,10 @@ export default function MobileBottomNav() {
       id: 'library',
       label: 'Library',
       ariaLabel: 'Library',
-      to: '/donghua',
+      to: '/library',
       icon: Folder,
       active:
+        pathname === '/library' ||
         pathname === '/donghua' ||
         pathname === '/movies' ||
         pathname === '/ongoing' ||
@@ -51,17 +49,17 @@ export default function MobileBottomNav() {
       id: 'favourites',
       label: 'Favourites',
       ariaLabel: 'Favourites',
-      to: '/user?section=favourites',
+      to: '/favourites',
       icon: Heart,
-      active: (pathname === '/user' || pathname === '/profile') && activeSection === 'favourites',
+      active: pathname === '/favourites',
     },
     {
       id: 'continue',
       label: 'Continue',
       ariaLabel: 'Continue Watching',
-      to: '/user?section=continue',
+      to: '/continue-watching',
       icon: Clock,
-      active: (pathname === '/user' || pathname === '/profile') && activeSection === 'continue',
+      active: pathname === '/continue-watching',
     },
     {
       id: 'profile',
@@ -70,8 +68,10 @@ export default function MobileBottomNav() {
       to: '/user',
       icon: User,
       active:
-        (pathname === '/user' || pathname === '/profile' || pathname === '/wallet' || pathname === '/coins') &&
-        !activeSection,
+        pathname === '/user' ||
+        pathname === '/profile' ||
+        pathname === '/wallet' ||
+        pathname === '/coins',
     },
   ];
 
