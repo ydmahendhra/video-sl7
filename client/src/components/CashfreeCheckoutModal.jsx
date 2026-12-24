@@ -41,25 +41,25 @@ const STATUS_META = {
   },
 };
 
-function loadCashfreeSdk() {
+function loadRazorpaySdk() {
   if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
-  if (typeof window.Cashfree === 'function') return Promise.resolve(window.Cashfree);
+  if (typeof window.Razorpay === 'function') return Promise.resolve(window.Razorpay);
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-cashfree-sdk="v3"]');
+    const existing = document.querySelector('script[data-razorpay-sdk="v1"]');
     if (existing) {
-      existing.addEventListener('load', () => resolve(window.Cashfree));
-      existing.addEventListener('error', () => reject(new Error('Failed to load Cashfree SDK')));
+      existing.addEventListener('load', () => resolve(window.Razorpay));
+      existing.addEventListener('error', () => reject(new Error('Failed to load Razorpay SDK')));
       return;
     }
     const script = document.createElement('script');
-    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
-    script.dataset.cashfreeSdk = 'v3';
+    script.dataset.razorpaySdk = 'v1';
     script.onload = () => {
-      if (typeof window.Cashfree === 'function') resolve(window.Cashfree);
-      else reject(new Error('Cashfree SDK unavailable'));
+      if (typeof window.Razorpay === 'function') resolve(window.Razorpay);
+      else reject(new Error('Razorpay SDK unavailable'));
     };
-    script.onerror = () => reject(new Error('Failed to load Cashfree SDK'));
+    script.onerror = () => reject(new Error('Failed to load Razorpay SDK'));
     document.head.appendChild(script);
   });
 }
@@ -93,9 +93,14 @@ export default function CashfreeCheckoutModal({
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState(checkoutData?.gatewayError || '');
 
-  const cashfreeConfigured = Boolean(checkoutData?.cashfreeConfigured);
-  const cashfreeMode = checkoutData?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production';
-  const paymentSessionId = checkoutData?.paymentSessionId || order?.paymentSessionId || '';
+  const razorpayConfigured = Boolean(
+    checkoutData?.razorpayConfigured ?? checkoutData?.cashfreeConfigured
+  );
+  const razorpayKeyId = checkoutData?.razorpayKeyId || '';
+  const razorpayOrderId =
+    checkoutData?.razorpayOrderId || order?.gatewayOrderId || order?.paymentSessionId || '';
+  const amountPaise =
+    Number(checkoutData?.amountPaise) || Math.round(Number(order?.amount || 0) * 100);
 
   useEffect(() => {
     setOrder(checkoutData?.order || null);
@@ -155,24 +160,59 @@ export default function CashfreeCheckoutModal({
     }
   }
 
-  async function handleLaunchCashfree() {
-    if (!cashfreeConfigured || !paymentSessionId || launching) return;
+  async function handleLaunchRazorpay() {
+    if (!razorpayConfigured || !razorpayKeyId || !razorpayOrderId || launching) return;
     setLaunching(true);
     setError('');
     try {
-      const CashfreeFactory = await loadCashfreeSdk();
-      const cf = CashfreeFactory({ mode: cashfreeMode });
-      const result = await cf.checkout({
-        paymentSessionId,
-        redirectTarget: '_modal',
+      const RazorpayCtor = await loadRazorpaySdk();
+      const rzp = new RazorpayCtor({
+        key: razorpayKeyId,
+        amount: amountPaise,
+        currency: order.currency || 'INR',
+        name: 'Donghua Tamil',
+        description: `${order.packageName} — ${order.coins} Gold Coins`,
+        order_id: razorpayOrderId,
+        prefill: {
+          name: checkoutData?.customer?.name || '',
+          email: checkoutData?.customer?.email || '',
+          contact: checkoutData?.customer?.contact || '',
+        },
+        theme: {
+          color: '#1558C9',
+        },
+        handler: async (response) => {
+          setChecking(true);
+          try {
+            const verifyRes = await api.verifyCoinOrderPayment(order.orderId, response);
+            if (verifyRes?.order) {
+              setOrder(verifyRes.order);
+              onOrderUpdated?.(verifyRes.order, verifyRes.coinBalance);
+              if (verifyRes.order.status === 'completed') {
+                onPaymentSuccess?.(verifyRes.order, verifyRes.coinBalance);
+              }
+            }
+          } catch (err) {
+            setError(err?.message || 'Payment verification failed. Checking status...');
+            await handleManualRefresh();
+          } finally {
+            setChecking(false);
+            setLaunching(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setLaunching(false);
+          },
+        },
       });
-      if (result?.error) {
-        setError(result.error.message || 'Payment window closed before completion.');
-      }
-      await handleManualRefresh();
+      rzp.on('payment.failed', (resp) => {
+        setError(resp?.error?.description || 'Payment failed. Please try again.');
+        setLaunching(false);
+      });
+      rzp.open();
     } catch (err) {
       setError(err?.message || 'Unable to open payment window.');
-    } finally {
       setLaunching(false);
     }
   }
@@ -307,11 +347,11 @@ export default function CashfreeCheckoutModal({
                   : 'Supports UPI, Debit/Credit Cards, NetBanking, and Wallets.'}
               </p>
 
-              {cashfreeConfigured && paymentSessionId ? (
+              {razorpayConfigured && razorpayKeyId && razorpayOrderId ? (
                 <button
                   type="button"
                   disabled={launching}
-                  onClick={handleLaunchCashfree}
+                  onClick={handleLaunchRazorpay}
                   className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
                 >
                   <ExternalLink className="h-4 w-4" />
@@ -321,7 +361,7 @@ export default function CashfreeCheckoutModal({
                 </button>
               ) : (
                 <div className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/10 p-3 text-xs text-[#E8EEFF]">
-                  {cashfreeConfigured
+                  {razorpayConfigured
                     ? error || 'Unable to start payment right now. Please try again.'
                     : 'Online payments are temporarily unavailable. Please try again later.'}
                 </div>

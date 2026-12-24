@@ -212,6 +212,13 @@ export const api = {
     return request(`/coins/orders/${encodeURIComponent(orderId)}/status`);
   },
 
+  verifyCoinOrderPayment(orderId, payload) {
+    return request(`/coins/orders/${encodeURIComponent(orderId)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   cancelCoinOrder(orderId) {
     return request(`/coins/orders/${encodeURIComponent(orderId)}/cancel`, {
       method: 'POST',

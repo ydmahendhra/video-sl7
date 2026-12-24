@@ -6,13 +6,12 @@ const { getUserModels } = require('../models/userModels');
 const { requireAuth, resolveAccountFromReq } = require('../middleware/auth');
 const { publicApiCache } = require('../utils/cache');
 const {
-  generateCashfreeOrderIdentifiers,
-  getCashfreeEnvStatus,
-  getCurrencyMeta,
-  createCashfreeOrder,
-  verifyCashfreeWebhookSignature,
-  checkCashfreeOrderStatus,
-} = require('../utils/cashfree');
+  getRazorpayEnvStatus,
+  createRazorpayOrder,
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
+  checkRazorpayOrderStatus,
+} = require('../utils/razorpay');
 const {
   hashValue,
   signAdSessionToken,
@@ -33,7 +32,7 @@ async function getEffectivePaymentConfig() {
 
   const { PaymentConfig } = getAdminModels();
   const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
-  const envStatus = getCashfreeEnvStatus();
+  const rzpEnv = getRazorpayEnvStatus();
   const envOverride =
     process.env.CASHFREE_ENV === 'sandbox'
       ? 'sandbox'
@@ -77,7 +76,7 @@ async function getEffectivePaymentConfig() {
   const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 6)));
 
   const resolved = {
-    gateway: 'cashfree',
+    gateway: 'razorpay',
     cashfreeMode,
     indiaEnabled,
     sriLankaEnabled,
@@ -85,7 +84,8 @@ async function getEffectivePaymentConfig() {
     lkrExchangeRate,
     usdExchangeRate,
     orderExpiryMinutes,
-    cashfreeConfigured: envStatus.cashfreeConfigured,
+    cashfreeConfigured: rzpEnv.razorpayConfigured,
+    razorpayConfigured: rzpEnv.razorpayConfigured,
     adsEnabled,
     watchAdShortUrl: activeAdProviders[0]?.shortUrl || watchAdShortUrl,
     activeAdProviders,
@@ -1092,8 +1092,8 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
 
 /**
  * POST /api/coins/orders
- * Creates a Cashfree PG order for India (INR) or Sri Lanka (USD/LKR).
- * Never credits coins upfront; awaits verified Cashfree webhook or Order Fetch API confirmation.
+ * Creates a Razorpay order for India (INR) or Sri Lanka (USD/LKR).
+ * Never credits coins upfront; awaits verified Razorpay signature, Orders API, or Webhook confirmation.
  */
 router.post('/orders', requireAuth, async (req, res) => {
   try {
@@ -1124,7 +1124,13 @@ router.post('/orders', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Selected coin package is not available.' });
     }
 
-    const currencyMeta = getCurrencyMeta(paymentCountry, config.sriLankaCurrency);
+    const currencyMeta =
+      paymentCountry === 'LK'
+        ? config.sriLankaCurrency === 'LKR'
+          ? { currency: 'LKR', currencyCode: '144' }
+          : { currency: 'USD', currencyCode: '840' }
+        : { currency: 'INR', currencyCode: '356' };
+
     const orderAmount =
       currencyMeta.currency === 'LKR'
         ? resolvePackageLkrPrice(pkg, config.lkrExchangeRate)
@@ -1132,41 +1138,34 @@ router.post('/orders', requireAuth, async (req, res) => {
           ? resolvePackageUsdPrice(pkg, config.usdExchangeRate)
           : Number(pkg.priceInr);
 
-    const { orderId, transactionRef } = generateCashfreeOrderIdentifiers();
+    const ts = Date.now().toString(36).toUpperCase();
+    const randA = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const randB = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const orderId = `DTRZ-${ts}-${randA}`;
+    const transactionRef = `RZREF-${ts}-${randB}`;
     const expiresAt = new Date(Date.now() + config.orderExpiryMinutes * 60 * 1000);
 
-    const clientBase = (
-      req.headers.origin ||
-      (process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',')[0] : '') ||
-      ''
-    ).replace(/\/$/, '');
-    const returnUrl = clientBase ? `${clientBase}/wallet?order_id={order_id}` : '';
-    const hostProto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const hostHeader = req.headers.host || '';
-    const notifyUrl = hostHeader ? `${hostProto}://${hostHeader}/api/coins/cashfree/webhook` : '';
-
-    let paymentSessionId = '';
     let gatewayOrderId = '';
+    let amountSubunits = Math.round(orderAmount * 100);
     let gatewayError = '';
 
-    if (config.cashfreeConfigured) {
-      const cf = await createCashfreeOrder({
-        orderId,
+    if (config.razorpayConfigured) {
+      const rzp = await createRazorpayOrder({
+        receipt: orderId,
         amount: orderAmount,
         currency: currencyMeta.currency,
-        mode: config.cashfreeMode,
-        customerId: req.account.id,
-        customerName: req.account.displayName,
-        customerEmail: req.account.email,
-        customerPhone: req.account.mobileNumber,
-        returnUrl,
-        notifyUrl,
+        notes: {
+          orderId,
+          userId: String(req.account.id),
+          packageId: String(pkg._id),
+          coins: String(pkg.coins),
+        },
       });
-      if (cf.ok) {
-        paymentSessionId = cf.paymentSessionId;
-        gatewayOrderId = cf.cfOrderId;
+      if (rzp.ok) {
+        gatewayOrderId = rzp.rzpOrderId;
+        amountSubunits = rzp.amountSubunits;
       } else {
-        gatewayError = cf.error || 'Cashfree order creation failed.';
+        gatewayError = rzp.error || 'Razorpay order creation failed.';
       }
     }
 
@@ -1182,10 +1181,10 @@ router.post('/orders', requireAuth, async (req, res) => {
       currency: currencyMeta.currency,
       currencyCode: currencyMeta.currencyCode,
       paymentCountry,
-      paymentMethod: 'cashfree_checkout',
-      paymentSessionId,
+      paymentMethod: 'razorpay_checkout',
+      paymentSessionId: gatewayOrderId,
       status: 'pending',
-      gatewayProvider: 'cashfree',
+      gatewayProvider: 'razorpay',
       gatewayOrderId,
       failureReason: gatewayError,
       expiresAt,
@@ -1194,25 +1193,102 @@ router.post('/orders', requireAuth, async (req, res) => {
     const serialized = serializePurchase(order);
     res.status(201).json({
       order: serialized,
-      cashfreeConfigured: config.cashfreeConfigured,
-      cashfreeMode: config.cashfreeMode,
-      paymentSessionId,
+      razorpayConfigured: config.razorpayConfigured,
+      razorpayKeyId: config.razorpayConfigured ? String(process.env.RAZORPAY_KEY_ID || '').trim() : '',
+      razorpayOrderId: gatewayOrderId,
+      amountPaise: amountSubunits,
+      currency: currencyMeta.currency,
+      customer: {
+        name: req.account.displayName || 'Donghua Member',
+        email: req.account.email || '',
+        contact: req.account.mobileNumber || '',
+      },
       gatewayError,
-      message: config.cashfreeConfigured
-        ? paymentSessionId
+      message: config.razorpayConfigured
+        ? gatewayOrderId
           ? 'Payment order created. Click Pay Now to complete your purchase.'
           : gatewayError || 'Unable to start payment right now.'
         : 'Online payments are temporarily unavailable. Please try again later.',
     });
   } catch (err) {
     console.error('Create coin order error:', err);
-    res.status(500).json({ error: 'Unable to prepare Cashfree payment order.' });
+    res.status(500).json({ error: 'Unable to prepare payment order.' });
+  }
+});
+
+/**
+ * POST /api/coins/orders/:orderId/verify
+ * Verifies Razorpay Checkout signature server-side and atomically credits coins once.
+ */
+router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
+  try {
+    const orderId = String(req.params.orderId || '').trim();
+    const razorpayOrderId = String(req.body?.razorpay_order_id || '').trim();
+    const razorpayPaymentId = String(req.body?.razorpay_payment_id || '').trim();
+    const razorpaySignature = String(req.body?.razorpay_signature || '').trim();
+
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      return res.status(400).json({ error: 'Missing Razorpay payment verification details.' });
+    }
+
+    const { User, CoinPurchase } = getUserModels();
+    const order = await CoinPurchase.findOne({
+      userId: req.account.id,
+      $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
+    });
+    if (!order) {
+      return res.status(404).json({ error: 'Payment order not found.' });
+    }
+
+    if (order.status === 'completed') {
+      const userDoc = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
+      const bal = extractUserCoinBalances(userDoc).goldBalance;
+      return res.json({ verified: true, order: serializePurchase(order), coinBalance: bal });
+    }
+
+    if (!order.gatewayOrderId || order.gatewayOrderId !== razorpayOrderId) {
+      return res.status(400).json({ error: 'Payment order mismatch.' });
+    }
+
+    if (
+      !verifyRazorpayPaymentSignature({
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature,
+      })
+    ) {
+      await CoinPurchase.updateOne(
+        { _id: order._id, status: { $in: ['pending', 'processing'] } },
+        { $set: { status: 'failed', failureReason: 'Invalid Razorpay payment signature.' } }
+      );
+      return res.status(400).json({ error: 'Payment signature verification failed.' });
+    }
+
+    const result = await verifyAndCompleteCoinPurchase(order._id, {
+      gatewayProvider: 'razorpay',
+      gatewayOrderId: razorpayOrderId,
+      gatewayPaymentId: razorpayPaymentId,
+    });
+
+    const freshUser =
+      result?.user ||
+      (await User.findById(req.account.id).select('goldBalance coinBalance').lean());
+    const bal = extractUserCoinBalances(freshUser).goldBalance;
+
+    res.json({
+      verified: true,
+      order: serializePurchase(result?.order || order),
+      coinBalance: bal,
+    });
+  } catch (err) {
+    console.error('Verify Razorpay payment error:', err);
+    res.status(500).json({ error: 'Unable to verify payment right now.' });
   }
 });
 
 /**
  * GET /api/coins/orders/:orderId/status
- * Checks live Cashfree order status, expires stale orders, and reconciles verified payments.
+ * Checks live Razorpay order status, expires stale orders, and reconciles verified payments.
  */
 router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
   try {
@@ -1236,10 +1312,10 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
       order.expiresAt &&
       Date.now() > new Date(order.expiresAt).getTime()
     ) {
-      const finalCheck = await checkCashfreeOrderStatus(order, config.cashfreeMode);
+      const finalCheck = await checkRazorpayOrderStatus(order);
       if (finalCheck.verified) {
         const result = await verifyAndCompleteCoinPurchase(order._id, {
-          gatewayProvider: 'cashfree',
+          gatewayProvider: 'razorpay',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: finalCheck.gatewayPaymentId,
         });
@@ -1251,21 +1327,21 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
         }
         const freshUser =
           result?.user ||
-          (await User.findById(req.account.id).select('coinBalance').lean());
+          (await User.findById(req.account.id).select('goldBalance coinBalance').lean());
         return res.json({
           order: serializePurchase(result?.order || order),
-          coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
-          cashfreeConfigured: config.cashfreeConfigured,
+          coinBalance: extractUserCoinBalances(freshUser).goldBalance,
+          razorpayConfigured: config.razorpayConfigured,
         });
       }
 
       order.status = 'expired';
       await order.save();
-    } else if (['pending', 'processing'].includes(order.status) && config.cashfreeConfigured) {
-      const check = await checkCashfreeOrderStatus(order, config.cashfreeMode);
+    } else if (['pending', 'processing'].includes(order.status) && config.razorpayConfigured) {
+      const check = await checkRazorpayOrderStatus(order);
       if (check.verified) {
         const result = await verifyAndCompleteCoinPurchase(order._id, {
-          gatewayProvider: 'cashfree',
+          gatewayProvider: 'razorpay',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: check.gatewayPaymentId,
         });
@@ -1277,11 +1353,11 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
         }
         const freshUser =
           result?.user ||
-          (await User.findById(req.account.id).select('coinBalance').lean());
+          (await User.findById(req.account.id).select('goldBalance coinBalance').lean());
         return res.json({
           order: serializePurchase(result?.order || order),
-          coinBalance: Math.max(0, Number(freshUser?.coinBalance) || 0),
-          cashfreeConfigured: config.cashfreeConfigured,
+          coinBalance: extractUserCoinBalances(freshUser).goldBalance,
+          razorpayConfigured: config.razorpayConfigured,
         });
       }
       if (check.status === 'failed' || check.status === 'expired') {
@@ -1291,15 +1367,15 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
       }
     }
 
-    const userDoc = await User.findById(req.account.id).select('coinBalance').lean();
+    const userDoc = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
     res.json({
       order: serializePurchase(order),
-      coinBalance: Math.max(0, Number(userDoc?.coinBalance) || 0),
-      cashfreeConfigured: config.cashfreeConfigured,
+      coinBalance: extractUserCoinBalances(userDoc).goldBalance,
+      razorpayConfigured: config.razorpayConfigured,
     });
   } catch (err) {
     console.error('Check order status error:', err);
-    res.status(500).json({ error: 'Unable to verify Cashfree payment status right now.' });
+    res.status(500).json({ error: 'Unable to verify payment status right now.' });
   }
 });
 
@@ -1333,68 +1409,69 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
 });
 
 /**
- * POST /api/coins/cashfree/webhook
- * Official Cashfree PG webhook (v2023-08-01):
- * Verifies x-webhook-signature + x-webhook-timestamp, checks order & exact amount, and credits coins once.
+ * POST /api/coins/razorpay/webhook
+ * Official Razorpay Webhook:
+ * Verifies x-razorpay-signature, checks order & exact amount, and credits coins once.
  */
-router.post('/cashfree/webhook', async (req, res) => {
+router.post('/razorpay/webhook', async (req, res) => {
   try {
-    const signature = req.headers['x-webhook-signature'] || '';
-    const timestamp = req.headers['x-webhook-timestamp'] || '';
+    const signature = req.headers['x-razorpay-signature'] || '';
     const rawBody = req.rawBody || JSON.stringify(req.body || {});
 
-    if (!verifyCashfreeWebhookSignature(rawBody, signature, timestamp)) {
-      return res.status(401).json({ error: 'Invalid Cashfree webhook signature.' });
+    if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
+      return res.status(401).json({ error: 'Invalid Razorpay webhook signature.' });
     }
 
     const body = req.body || {};
-    const eventType = String(body.type || '').toUpperCase();
-    const orderInfo = body.data?.order || {};
-    const paymentInfo = body.data?.payment || {};
+    const event = String(body.event || '').toLowerCase();
+    const paymentEntity = body.payload?.payment?.entity || {};
+    const orderEntity = body.payload?.order?.entity || {};
 
-    const orderId = String(orderInfo.order_id || '').trim();
-    const gatewayPaymentId = String(paymentInfo.cf_payment_id || '').trim();
-    const paymentStatus = String(paymentInfo.payment_status || '').toUpperCase();
-    const paidAmount = Number(paymentInfo.payment_amount ?? orderInfo.order_amount);
-    const paymentMethod = String(paymentInfo.payment_group || 'cashfree_checkout').trim();
+    const gatewayOrderId = String(paymentEntity.order_id || orderEntity.id || '').trim();
+    const gatewayPaymentId = String(paymentEntity.id || '').trim();
+    const paidSubunits = Number(paymentEntity.amount ?? orderEntity.amount_paid ?? orderEntity.amount);
+    const paymentMethod = String(paymentEntity.method || 'razorpay_checkout').trim();
+
+    if (!gatewayOrderId) {
+      return res.json({ received: true, ignored: true });
+    }
 
     const { CoinPurchase } = getUserModels();
-    const order = await CoinPurchase.findOne({ orderId });
+    const order = await CoinPurchase.findOne({ gatewayOrderId });
     if (!order) {
       return res.status(404).json({ error: 'Matching order not found.' });
     }
 
-    if (
-      ['PAYMENT_FAILED_WEBHOOK', 'PAYMENT_USER_DROPPED_WEBHOOK'].includes(eventType) ||
-      ['FAILED', 'USER_DROPPED', 'CANCELLED'].includes(paymentStatus)
-    ) {
+    if (event === 'payment.failed') {
       await CoinPurchase.updateOne(
         { _id: order._id, status: { $in: ['pending', 'processing'] } },
         {
           $set: {
             status: 'failed',
             paymentMethod,
-            failureReason: String(paymentInfo.payment_message || 'Payment failed or dropped at Cashfree'),
+            failureReason: String(
+              paymentEntity.error_description || paymentEntity.error_reason || 'Payment failed at Razorpay'
+            ),
           },
         }
       );
       return res.json({ received: true, status: 'failed' });
     }
 
-    if (eventType !== 'PAYMENT_SUCCESS_WEBHOOK' && paymentStatus !== 'SUCCESS') {
+    if (!['payment.captured', 'order.paid'].includes(event)) {
       return res.json({ received: true, ignored: true });
     }
 
     if (
-      !Number.isFinite(paidAmount) ||
-      Math.round(paidAmount * 100) !== Math.round(Number(order.amount) * 100)
+      !Number.isFinite(paidSubunits) ||
+      paidSubunits !== Math.round(Number(order.amount) * 100)
     ) {
       return res.status(400).json({ error: 'Payment amount mismatch.' });
     }
 
     const result = await verifyAndCompleteCoinPurchase(order._id, {
-      gatewayProvider: 'cashfree',
-      gatewayOrderId: order.gatewayOrderId || orderId,
+      gatewayProvider: 'razorpay',
+      gatewayOrderId,
       gatewayPaymentId,
     });
 
@@ -1408,8 +1485,8 @@ router.post('/cashfree/webhook', async (req, res) => {
       orderId: order.orderId,
     });
   } catch (err) {
-    console.error('Cashfree webhook error:', err);
-    res.status(500).json({ error: 'Cashfree webhook processing failed' });
+    console.error('Razorpay webhook error:', err);
+    res.status(500).json({ error: 'Razorpay webhook processing failed' });
   }
 });
 
