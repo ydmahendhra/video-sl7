@@ -279,6 +279,12 @@ function resolvePeriodRange(periodRaw, startRaw, endRaw) {
   if (period === 'today') {
     start = new Date(now);
     start.setHours(0, 0, 0, 0);
+  } else if (period === 'yesterday') {
+    start = new Date(now);
+    start.setDate(start.getDate() - 1);
+    start.setHours(0, 0, 0, 0);
+    end = new Date(start);
+    end.setHours(23, 59, 59, 999);
   } else if (period === '7d') {
     start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   } else if (period === '30d') {
@@ -314,17 +320,30 @@ function resolvePeriodRange(periodRaw, startRaw, endRaw) {
  */
 router.get('/dashboard-analytics', async (req, res) => {
   try {
-    const { period, start, end } = resolvePeriodRange(
+    const { period, start: rawStart, end } = resolvePeriodRange(
       req.query?.period,
       req.query?.startDate,
       req.query?.endDate
     );
+
+    const { Donghua, DonghuaMovie, Episode, AdminAuditLog, PaymentConfig } = getAdminModels();
+    const {
+      User,
+      CoinPurchase,
+      CoinTransaction,
+      EpisodeUnlock,
+      Comment,
+      AdRewardSession,
+      WatchAnalyticsSession,
+    } = getUserModels();
+
+    const cfgDoc = await PaymentConfig.findOne({ key: 'default' }).select('analyticsResetAt').lean();
+    const resetAt = cfgDoc?.analyticsResetAt ? new Date(cfgDoc.analyticsResetAt) : null;
+    const start =
+      resetAt && (!rawStart || rawStart < resetAt) ? resetAt : rawStart;
+
     const dateFilter = (field = 'createdAt') =>
       start ? { [field]: { $gte: start, $lte: end } } : {};
-
-    const { Donghua, DonghuaMovie, Episode, AdminAuditLog } = getAdminModels();
-    const { User, CoinPurchase, CoinTransaction, EpisodeUnlock, Comment, AdRewardSession } =
-      getUserModels();
 
     const [
       totalUsers,
@@ -552,8 +571,23 @@ router.get('/dashboard-analytics', async (req, res) => {
       if (dayBuckets.has(k)) dayBuckets.get(k).purchases += 1;
     }
 
+    const [
+      totalArtists,
+      silverClaimUsersArr,
+      goldPurchaseUsersArr,
+      activeVisitorsArr,
+      newEpisodeViewsInPeriod,
+    ] = await Promise.all([
+      User.countDocuments({ role: 'artist' }),
+      AdRewardSession.distinct('userId', { status: 'claimed', ...dateFilter('createdAt') }),
+      CoinPurchase.distinct('userId', { status: 'completed', ...dateFilter('createdAt') }),
+      WatchAnalyticsSession.distinct('viewerKey', dateFilter('startedAt')),
+      WatchAnalyticsSession.countDocuments(dateFilter('startedAt')),
+    ]);
+
     res.json({
       period,
+      analyticsResetAt: resetAt,
       needsAttention: {
         pendingPayments: pendingPaymentsCount,
         failedPayments: failedPaymentsCount,
@@ -562,9 +596,11 @@ router.get('/dashboard-analytics', async (req, res) => {
       },
       overview: {
         totalUsers,
+        totalArtists,
         activeUsers,
         blockedUsers,
         newUsersInPeriod,
+        activeVisitorsInPeriod: activeVisitorsArr.length,
         totalDonghua,
         ongoingDonghua,
         completedDonghua,
@@ -575,6 +611,13 @@ router.get('/dashboard-analytics', async (req, res) => {
         totalComments,
         totalUnlocks,
         adClaimsCount: adVerifiedCount,
+        silverClaimUsers: silverClaimUsersArr.length,
+        goldPurchasesCount: completedPaymentsCount,
+        goldPurchaseUsers: goldPurchaseUsersArr.length,
+        successfulPayments: completedPaymentsCount,
+        failedPayments: failedPaymentsCount,
+        cancelledPayments: cancelledPaymentsCount,
+        newEpisodeViewsInPeriod,
         silverEarned,
         goldPurchased,
         coinsSpent,

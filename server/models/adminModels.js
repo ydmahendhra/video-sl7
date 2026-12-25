@@ -251,6 +251,7 @@ const paymentConfigSchema = new mongoose.Schema(
     adCooldownMinutes3: { type: Number, default: 720, min: 0, max: 10080 },
     adDailyLimit: { type: Number, default: 6, min: 1, max: 500 },
     adConfigVersion: { type: Number, default: 3 },
+    analyticsResetAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'paymentConfig' }
 );

@@ -28,6 +28,7 @@ import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 
 const PERIOD_OPTIONS = [
   { id: 'today', label: 'Today' },
+  { id: 'yesterday', label: 'Yesterday' },
   { id: '7d', label: 'Last 7 days' },
   { id: '30d', label: 'Last 30 days' },
   { id: 'month', label: 'This Month' },
@@ -232,7 +233,7 @@ export default function AdminDashboardTab({
     {
       label: 'Total Users',
       value: ov.totalUsers ?? 0,
-      sub: `${ov.activeUsers ?? 0} active • ${ov.blockedUsers ?? 0} blocked`,
+      sub: `${ov.activeUsers ?? 0} active • ${ov.totalArtists ?? 0} artists`,
       icon: Users,
       accent: 'text-[#6DA2FF] bg-[#1558C9]/20 border-[#1558C9]/40',
     },
@@ -267,22 +268,22 @@ export default function AdminDashboardTab({
     {
       label: 'Revenue (Coin Sales)',
       value: `₹${Number(ov.totalRevenueInr || 0).toLocaleString()}`,
-      sub: `${ov.goldPurchased ?? 0} Gold Coins sold`,
+      sub: `${ov.goldPurchasesCount ?? 0} orders • ${ov.goldPurchaseUsers ?? 0} buyers`,
       icon: Wallet,
       accent: 'text-[#D4FF24] bg-[#D4FF24]/15 border-[#D4FF24]/35',
     },
     {
       label: 'Silver Coins Earned',
       value: ov.silverEarned ?? 0,
-      sub: `${ov.adClaimsCount ?? 0} verified ad claims`,
+      sub: `${ov.adClaimsCount ?? 0} claims • ${ov.silverClaimUsers ?? 0} users`,
       icon: Sparkles,
       accent: 'text-slate-200 bg-slate-400/15 border-slate-300/35',
     },
     {
-      label: 'Coins Spent',
-      value: ov.coinsSpent ?? 0,
-      sub: `${ov.totalUnlocks ?? 0} episode/movie unlocks`,
-      icon: Coins,
+      label: 'Active Visitors',
+      value: ov.activeVisitorsInPeriod ?? 0,
+      sub: `${ov.newEpisodeViewsInPeriod ?? 0} episode views`,
+      icon: TrendingUp,
       accent: 'text-amber-300 bg-amber-400/15 border-amber-400/35',
     },
     {
@@ -453,9 +454,16 @@ export default function AdminDashboardTab({
             <BarChart3 className="h-4 w-4 text-[#D4FF24]" />
             Platform Overview
           </h3>
-          <span className="rounded-full border border-[#1C2640] bg-[#0B0E17] px-3 py-1 text-[11px] font-semibold text-[#8496B8]">
-            {PERIOD_OPTIONS.find((p) => p.id === period)?.label || 'All Time'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {data?.analyticsResetAt && (
+              <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
+                Baseline: {new Date(data.analyticsResetAt).toLocaleDateString()}
+              </span>
+            )}
+            <span className="rounded-full border border-[#1C2640] bg-[#0B0E17] px-3 py-1 text-[11px] font-semibold text-[#8496B8]">
+              {PERIOD_OPTIONS.find((p) => p.id === period)?.label || 'All Time'}
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
