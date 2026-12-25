@@ -26,13 +26,16 @@ export default function Footer() {
               Donghua Movies with high-quality Tamil dubbing and multi-subtitles.
             </p>
             <div className="mt-5 flex items-center gap-2.5">
-              <Link
-                to="/contact"
-                aria-label="Telegram Community"
+              <a
+                href="https://t.me/TANGSAN_SL"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Telegram (@TANGSAN_SL)"
+                title="Telegram: @TANGSAN_SL"
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#1558C9]"
               >
                 <Send className="h-4 w-4" />
-              </Link>
+              </a>
               <Link
                 to="/contact"
                 aria-label="Discord Community"

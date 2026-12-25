@@ -219,12 +219,16 @@ router.delete('/donghua/:id', async (req, res) => {
       return res.status(400).json({ error: 'Invalid ID' });
     }
     const { Donghua, Episode } = getAdminModels();
+    const { WatchHistory } = getUserModels();
     const deleted = await Donghua.findOneAndDelete({
       _id: req.params.id,
       artistId: String(req.account.id),
     });
     if (!deleted) return res.status(404).json({ error: 'Donghua not found or not owned by you' });
-    await Episode.deleteMany({ donghuaId: deleted._id, artistId: String(req.account.id) });
+    await Promise.all([
+      Episode.deleteMany({ donghuaId: deleted._id, artistId: String(req.account.id) }),
+      WatchHistory.deleteMany({ contentId: { $in: [deleted.slug, String(deleted._id)] } }),
+    ]);
     publicApiCache.clear();
     res.json({ deleted: true });
   } catch {
@@ -282,13 +286,20 @@ router.delete('/episodes/:id', async (req, res) => {
       return res.status(400).json({ error: 'Invalid ID' });
     }
     const { Donghua, Episode } = getAdminModels();
+    const { WatchHistory } = getUserModels();
     const deleted = await Episode.findOneAndDelete({
       _id: req.params.id,
       artistId: String(req.account.id),
     });
     if (!deleted) return res.status(404).json({ error: 'Episode not found or not owned by you' });
     const count = await Episode.countDocuments({ donghuaId: deleted.donghuaId });
-    await Donghua.updateOne({ _id: deleted.donghuaId }, { $set: { episodeCount: count } });
+    await Promise.all([
+      Donghua.updateOne({ _id: deleted.donghuaId }, { $set: { episodeCount: count } }),
+      WatchHistory.deleteMany({
+        contentId: { $in: [deleted.donghuaSlug, String(deleted.donghuaId)] },
+        episodeNumber: deleted.episodeNumber,
+      }),
+    ]);
     publicApiCache.clear();
     res.json({ deleted: true });
   } catch {

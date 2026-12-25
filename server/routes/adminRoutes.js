@@ -918,19 +918,21 @@ router.delete('/donghua/:id', async (req, res) => {
       return res.status(404).json({ error: 'Donghua not found' });
     }
     const { Donghua, Episode } = getAdminModels();
-    const { User, Comment, EpisodeUnlock } = getUserModels();
+    const { User, Comment, EpisodeUnlock, WatchHistory } = getUserModels();
     const eps = await Episode.find({ donghuaId: existing._id }).select('_id').lean();
     const epIds = eps.map((e) => String(e._id));
 
     await Promise.all([
       Episode.deleteMany({ donghuaId: existing._id }),
       Donghua.deleteOne({ _id: existing._id }),
+      WatchHistory.deleteMany({
+        contentId: { $in: [existing.slug, String(existing._id)] },
+      }),
       User.updateMany(
         {},
         {
           $pull: {
             watchlist: existing.slug,
-            watchHistory: { contentId: { $in: [existing.slug, String(existing._id)] } },
           },
         }
       ),
@@ -1317,7 +1319,7 @@ router.delete('/episodes/:id', async (req, res) => {
     }
 
     const { Donghua, Episode } = getAdminModels();
-    const { User, Comment, EpisodeUnlock } = getUserModels();
+    const { Comment, EpisodeUnlock, WatchHistory } = getUserModels();
     const episode = await Episode.findById(req.params.id);
     if (!episode) {
       return res.status(404).json({ error: 'Episode not found' });
@@ -1327,17 +1329,10 @@ router.delete('/episodes/:id', async (req, res) => {
     const count = await Episode.countDocuments({ donghuaId: episode.donghuaId });
     await Promise.all([
       Donghua.findByIdAndUpdate(episode.donghuaId, { episodeCount: count }),
-      User.updateMany(
-        {},
-        {
-          $pull: {
-            watchHistory: {
-              contentId: { $in: [episode.donghuaSlug, String(episode.donghuaId)] },
-              episodeNumber: episode.episodeNumber,
-            },
-          },
-        }
-      ),
+      WatchHistory.deleteMany({
+        contentId: { $in: [episode.donghuaSlug, String(episode.donghuaId)] },
+        episodeNumber: episode.episodeNumber,
+      }),
       Comment.deleteMany({ targetType: 'episode', targetId: String(episode._id) }),
       EpisodeUnlock.deleteMany({ targetType: 'episode', targetId: String(episode._id) }),
     ]);

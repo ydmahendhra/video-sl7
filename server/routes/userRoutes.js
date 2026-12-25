@@ -57,15 +57,72 @@ router.put('/profile', async (req, res) => {
 
 /**
  * GET /api/user/history
+ * Returns only valid Continue Watching entries whose Donghua/Movie and Episode still exist.
+ * Automatically purges orphaned/deleted entries from WatchHistory.
  */
 router.get('/history', async (req, res) => {
   try {
+    res.set('Cache-Control', 'private, no-store');
     const { WatchHistory } = getUserModels();
+    const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+
     const list = await WatchHistory.find({ userId: req.account.id })
       .sort({ watchedAt: -1 })
-      .limit(12)
+      .limit(20)
       .lean();
-    res.json(list);
+
+    if (!list.length) return res.json([]);
+
+    const donghuaSlugs = list.filter((e) => e.contentType !== 'movie').map((e) => e.contentId);
+    const movieSlugs = list.filter((e) => e.contentType === 'movie').map((e) => e.contentId);
+
+    const [donghuas, movies] = await Promise.all([
+      donghuaSlugs.length
+        ? Donghua.find({ slug: { $in: donghuaSlugs }, approvalStatus: { $nin: ['pending', 'rejected'] } })
+            .select('_id slug')
+            .lean()
+        : [],
+      movieSlugs.length
+        ? DonghuaMovie.find({ slug: { $in: movieSlugs }, approvalStatus: { $nin: ['pending', 'rejected'] } })
+            .select('_id slug')
+            .lean()
+        : [],
+    ]);
+
+    const donghuaBySlug = new Map(donghuas.map((d) => [d.slug, d]));
+    const movieBySlug = new Map(movies.map((m) => [m.slug, m]));
+    const donghuaIds = donghuas.map((d) => d._id);
+
+    const episodes = donghuaIds.length
+      ? await Episode.find({ donghuaId: { $in: donghuaIds } })
+          .select('donghuaId episodeNumber')
+          .lean()
+      : [];
+
+    const validEpSet = new Set(episodes.map((ep) => `${String(ep.donghuaId)}:${ep.episodeNumber}`));
+
+    const validList = [];
+    const staleIds = [];
+
+    for (const entry of list) {
+      if (entry.contentType === 'movie') {
+        if (movieBySlug.has(entry.contentId)) validList.push(entry);
+        else staleIds.push(entry._id);
+      } else {
+        const parent = donghuaBySlug.get(entry.contentId);
+        if (parent && validEpSet.has(`${String(parent._id)}:${entry.episodeNumber}`)) {
+          validList.push(entry);
+        } else {
+          staleIds.push(entry._id);
+        }
+      }
+    }
+
+    if (staleIds.length > 0) {
+      await WatchHistory.deleteMany({ _id: { $in: staleIds } }).catch(() => {});
+    }
+
+    res.json(validList.slice(0, 12));
   } catch {
     res.status(500).json({ error: 'Failed to load watch history' });
   }
