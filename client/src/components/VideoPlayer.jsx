@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize, Minimize, RotateCw } from 'lucide-react';
+import { Maximize, Minimize, RotateCw, Scaling } from 'lucide-react';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
@@ -43,6 +43,24 @@ function detectFallbackProvider(url) {
  * maintaining 16:9 proportions across desktop, mobile vertical, and mobile horizontal
  * fullscreen without covering the player timeline or controls.
  */
+const SCREEN_FIT_STORAGE_KEY = 'donghua_screen_fit_mode';
+const SCREEN_FIT_OPTIONS = [
+  { id: 'fit', label: 'Fit to Screen' },
+  { id: 'fill', label: 'Fill Screen' },
+  { id: 'zoom', label: 'Zoom' },
+  { id: 'original', label: 'Original' },
+];
+
+function getSavedScreenFit() {
+  try {
+    const val = localStorage.getItem(SCREEN_FIT_STORAGE_KEY);
+    if (SCREEN_FIT_OPTIONS.some((o) => o.id === val)) return val;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'fit';
+}
+
 export default function VideoPlayer({
   provider,
   videoProvider,
@@ -66,6 +84,8 @@ export default function VideoPlayer({
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
   const [fallbackLandscape, setFallbackLandscape] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [screenFit, setScreenFit] = useState(getSavedScreenFit);
+  const [fitMenuOpen, setFitMenuOpen] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     w:
       typeof document !== 'undefined'
@@ -225,8 +245,20 @@ export default function VideoPlayer({
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = setTimeout(() => {
       setControlsVisible(false);
-    }, 3500);
+      setFitMenuOpen(false);
+    }, 2500);
   }, []);
+
+  function handleSelectScreenFit(mode) {
+    setScreenFit(mode);
+    setFitMenuOpen(false);
+    revealControls();
+    try {
+      localStorage.setItem(SCREEN_FIT_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   useEffect(() => {
     revealControls();
@@ -300,37 +332,71 @@ export default function VideoPlayer({
     );
   }
 
-  // Compute exact 16:9 stage box during fullscreen for both portrait and landscape orientations
+  // Compute fullscreen stage dimensions (100% edge-to-edge by default; 16:9 in Original mode)
   const fullscreenStageStyle = useMemo(() => {
     if (!activeFullscreen) return undefined;
     const vw = viewport.w || 1280;
     const vh = viewport.h || 720;
+
     if (fallbackLandscape && vw < vh) {
-      // Rotate 90deg in portrait viewport as a fallback when browser blocks orientation.lock()
-      const maxWByHeight = (vw * 16) / 9;
-      const width = Math.min(vh, maxWByHeight);
+      if (screenFit === 'original') {
+        const maxWByHeight = (vw * 16) / 9;
+        const width = Math.min(vh, maxWByHeight);
+        const height = Math.round((width * 9) / 16);
+        return {
+          width: `${Math.round(width)}px`,
+          height: `${height}px`,
+          transform: 'rotate(90deg)',
+          transformOrigin: 'center center',
+        };
+      }
+      return {
+        width: `${vh}px`,
+        height: `${vw}px`,
+        transform: 'rotate(90deg)',
+        transformOrigin: 'center center',
+      };
+    }
+
+    if (screenFit === 'original') {
+      const maxWByHeight = (vh * 16) / 9;
+      const width = Math.min(vw, maxWByHeight);
       const height = Math.round((width * 9) / 16);
       return {
         width: `${Math.round(width)}px`,
         height: `${height}px`,
-        transform: 'rotate(90deg)',
-        transformOrigin: 'center center',
-        transition: 'transform 220ms ease, width 220ms ease, height 220ms ease',
       };
     }
-    const maxWByHeight = (vh * 16) / 9;
-    const width = Math.min(vw, maxWByHeight);
-    const height = Math.round((width * 9) / 16);
+
     return {
-      width: `${Math.round(width)}px`,
-      height: `${height}px`,
-      transition: 'transform 220ms ease, width 220ms ease, height 220ms ease',
+      width: '100%',
+      height: '100%',
     };
-  }, [activeFullscreen, fallbackLandscape, viewport.w, viewport.h]);
+  }, [activeFullscreen, fallbackLandscape, screenFit, viewport.w, viewport.h]);
+
+  // Proportional scale for Fill / Zoom without distorting aspect ratio or scaling controls
+  const fitTargetStyle = useMemo(() => {
+    if (!activeFullscreen) return undefined;
+    if (screenFit === 'zoom') {
+      return { transform: 'scale(1.18)', transformOrigin: 'center center' };
+    }
+    if (screenFit === 'fill') {
+      const vw = fallbackLandscape && viewport.w < viewport.h ? viewport.h : viewport.w;
+      const vh = fallbackLandscape && viewport.w < viewport.h ? viewport.w : viewport.h;
+      const screenRatio = (vw || 16) / Math.max(1, vh || 9);
+      const videoRatio = 16 / 9;
+      const scale = Math.max(1, screenRatio / videoRatio, videoRatio / screenRatio);
+      return scale > 1.01
+        ? { transform: `scale(${scale.toFixed(3)})`, transformOrigin: 'center center' }
+        : undefined;
+    }
+    return undefined;
+  }, [activeFullscreen, fallbackLandscape, screenFit, viewport.w, viewport.h]);
 
   return (
     <div
       ref={wrapperRef}
+      data-fit={screenFit}
       onPointerMove={revealControls}
       onTouchStart={revealControls}
       onClick={(e) => {
@@ -339,52 +405,92 @@ export default function VideoPlayer({
       }}
       className={
         activeFullscreen
-          ? 'fixed inset-0 z-[100] flex items-center justify-center bg-black'
-          : 'relative w-full overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-black shadow-blueGlow'
+          ? 'video-player-container fixed inset-0 z-[100] m-0 flex h-full w-full max-w-none items-center justify-center overflow-hidden border-0 bg-black p-0 opacity-100'
+          : 'video-player-container relative w-full overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-black opacity-100 shadow-blueGlow'
       }
     >
-      {/* 16:9 Stage ensures overlays and controls stay pinned to exact video bounds */}
       <div
         className={
           activeFullscreen
-            ? 'relative aspect-video overflow-hidden bg-black'
-            : 'relative w-full'
+            ? 'relative overflow-hidden bg-black opacity-100'
+            : 'relative aspect-video w-full overflow-hidden bg-black opacity-100'
         }
         style={fullscreenStageStyle}
       >
-        {playerElement}
+        <div
+          className="video-fit-target h-full w-full opacity-100 transition-transform duration-200"
+          style={fitTargetStyle}
+        >
+          {playerElement}
+        </div>
 
-        {/* Top strip masks Rumble title and intercepts clicks so black top area never redirects */}
-        {isPlayable && activeProvider === 'rumble' && (
-          <>
-            <div
-              aria-hidden="true"
-              onClick={(e) => e.stopPropagation()}
-              className="pointer-events-auto absolute inset-x-0 top-0 z-[990] h-7 cursor-default select-none bg-black sm:h-10"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-7 z-[990] h-2 select-none bg-gradient-to-b from-black to-transparent sm:top-10"
-            />
-          </>
+        {/* Normal-mode top strip prevents accidental redirect on Rumble header; omitted in fullscreen for edge-to-edge clarity */}
+        {!activeFullscreen && isPlayable && activeProvider === 'rumble' && (
+          <div
+            aria-hidden="true"
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto absolute inset-x-0 top-0 z-[990] h-7 cursor-default select-none bg-black sm:h-9"
+          />
         )}
 
-        {/* Top-Right Rotate Screen & Fullscreen Controls (auto-hide on inactivity, tap to reveal) */}
+        {/* Top-Right Screen Fit, Rotate Screen & Fullscreen Controls (auto-hide after 2.5s, tap to reveal) */}
         {isPlayable && (
           <div
-            className={`absolute right-2 top-1 z-[1010] flex items-center gap-1.5 transition-opacity duration-300 sm:right-3 sm:top-2 sm:gap-2 ${
+            className={`absolute right-2 top-2 z-[1010] flex items-center gap-1.5 transition-opacity duration-300 sm:right-3 sm:top-2.5 sm:gap-2 ${
               controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
             }`}
           >
+            <div className="relative">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  revealControls();
+                  setFitMenuOpen((v) => !v);
+                }}
+                title="Screen Fit"
+                aria-label="Screen Fit"
+                className="flex h-7 items-center gap-1 rounded-full border border-[#1558C9]/50 bg-[#030407]/85 px-2 text-[10px] font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-[#D4FF24] hover:bg-[#1558C9] sm:h-8 sm:px-2.5 sm:text-xs"
+              >
+                <Scaling className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="hidden sm:inline">
+                  {SCREEN_FIT_OPTIONS.find((o) => o.id === screenFit)?.label || 'Fit'}
+                </span>
+              </button>
+
+              {fitMenuOpen && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-9 z-[1020] w-36 overflow-hidden rounded-xl border border-[#1C2640] bg-[#0B0E17]/95 p-1 shadow-2xl backdrop-blur-md"
+                >
+                  {SCREEN_FIT_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => handleSelectScreenFit(option.id)}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                        screenFit === option.id
+                          ? 'bg-[#D4FF24] text-[#030407]'
+                          : 'text-[#CBD5E8] hover:bg-[#1558C9]/30 hover:text-white'
+                      }`}
+                    >
+                      <span>{option.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={handleManualRotate}
               title="Rotate Screen"
               aria-label="Rotate Screen"
-              className="flex h-6 w-6 items-center justify-center rounded-full border border-[#1558C9]/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-[#D4FF24] hover:bg-[#1558C9] sm:h-8 sm:w-8"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[#1558C9]/50 bg-[#030407]/85 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-[#D4FF24] hover:bg-[#1558C9] sm:h-8 sm:w-8"
             >
               <RotateCw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
+
             <button
               type="button"
               onClick={(e) => {
@@ -394,7 +500,7 @@ export default function VideoPlayer({
               }}
               title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-              className="flex h-6 w-6 items-center justify-center rounded-full border border-[#1558C9]/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#1558C9] sm:h-8 sm:w-8"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[#1558C9]/50 bg-[#030407]/85 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#1558C9] sm:h-8 sm:w-8"
             >
               {activeFullscreen ? (
                 <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -405,8 +511,10 @@ export default function VideoPlayer({
           </div>
         )}
 
-        {/* Compact Bottom-Right Donghua Tamil Logo Overlay */}
-        {showBrandOverlay && isPlayable && <PlayerBrandOverlay />}
+        {/* Compact Bottom-Right Donghua Tamil Logo Overlay (auto-hides in fullscreen with controls) */}
+        {showBrandOverlay && isPlayable && (!activeFullscreen || controlsVisible) && (
+          <PlayerBrandOverlay />
+        )}
       </div>
     </div>
   );

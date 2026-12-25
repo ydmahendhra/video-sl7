@@ -61,7 +61,7 @@
   animation: shimmer 1.5s infinite linear;
 }
 
-/* Force Rumble embedJS injected containers and video to respect our 16:9 stage on mobile & desktop */
+/* Force Rumble embedJS injected containers and video to fill stage cleanly */
 .rumble-embed-stage,
 .rumble-embed-stage > div,
 .rumble-embed-stage > div > div,
@@ -70,6 +70,8 @@
   height: 100% !important;
   max-width: 100% !important;
   max-height: 100% !important;
+  opacity: 1 !important;
+  filter: none !important;
 }
 
 .rumble-embed-stage video {
@@ -78,4 +80,48 @@
   max-width: 100% !important;
   max-height: 100% !important;
   object-fit: contain !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* Fullscreen container & iframe optimization: 100% screen, original brightness, zero dimming */
+.video-player-container:fullscreen,
+.video-player-container:-webkit-full-screen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  overflow: hidden !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+.video-player-container:fullscreen iframe,
+.video-player-container:-webkit-full-screen iframe {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  opacity: 1 !important;
+  filter: none !important;
+  display: block;
+}
+
+.video-player-container[data-fit='fill'] video {
+  object-fit: cover !important;
+}
+
+.video-player-container[data-fit='zoom'] .video-fit-target {
+  transform: scale(1.18);
+  transform-origin: center center;
 }

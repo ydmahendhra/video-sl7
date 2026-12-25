@@ -243,7 +243,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
   }
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden bg-black">
+    <div className="relative h-full w-full overflow-hidden bg-black">
       {!playerReady && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#030407]">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#D4FF24] border-t-transparent" />
