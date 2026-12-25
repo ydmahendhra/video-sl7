@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Component, Suspense, lazy, useEffect } from 'react';
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AdminRoute, ArtistRoute, ProtectedRoute } from './components/ProtectedRoute';
@@ -82,6 +82,60 @@ function WatchAdCompleteHandler() {
   );
 }
 
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'An unexpected error occurred.',
+    };
+  }
+
+  componentDidCatch(error) {
+    const msg = String(error?.message || '');
+    const isChunkError =
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('Loading chunk');
+    if (isChunkError) {
+      try {
+        const lastReload = Number(sessionStorage.getItem('dt_chunk_reload') || 0);
+        if (Date.now() - lastReload > 15000) {
+          sessionStorage.setItem('dt_chunk_reload', String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="mx-auto max-w-lg px-4 py-16 text-center">
+          <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-8 shadow-cardBlue">
+            <h1 className="font-display text-xl font-bold text-white">Something went wrong</h1>
+            <p className="mt-2 text-xs text-[#94A3C0]">{this.state.errorMessage}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-5 rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#1045A1]"
+            >
+              Reload Page
+            </button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -90,6 +144,7 @@ export default function App() {
         <Navbar />
 
         <div className="flex-1">
+          <AppErrorBoundary>
           <Suspense fallback={<RouteLoader />}>
             <Routes>
             <Route path="/" element={<HomePage />} />
@@ -327,6 +382,7 @@ export default function App() {
             />
             </Routes>
           </Suspense>
+          </AppErrorBoundary>
         </div>
 
         <Footer />
