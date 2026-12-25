@@ -219,7 +219,7 @@ coinPackageSchema.index({ active: 1, sortOrder: 1 });
 const paymentConfigSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'default', unique: true, trim: true },
-    gateway: { type: String, enum: ['cashfree'], default: 'cashfree' },
+    gateway: { type: String, enum: ['razorpay', 'cashfree'], default: 'razorpay' },
     cashfreeMode: { type: String, enum: ['sandbox', 'production'], default: 'production' },
     indiaEnabled: { type: Boolean, default: true },
     sriLankaEnabled: { type: Boolean, default: true },

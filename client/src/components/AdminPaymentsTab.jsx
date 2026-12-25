@@ -266,7 +266,7 @@ export default function AdminPaymentsTab({ onNotice }) {
           <p className="mt-2 text-2xl font-black text-[#D4FF24]">
             {Number(summary.totalCoinsCredited || 0).toLocaleString()}
           </p>
-          <p className="mt-1 text-xs text-slate-400">Auto-credited via Cashfree</p>
+          <p className="mt-1 text-xs text-slate-400">Auto-credited via Razorpay</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
@@ -275,7 +275,7 @@ export default function AdminPaymentsTab({ onNotice }) {
             <Clock className="w-4 h-4 text-[#1558C9]" />
           </div>
           <p className="mt-2 text-2xl font-black text-white">{summary.pendingCount}</p>
-          <p className="mt-1 text-xs text-slate-400">Awaiting Cashfree confirmation</p>
+          <p className="mt-1 text-xs text-slate-400">Awaiting Razorpay confirmation</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
@@ -297,35 +297,33 @@ export default function AdminPaymentsTab({ onNotice }) {
               Payment Gateway Settings (India — INR)
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Cashfree is the active payment gateway. Store Cashfree API credentials in backend environment variables only.
+              Razorpay is the active payment gateway. Store Razorpay API credentials in backend environment variables only.
             </p>
           </div>
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-              envSecrets.cashfreeConfigured
+              envSecrets.razorpayConfigured
                 ? 'bg-[#D4FF24]/15 text-[#D4FF24] border-[#D4FF24]/40'
                 : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
             }`}
           >
-            {envSecrets.cashfreeConfigured || envSecrets.razorpayConfigured ? (
+            {envSecrets.razorpayConfigured ? (
               <ShieldCheck className="w-3.5 h-3.5" />
             ) : (
               <ShieldAlert className="w-3.5 h-3.5" />
             )}
-            {envSecrets.cashfreeConfigured || envSecrets.razorpayConfigured
-              ? 'Payment Keys Configured'
-              : 'Payment Env Keys Needed'}
+            {envSecrets.razorpayConfigured ? 'Razorpay Keys Configured' : 'Razorpay Env Keys Needed'}
           </span>
         </div>
 
         {loadingConfig ? (
-          <div className="py-8 text-center text-sm text-slate-400">Loading Cashfree settings...</div>
+          <div className="py-8 text-center text-sm text-slate-400">Loading Razorpay settings...</div>
         ) : (
           <form onSubmit={handleSaveConfig} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Cashfree Environment
+                  Razorpay Environment
                 </label>
                 <select
                   value={config.cashfreeMode}
@@ -625,24 +623,12 @@ export default function AdminPaymentsTab({ onNotice }) {
               </div>
             </div>
 
-            {/* Backend Payment Environment Status (booleans only; secrets are never exposed) */}
+            {/* Backend Razorpay Environment Status (booleans only; secrets are never exposed) */}
             <div className="rounded-xl border border-white/10 bg-[#030407]/80 p-3.5 space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Backend Payment Environment Variables
+                Backend Razorpay Environment Variables
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300 font-mono">CASHFREE_CLIENT_ID</span>
-                  <span className={envSecrets.clientIdSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
-                    {envSecrets.clientIdSet ? 'Configured' : 'Missing'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
-                  <span className="text-slate-300 font-mono">CASHFREE_CLIENT_SECRET</span>
-                  <span className={envSecrets.clientSecretSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
-                    {envSecrets.clientSecretSet ? 'Configured' : 'Missing'}
-                  </span>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
                   <span className="text-slate-300 font-mono">RAZORPAY_KEY_ID</span>
                   <span className={envSecrets.keyIdSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
@@ -655,9 +641,15 @@ export default function AdminPaymentsTab({ onNotice }) {
                     {envSecrets.keySecretSet ? 'Configured' : 'Missing'}
                   </span>
                 </div>
+                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
+                  <span className="text-slate-300 font-mono">RAZORPAY_WEBHOOK_SECRET</span>
+                  <span className={envSecrets.webhookSecretSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.webhookSecretSet ? 'Configured' : 'Optional'}
+                  </span>
+                </div>
               </div>
               <p className="text-[11px] text-slate-400">
-                Credentials are read strictly from backend environment variables (`.env` / Vercel Environment Variables) and are never exposed to the frontend.
+                Razorpay credentials are read strictly from backend environment variables (`.env` / Vercel Environment Variables) and are never exposed to the frontend.
               </p>
             </div>
 

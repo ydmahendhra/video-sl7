@@ -67,7 +67,7 @@ router.use((req, res, next) => {
     if (cleanPath === '/users/:id/coins' && req.body) {
       details = `${req.body.operation === 'deduct' ? 'Deduct' : 'Add'} ${req.body.coins || 0} ${req.body.coinType || 'gold'} coins`;
     } else if (cleanPath === '/payment-config') {
-      details = 'Updated Cashfree & Smart Link Ad configuration';
+      details = 'Updated Razorpay & Smart Link Ad configuration';
     } else if (req.body?.title) {
       details = `Title: ${String(req.body.title).slice(0, 80)}`;
     } else if (req.body?.name) {
@@ -2189,7 +2189,7 @@ router.get('/payment-config', async (req, res) => {
       ).lean();
     }
     res.json({
-      gateway: 'cashfree',
+      gateway: 'razorpay',
       cashfreeMode: doc?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
       indiaEnabled: doc?.indiaEnabled !== undefined ? Boolean(doc.indiaEnabled) : true,
       sriLankaEnabled: doc?.sriLankaEnabled !== undefined ? Boolean(doc.sriLankaEnabled) : true,
@@ -2310,7 +2310,7 @@ router.put('/payment-config', async (req, res) => {
       { key: 'default' },
       {
         $set: {
-          gateway: 'cashfree',
+          gateway: 'razorpay',
           cashfreeMode,
           indiaEnabled,
           sriLankaEnabled,
@@ -2346,7 +2346,7 @@ router.put('/payment-config', async (req, res) => {
     publicApiCache.delete('effective_payment_config');
 
     res.json({
-      gateway: 'cashfree',
+      gateway: 'razorpay',
       cashfreeMode: updated.cashfreeMode,
       indiaEnabled: Boolean(updated.indiaEnabled),
       sriLankaEnabled: Boolean(updated.sriLankaEnabled),
