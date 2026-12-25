@@ -227,6 +227,9 @@ router.get('/stats', async (req, res) => {
     const { Donghua, DonghuaMovie, Episode, MediaAsset, CoinPackage } = getAdminModels();
     const { User, EpisodeUnlock } = getUserModels();
 
+    const validDonghuaIds = await Donghua.distinct('_id');
+    const validEpisodeFilter = { donghuaId: { $in: validDonghuaIds } };
+
     const [
       totalDonghua,
       ongoingDonghua,
@@ -242,7 +245,7 @@ router.get('/stats', async (req, res) => {
       Donghua.countDocuments({ status: 'Ongoing' }),
       Donghua.countDocuments({ status: 'Completed' }),
       DonghuaMovie.countDocuments(),
-      Episode.countDocuments(),
+      Episode.countDocuments(validEpisodeFilter),
       MediaAsset.countDocuments(),
       User.countDocuments(),
       EpisodeUnlock.countDocuments(),
@@ -367,10 +370,18 @@ router.get('/dashboard-analytics', async (req, res) => {
       Donghua.countDocuments({ status: 'Ongoing' }),
       Donghua.countDocuments({ status: 'Completed' }),
       DonghuaMovie.countDocuments(),
-      Episode.countDocuments(),
-      Episode.countDocuments({ accessType: 'free' }),
-      Episode.countDocuments({ accessType: 'premium', coinType: { $ne: 'silver' } }),
-      Episode.countDocuments({ accessType: 'premium', coinType: 'silver' }),
+      Episode.countDocuments({ donghuaId: { $in: await Donghua.distinct('_id') } }),
+      Episode.countDocuments({ donghuaId: { $in: await Donghua.distinct('_id') }, accessType: 'free' }),
+      Episode.countDocuments({
+        donghuaId: { $in: await Donghua.distinct('_id') },
+        accessType: 'premium',
+        coinType: { $ne: 'silver' },
+      }),
+      Episode.countDocuments({
+        donghuaId: { $in: await Donghua.distinct('_id') },
+        accessType: 'premium',
+        coinType: 'silver',
+      }),
       DonghuaMovie.countDocuments({ accessType: 'free' }),
       DonghuaMovie.countDocuments({ accessType: 'premium', coinType: { $ne: 'silver' } }),
       DonghuaMovie.countDocuments({ accessType: 'premium', coinType: 'silver' }),
@@ -3113,6 +3124,32 @@ router.delete('/staff/:id', requirePermission('staff'), async (req, res) => {
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete staff account' });
+  }
+});
+
+/**
+ * POST /api/admin/episodes/cleanup-orphans
+ * Removes any orphaned episode records whose parent Donghua no longer exists.
+ */
+router.post('/episodes/cleanup-orphans', requirePermission('episodes'), async (req, res) => {
+  try {
+    const { Donghua, Episode } = getAdminModels();
+    const validDonghuaIds = await Donghua.distinct('_id');
+    const result = await Episode.deleteMany({ donghuaId: { $nin: validDonghuaIds } });
+    invalidateCatalogCache();
+    await logAdminAudit({
+      action: 'cleanup_orphan_episodes',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'episode',
+      targetId: 'orphans',
+      details: `Removed ${result.deletedCount || 0} orphaned episode record(s)`,
+    });
+    res.json({ deletedCount: result.deletedCount || 0 });
+  } catch (err) {
+    console.error('Cleanup orphan episodes error:', err);
+    res.status(500).json({ error: 'Failed to clean up orphaned episodes' });
   }
 });
 
