@@ -1615,21 +1615,35 @@ router.post('/unlock', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Target video identifier is required.' });
     }
 
-    const { Donghua, Episode, DonghuaMovie } = getAdminModels();
+    const { Donghua, Episode, DonghuaMovie, MoviePart } = getAdminModels();
     let doc = null;
     let contentSlug = '';
     let episodeNumber = 1;
     let displayTitle = '';
 
     if (targetType === 'movie') {
-      doc = mongoose.Types.ObjectId.isValid(rawTargetId)
-        ? await DonghuaMovie.findById(rawTargetId).lean()
-        : await DonghuaMovie.findOne({ slug: rawTargetId }).lean();
-      if (!doc) {
-        return res.status(404).json({ error: 'Donghua Movie not found.' });
+      if (mongoose.Types.ObjectId.isValid(rawTargetId)) {
+        const partDoc = await MoviePart.findById(rawTargetId).lean();
+        if (partDoc) {
+          const parentMovie = await DonghuaMovie.findById(partDoc.movieId).select('title slug').lean();
+          doc = partDoc;
+          contentSlug = parentMovie?.slug || partDoc.movieSlug || '';
+          episodeNumber = partDoc.partNumber || 1;
+          displayTitle = parentMovie?.title
+            ? `${parentMovie.title} — Part ${String(episodeNumber).padStart(2, '0')}`
+            : partDoc.title || `Part ${String(episodeNumber).padStart(2, '0')}`;
+        }
       }
-      contentSlug = doc.slug;
-      displayTitle = doc.title;
+      if (!doc) {
+        doc = mongoose.Types.ObjectId.isValid(rawTargetId)
+          ? await DonghuaMovie.findById(rawTargetId).lean()
+          : await DonghuaMovie.findOne({ slug: rawTargetId }).lean();
+        if (!doc) {
+          return res.status(404).json({ error: 'Donghua Movie not found.' });
+        }
+        contentSlug = doc.slug;
+        displayTitle = doc.title;
+      }
     } else {
       if (!mongoose.Types.ObjectId.isValid(rawTargetId)) {
         return res.status(400).json({ error: 'Invalid episode ID.' });
@@ -1698,7 +1712,7 @@ router.post('/unlock', requireAuth, async (req, res) => {
     if (!debit.ok) {
       const relevantBal = isSilver ? debit.silverBalance ?? 0 : debit.goldBalance ?? 0;
       return res.status(402).json({
-        error: `Insufficient ${coinLabel}. You need ${requiredCoins} ${coinLabel} to unlock this ${targetType}.`,
+        error: `Insufficient ${coinLabel}.`,
         insufficientBalance: true,
         coinType,
         requiredCoins,

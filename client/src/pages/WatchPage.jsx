@@ -159,7 +159,10 @@ export default function WatchPage({ isMovieMode = false }) {
             error: res.data?.error || 'Unable to verify access for this movie.',
             requiresAuth: Boolean(res.data?.requiresAuth),
             requiresCoins: Boolean(res.data?.requiresCoins),
+            coinType: res.data?.coinType === 'silver' ? 'silver' : 'gold',
             requiredCoins: Number(res.data?.requiredCoins || res.data?.coinPrice || 0),
+            silverBalance: Number(res.data?.silverBalance ?? 0),
+            goldBalance: Number(res.data?.goldBalance ?? res.data?.coinBalance ?? 0),
             coinBalance: Number(res.data?.coinBalance || 0),
             canAfford: Boolean(res.data?.canAfford),
           });
@@ -194,7 +197,10 @@ export default function WatchPage({ isMovieMode = false }) {
           error: res.data?.error || 'Access restricted.',
           requiresAuth: Boolean(res.data?.requiresAuth),
           requiresCoins: Boolean(res.data?.requiresCoins),
+          coinType: res.data?.coinType === 'silver' ? 'silver' : 'gold',
           requiredCoins: Number(res.data?.requiredCoins || res.data?.coinPrice || 0),
+          silverBalance: Number(res.data?.silverBalance ?? 0),
+          goldBalance: Number(res.data?.goldBalance ?? res.data?.coinBalance ?? 0),
           coinBalance: Number(res.data?.coinBalance || 0),
           canAfford: Boolean(res.data?.canAfford),
         });
@@ -329,7 +335,9 @@ export default function WatchPage({ isMovieMode = false }) {
 
   async function handleUnlockWithCoins() {
     const targetType = isMovieMode ? 'movie' : 'episode';
-    const targetId = isMovieMode ? item?._id || movieId : activeEpisodeMeta?.id;
+    const targetId = isMovieMode
+      ? activeMoviePart?.id || activeMoviePart?._id || item?._id || movieId
+      : activeEpisodeMeta?.id;
     if (!targetId) return;
 
     setUnlocking(true);
@@ -574,8 +582,8 @@ export default function WatchPage({ isMovieMode = false }) {
                 ) : (
                   <div className="flex flex-col items-center gap-2">
                     <p className="text-xs font-semibold text-rose-400">
-                      Insufficient {accessGate.coinType === 'silver' ? 'Silver' : 'Gold'} Balance —
-                      Need{' '}
+                      Insufficient {accessGate.coinType === 'silver' ? 'Silver Coins' : 'Gold Coins'}.
+                      {' '}Need{' '}
                       {Math.max(
                         1,
                         (accessGate.requiredCoins || 0) -
@@ -666,10 +674,21 @@ export default function WatchPage({ isMovieMode = false }) {
                     ? `PART ${String(currentEpNum).padStart(2, '0')}`
                     : `EPISODE ${activeEpisodeMeta?.episodeNumber || 1}`}
                 </span>
-                {(isMovieMode ? item.accessType : activeEpisodeMeta?.accessType) === 'premium' ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold text-[#D4FF24]">
+                {(isMovieMode ? activeMoviePart?.accessType || item.accessType : activeEpisodeMeta?.accessType) === 'premium' ? (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold ${
+                      (isMovieMode ? activeMoviePart?.coinType || item.coinType : activeEpisodeMeta?.coinType) === 'silver'
+                        ? 'text-slate-200'
+                        : 'text-amber-300'
+                    }`}
+                  >
                     <Coins className="h-2.5 w-2.5" />
-                    {(isMovieMode ? item.coinPrice : activeEpisodeMeta?.coinPrice) || 10} COINS
+                    {(isMovieMode
+                      ? activeMoviePart?.coinPrice || item.coinPrice
+                      : activeEpisodeMeta?.coinPrice) || 10}{' '}
+                    {(isMovieMode ? activeMoviePart?.coinType || item.coinType : activeEpisodeMeta?.coinType) === 'silver'
+                      ? 'SILVER'
+                      : 'GOLD'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">

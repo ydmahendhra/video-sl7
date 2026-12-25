@@ -139,9 +139,15 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                   {item.status || 'Ongoing'}
                 </span>
                 {isMovieMode && item.accessType === 'premium' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#030407]">
-                    <Coins className="h-3.5 w-3.5 text-amber-500" />
-                    {item.coinPrice || 10} Coins
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                      item.coinType === 'silver'
+                        ? 'bg-slate-200 text-[#030407]'
+                        : 'bg-amber-300 text-[#030407]'
+                    }`}
+                  >
+                    <Coins className="h-3.5 w-3.5 text-[#030407]" />
+                    {item.coinPrice || 10} {item.coinType === 'silver' ? 'Silver Coins' : 'Gold Coins'}
                   </span>
                 )}
               </div>
@@ -293,9 +299,13 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                         PART {String(part.partNumber).padStart(2, '0')}
                       </span>
                       {part.accessType === 'premium' ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold text-[#D4FF24]">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold ${
+                            part.coinType === 'silver' ? 'text-slate-200' : 'text-amber-300'
+                          }`}
+                        >
                           <Coins className="h-2.5 w-2.5" />
-                          {part.coinPrice || 10} COINS
+                          {part.coinPrice || 10} {part.coinType === 'silver' ? 'SILVER' : 'GOLD'}
                         </span>
                       ) : (
                         <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
@@ -347,9 +357,13 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
                         EP {ep.episodeNumber}
                       </span>
                       {ep.accessType === 'premium' ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold text-[#D4FF24]">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold ${
+                            ep.coinType === 'silver' ? 'text-slate-200' : 'text-amber-300'
+                          }`}
+                        >
                           <Coins className="h-2.5 w-2.5" />
-                          {ep.coinPrice || 10} COINS
+                          {ep.coinPrice || 10} {ep.coinType === 'silver' ? 'SILVER' : 'GOLD'}
                         </span>
                       ) : (
                         <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
