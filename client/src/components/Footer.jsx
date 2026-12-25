@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
+import { Send, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Footer() {
@@ -36,20 +36,23 @@ export default function Footer() {
               >
                 <Send className="h-4 w-4" />
               </a>
-              <Link
-                to="/contact"
-                aria-label="Discord Community"
+              <a
+                href="https://whatsapp.com/channel/0029VaVt8r1BlHpUWOoSRC3O"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="WhatsApp Channel — Donghua Tamil ✅"
+                title="WhatsApp Channel — Donghua Tamil ✅"
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#1558C9]"
               >
-                <MessageSquare className="h-4 w-4" />
-              </Link>
-              <Link
-                to="/contact"
-                aria-label="Support Email"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-400/30 bg-white/10 text-white transition hover:border-white hover:bg-[#1558C9]"
-              >
-                <Mail className="h-4 w-4" />
-              </Link>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="h-4 w-4"
+                  aria-hidden="true"
+                >
+                  <path d="M12.031 2C6.508 2 2.031 6.477 2.031 12c0 1.768.462 3.493 1.341 5.013L2 22l5.119-1.343A9.953 9.953 0 0 0 12.031 22c5.523 0 10-4.477 10-10S17.554 2 12.031 2Zm5.803 14.122c-.244.688-1.412 1.314-1.954 1.394-.503.074-1.139.105-1.838-.118-.425-.135-.97-.315-1.671-.618-2.941-1.27-4.861-4.236-5.008-4.432-.146-.195-1.196-1.592-1.196-3.037 0-1.445.756-2.155 1.025-2.448.268-.293.585-.366.781-.366.195 0 .39.002.561.01.18.009.422-.068.66.503.244.585.83 2.024.903 2.171.073.146.122.317.024.512-.097.195-.146.317-.293.488-.146.171-.308.382-.439.512-.146.146-.299.305-.129.598.171.293.759 1.252 1.63 2.028 1.12.998 2.065 1.307 2.358 1.454.293.146.464.122.634-.073.171-.195.732-.854.927-1.147.195-.293.39-.244.659-.146.268.098 1.708.805 2.001.952.293.146.488.22.561.341.073.122.073.708-.171 1.396Z" />
+                </svg>
+              </a>
             </div>
           </div>
 
