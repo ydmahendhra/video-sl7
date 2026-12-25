@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Send, ShieldAlert } from 'lucide-react';
+import { Mail, Send, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Footer() {
