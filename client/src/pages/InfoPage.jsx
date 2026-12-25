@@ -30,8 +30,9 @@ const INFO_CONTENT = {
     title: 'DMCA & Copyright Policy',
     icon: Scale,
     paragraphs: [
-      'DONGHUA TAMIL respects intellectual property rights. This platform does not store or host third-party platform video files on its server; external streams are loaded through official third-party embeds subject to each platform’s embedding permissions.',
-      'If you are a copyright owner and believe an embedded link should be removed, contact our team with the exact page URL and proof of ownership for prompt review.',
+      'Donghua Tamil claims full ownership over the original human-voiced adaptations, translations, and presentation layers created independently by our team under applicable policy permissions. Associated media files are stored and managed within our own creator workflow, and nothing on this platform is copied or stolen from any third party.',
+      'While formal external copyright registration has not been obtained for every individual release, this notice firmly asserts our good-faith ownership and states that this content does not belong to outside parties.',
+      'If you believe any material here is yours, please contact slanime777@gmail.com with valid copyright license documentation and proof of ownership—we are open to a straightforward discussion, though this work is not yours by default.',
     ],
   },
   terms: {
