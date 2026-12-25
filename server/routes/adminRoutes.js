@@ -37,6 +37,7 @@ const {
 } = require('../utils/googleDrive');
 const { invalidateCatalogCache, publicApiCache } = require('../utils/cache');
 const { getCashfreeEnvStatus } = require('../utils/cashfree');
+const { getRazorpayEnvStatus } = require('../utils/razorpay');
 const { creditUserCoins, debitUserCoins } = require('../utils/coinService');
 
 const router = express.Router();
@@ -2222,7 +2223,7 @@ router.get('/payment-config', async (req, res) => {
         doc?.adCooldownMinutes3 ?? Math.round(Number(doc?.adCycleCooldownHours ?? 12) * 60)
       ),
       adDailyLimit: Number(doc?.adDailyLimit) || 6,
-      envSecrets: getCashfreeEnvStatus(),
+      envSecrets: { ...getCashfreeEnvStatus(), ...getRazorpayEnvStatus() },
     });
   } catch {
     res.status(500).json({ error: 'Failed to load Cashfree configuration' });
@@ -2373,7 +2374,7 @@ router.put('/payment-config', async (req, res) => {
       adCooldownMinutes2: Number(updated.adCooldownMinutes2 ?? 720),
       adCooldownMinutes3: Number(updated.adCooldownMinutes3 ?? 720),
       adDailyLimit: Number(updated.adDailyLimit) || 6,
-      envSecrets: getCashfreeEnvStatus(),
+      envSecrets: { ...getCashfreeEnvStatus(), ...getRazorpayEnvStatus() },
     });
   } catch (err) {
     console.error('Update payment config error:', err);

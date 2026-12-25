@@ -6,6 +6,7 @@ server/.env
 .vercel/
 client/dist/
 server/data/mongodb/
+server/backups/
 server/uploads/videos/
 server/uploads/posters/
 *.log

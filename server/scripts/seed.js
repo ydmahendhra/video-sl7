@@ -64,8 +64,8 @@ async function ensureSeedData() {
     console.log('[Seed] Seeded official Gold coin packages');
   }
 
-  // Migrate any legacy Donghua records only if both new collections are still empty
-  if (donghuaCount === 0 && movieCount === 0) {
+  // Only migrate legacy records or restore sample test content if explicitly enabled
+  if (process.env.ALLOW_SAMPLE_SEED === 'true' && donghuaCount === 0 && movieCount === 0) {
     try {
       const db = Donghua.db;
       const collections = await db.listCollections({ name: 'animes' }).toArray();
@@ -125,8 +125,8 @@ async function ensureSeedData() {
     }
   }
 
-  // Only seed the user's already-uploaded test title if DB is empty
-  if (donghuaCount === 0) {
+  // Only seed sample test title if explicitly enabled via ALLOW_SAMPLE_SEED=true
+  if (process.env.ALLOW_SAMPLE_SEED === 'true' && donghuaCount === 0) {
     const postMigrationCount = await Donghua.estimatedDocumentCount();
     if (postMigrationCount === 0) {
       const uploadedVideoFile =

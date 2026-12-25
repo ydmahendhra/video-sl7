@@ -307,12 +307,14 @@ export default function AdminPaymentsTab({ onNotice }) {
                 : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
             }`}
           >
-            {envSecrets.cashfreeConfigured ? (
+            {envSecrets.cashfreeConfigured || envSecrets.razorpayConfigured ? (
               <ShieldCheck className="w-3.5 h-3.5" />
             ) : (
               <ShieldAlert className="w-3.5 h-3.5" />
             )}
-            {envSecrets.cashfreeConfigured ? 'Cashfree Keys Configured' : 'Cashfree Env Keys Needed'}
+            {envSecrets.cashfreeConfigured || envSecrets.razorpayConfigured
+              ? 'Payment Keys Configured'
+              : 'Payment Env Keys Needed'}
           </span>
         </div>
 
@@ -623,10 +625,10 @@ export default function AdminPaymentsTab({ onNotice }) {
               </div>
             </div>
 
-            {/* Cashfree Env Status */}
+            {/* Backend Payment Environment Status (booleans only; secrets are never exposed) */}
             <div className="rounded-xl border border-white/10 bg-[#030407]/80 p-3.5 space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Backend Cashfree Environment Variables
+                Backend Payment Environment Variables
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
@@ -641,10 +643,21 @@ export default function AdminPaymentsTab({ onNotice }) {
                     {envSecrets.clientSecretSet ? 'Configured' : 'Missing'}
                   </span>
                 </div>
+                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
+                  <span className="text-slate-300 font-mono">RAZORPAY_KEY_ID</span>
+                  <span className={envSecrets.keyIdSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.keyIdSet ? 'Configured' : 'Missing'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2">
+                  <span className="text-slate-300 font-mono">RAZORPAY_KEY_SECRET</span>
+                  <span className={envSecrets.keySecretSet ? 'text-[#D4FF24] font-bold' : 'text-slate-500'}>
+                    {envSecrets.keySecretSet ? 'Configured' : 'Missing'}
+                  </span>
+                </div>
               </div>
-              <p className="text-[11px] text-amber-300/90 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 shrink-0" />
-                Confirm in your Cashfree Merchant Dashboard that International Payments (USD/LKR) are enabled before accepting Sri Lanka payments.
+              <p className="text-[11px] text-slate-400">
+                Credentials are read strictly from backend environment variables (`.env` / Vercel Environment Variables) and are never exposed to the frontend.
               </p>
             </div>
 
