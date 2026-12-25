@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Bell,
   CheckCircle2,
   Cloud,
   Coins,
@@ -13,6 +14,8 @@ import {
   ImagePlus,
   Link2,
   ListVideo,
+  LogOut,
+  Menu,
   PlusCircle,
   ShieldCheck,
   Trash2,
@@ -21,23 +24,27 @@ import {
   Users,
   Video,
   Wand2,
+  X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import AdminDashboardTab from '../components/AdminDashboardTab';
 import AdminUserDetailView from '../components/AdminUserDetailView';
 import AdminPaymentsTab from '../components/AdminPaymentsTab';
 import AdminSecurityLogsTab from '../components/AdminSecurityLogsTab';
 
 const TABS = [
-  { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
-  { id: 'donghua', label: 'Donghua', icon: Tv },
-  { id: 'episodes', label: 'Episodes', icon: ListVideo },
-  { id: 'movies', label: 'Donghua Movies', icon: Film },
-  { id: 'media', label: 'Media', icon: ImagePlus },
-  { id: 'users', label: 'Users', icon: Users },
-  { id: 'payments', label: 'Payments', icon: CreditCard },
-  { id: 'security', label: 'Security Logs', icon: ShieldCheck },
+  { id: 'dashboard', label: 'Dashboard', icon: BarChart3, group: 'Dashboard' },
+  { id: 'donghua', label: 'Donghua Series', icon: Tv, group: 'Content Management' },
+  { id: 'episodes', label: 'Episodes', icon: ListVideo, group: 'Content Management' },
+  { id: 'movies', label: 'Donghua Movies', icon: Film, group: 'Content Management' },
+  { id: 'media', label: 'Media & Branding', icon: ImagePlus, group: 'Content Management' },
+  { id: 'users', label: 'Users & Wallets', icon: Users, group: 'Users & Finance' },
+  { id: 'payments', label: 'Payments & Ads', icon: CreditCard, group: 'Users & Finance' },
+  { id: 'security', label: 'Security Logs', icon: ShieldCheck, group: 'System & Security' },
 ];
+
+const SIDEBAR_GROUPS = ['Dashboard', 'Content Management', 'Users & Finance', 'System & Security'];
 
 const EMPTY_DONGHUA_FORM = {
   title: '',
@@ -363,8 +370,10 @@ function VideoProviderField({
 }
 
 export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
-  const { refreshBranding } = useAuth();
+  const { account, logout, refreshBranding } = useAuth();
+  const navigate = useNavigate();
   const [tab, setTab] = useState(initialTab);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [stats, setStats] = useState(null);
   const [donghuaList, setDonghuaList] = useState([]);
   const [moviesList, setMoviesList] = useState([]);
@@ -836,142 +845,171 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
+  const activeTabMeta = TABS.find((t) => t.id === tab) || TABS[0];
+
+  async function handleAdminLogout() {
+    await logout();
+    navigate('/login');
+  }
+
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Admin Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1558C9]/15 px-3 py-1 text-xs font-bold text-[#6DA2FF]">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            DONGHUA TAMIL ADMIN PANEL
-          </span>
-          <h1 className="mt-2 font-display text-2xl font-extrabold text-white sm:text-3xl">
-            Content &amp; Streaming Management
-          </h1>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-[#1C2640] bg-[#111624] p-1">
-          {TABS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition ${
-                  tab === item.id
-                    ? 'bg-[#1558C9] text-white shadow-sm'
-                    : 'text-[#94A3C0] hover:bg-[#1558C9]/20 hover:text-[#6DA2FF]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {notice.text && (
+    <div className="min-h-screen bg-[#030407] text-white lg:flex">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
         <div
-          className={`mb-6 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
-            notice.type === 'error'
-              ? 'border-rose-500/30 bg-rose-500/15 text-rose-300'
-              : 'border-emerald-500/30 bg-emerald-50 text-emerald-700'
-          }`}
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          {notice.text}
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar Navigation */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-[#1C2640] bg-[#0B0E17] transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex h-16 items-center justify-between border-b border-[#1C2640] px-5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1558C9] text-[#D4FF24] shadow-blueGlow">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-display text-sm font-extrabold tracking-wide text-white">
+                DONGHUA TAMIL
+              </p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#D4FF24]">
+                Admin Console
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="rounded-lg p-1.5 text-[#8496B8] hover:text-white lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
-      )}
 
-      {/* TAB: DASHBOARD */}
-      {tab === 'dashboard' && (
-        <section className="space-y-8">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            {[
-              { label: 'Donghua Series', value: stats?.totalDonghua ?? 0, accent: 'text-[#6DA2FF]' },
-              { label: 'Total Episodes', value: stats?.totalEpisodes ?? 0, accent: 'text-[#D4FF24]' },
-              { label: 'Donghua Movies', value: stats?.totalMovies ?? 0, accent: 'text-[#6DA2FF]' },
-              { label: 'Registered Users', value: stats?.totalUsers ?? 0, accent: 'text-[#D4FF24]' },
-            ].map((card) => (
-              <div
-                key={card.label}
-                className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue"
-              >
-                <p className="text-xs font-semibold text-[#8496B8]">{card.label}</p>
-                <p className={`mt-2 font-display text-3xl font-extrabold ${card.accent}`}>
-                  {card.value}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
-              <h2 className="font-display text-lg font-bold text-white">Quick Actions</h2>
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setTab('donghua')}
-                  className="flex items-center gap-2 rounded-xl border border-[#1558C9]/35 bg-[#111624] p-3 text-xs font-bold text-[#E8EEFF] hover:border-[#1558C9] hover:bg-[#1558C9]/20"
-                >
-                  <PlusCircle className="h-4 w-4 text-[#1558C9]" />
-                  Add Donghua
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('episodes')}
-                  className="flex items-center gap-2 rounded-xl border border-[#1558C9]/35 bg-[#111624] p-3 text-xs font-bold text-[#E8EEFF] hover:border-[#1558C9] hover:bg-[#1558C9]/20"
-                >
-                  <Video className="h-4 w-4 text-[#1558C9]" />
-                  Add Episode
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('movies')}
-                  className="flex items-center gap-2 rounded-xl border border-[#1558C9]/35 bg-[#111624] p-3 text-xs font-bold text-[#E8EEFF] hover:border-[#1558C9] hover:bg-[#1558C9]/20"
-                >
-                  <Film className="h-4 w-4 text-[#1558C9]" />
-                  Add Donghua Movie
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('media')}
-                  className="flex items-center gap-2 rounded-xl border border-[#1558C9]/35 bg-[#111624] p-3 text-xs font-bold text-[#E8EEFF] hover:border-[#1558C9] hover:bg-[#1558C9]/20"
-                >
-                  <ImagePlus className="h-4 w-4 text-[#1558C9]" />
-                  Manage Images
-                </button>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+          {SIDEBAR_GROUPS.map((groupName) => (
+            <div key={groupName}>
+              <p className="mb-2 px-3 text-[10px] font-extrabold uppercase tracking-widest text-[#64748B]">
+                {groupName}
+              </p>
+              <div className="space-y-1">
+                {TABS.filter((item) => item.group === groupName).map((item) => {
+                  const Icon = item.icon;
+                  const isActive = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setTab(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+                        isActive
+                          ? 'bg-[#1558C9] text-white shadow-blueGlow'
+                          : 'text-[#94A3C0] hover:bg-[#1558C9]/15 hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-4 w-4 ${isActive ? 'text-[#D4FF24]' : 'text-[#8496B8]'}`}
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          ))}
+        </nav>
 
-            <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
-                <Cloud className="h-5 w-5 text-[#1558C9]" />
-                Cloud Storage &amp; Providers
-              </h2>
-              <div className="mt-4 space-y-2.5 text-xs text-[#CBD5E8]">
-                <p className="flex items-center justify-between rounded-xl bg-[#111624] px-3.5 py-2.5">
-                  <span>Cloudinary Image Upload</span>
-                  <span
-                    className={`font-bold ${
-                      cloudinaryConfigured ? 'text-emerald-400' : 'text-[#D4FF24]'
-                    }`}
-                  >
-                    {cloudinaryConfigured ? 'Connected' : 'Use Env Vars or External URL'}
-                  </span>
-                </p>
-                <p className="flex items-center justify-between rounded-xl bg-[#111624] px-3.5 py-2.5">
-                  <span>Supported Video Providers</span>
-                  <span className="font-bold text-[#1558C9]">Rumble &amp; YouTube</span>
-                </p>
-              </div>
+        <div className="border-t border-[#1C2640] p-3">
+          <button
+            type="button"
+            onClick={handleAdminLogout}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-bold text-rose-300 transition hover:bg-rose-500/20"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Admin Header */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#1C2640] bg-[#0B0E17]/95 px-4 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open sidebar"
+              className="rounded-xl border border-[#1C2640] bg-[#030407] p-2 text-[#94A3C0] hover:text-white lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div>
+              <h1 className="font-display text-base font-extrabold text-white sm:text-lg">
+                {activeTabMeta.label}
+              </h1>
+              <p className="text-[11px] text-[#8496B8]">
+                Dashboard &gt; <span className="text-[#D4FF24]">{activeTabMeta.label}</span>
+              </p>
             </div>
           </div>
-        </section>
-      )}
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setTab('security')}
+              title="Security & Audit Notifications"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#1C2640] bg-[#030407] text-[#94A3C0] transition hover:border-[#1558C9] hover:text-[#D4FF24]"
+            >
+              <Bell className="h-4 w-4" />
+            </button>
+            <Link
+              to="/"
+              className="hidden rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-1.5 text-xs font-bold text-[#CBD5E8] transition hover:border-[#1558C9] hover:text-white sm:inline-flex"
+            >
+              View Site
+            </Link>
+            <div className="flex items-center gap-2 rounded-xl border border-[#1558C9]/40 bg-[#1558C9]/15 px-3 py-1.5">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1558C9] text-[11px] font-extrabold text-[#D4FF24]">
+                {(account?.displayName || 'A').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="hidden text-xs font-bold text-white sm:inline">
+                {account?.displayName || 'Admin'}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          {notice.text && (
+            <div
+              className={`mb-6 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
+                notice.type === 'error'
+                  ? 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+                  : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+              }`}
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {notice.text}
+            </div>
+          )}
+
+          {/* TAB: DASHBOARD */}
+          {tab === 'dashboard' && (
+            <AdminDashboardTab
+              adminName={account?.displayName || 'Admin'}
+              onNavigateTab={setTab}
+              onSelectUser={handleOpenUserDetail}
+            />
+          )}
 
       {/* TAB: DONGHUA */}
       {tab === 'donghua' && (
@@ -2116,6 +2154,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       {tab === 'payments' && <AdminPaymentsTab onNotice={showNotice} />}
 
       {tab === 'security' && <AdminSecurityLogsTab onNotice={showNotice} />}
-    </main>
+        </main>
+      </div>
+    </div>
   );
 }

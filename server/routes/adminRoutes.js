@@ -259,6 +259,410 @@ router.get('/stats', async (req, res) => {
   }
 });
 
+function resolvePeriodRange(periodRaw, startRaw, endRaw) {
+  const period = String(periodRaw || 'all').toLowerCase();
+  const now = new Date();
+  let start = null;
+  let end = new Date(now);
+
+  if (period === 'today') {
+    start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+  } else if (period === '7d') {
+    start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  } else if (period === '30d') {
+    start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  } else if (period === 'month') {
+    start = new Date(now.getFullYear(), now.getMonth(), 1);
+  } else if (period === 'year') {
+    start = new Date(now.getFullYear(), 0, 1);
+  } else if (period === '12m') {
+    start = new Date(now);
+    start.setFullYear(start.getFullYear() - 1);
+  } else if (period === 'custom' && startRaw) {
+    const parsedStart = new Date(startRaw);
+    if (!Number.isNaN(parsedStart.getTime())) {
+      start = parsedStart;
+      start.setHours(0, 0, 0, 0);
+    }
+    if (endRaw) {
+      const parsedEnd = new Date(endRaw);
+      if (!Number.isNaN(parsedEnd.getTime())) {
+        end = parsedEnd;
+        end.setHours(23, 59, 59, 999);
+      }
+    }
+  }
+
+  return { period, start, end };
+}
+
+/**
+ * GET /api/admin/dashboard-analytics
+ * Comprehensive real-time MongoDB analytics for the Admin Dashboard with date filtering.
+ */
+router.get('/dashboard-analytics', async (req, res) => {
+  try {
+    const { period, start, end } = resolvePeriodRange(
+      req.query?.period,
+      req.query?.startDate,
+      req.query?.endDate
+    );
+    const dateFilter = (field = 'createdAt') =>
+      start ? { [field]: { $gte: start, $lte: end } } : {};
+
+    const { Donghua, DonghuaMovie, Episode, AdminAuditLog } = getAdminModels();
+    const { User, CoinPurchase, CoinTransaction, EpisodeUnlock, Comment, AdRewardSession } =
+      getUserModels();
+
+    const [
+      totalUsers,
+      blockedUsers,
+      newUsersInPeriod,
+      totalDonghua,
+      ongoingDonghua,
+      completedDonghua,
+      totalMovies,
+      totalEpisodes,
+      freeEpisodes,
+      premiumGoldEpisodes,
+      premiumSilverEpisodes,
+      freeMovies,
+      premiumGoldMovies,
+      premiumSilverMovies,
+      pendingPaymentsCount,
+      failedPaymentsCount,
+      completedPaymentsCount,
+      cancelledPaymentsCount,
+      failedAuditCount,
+      totalComments,
+      totalUnlocks,
+      adVerifiedCount,
+      revenueAgg,
+      coinTxAgg,
+      allContentMeta,
+      topDonghuaRaw,
+      topMoviesRaw,
+      latestEpisodesRaw,
+      latestUsersRaw,
+      latestPurchasesRaw,
+      latestUnlocksRaw,
+      latestCommentsRaw,
+      recentUsersForTrend,
+      recentUnlocksForTrend,
+      recentPurchasesForTrend,
+    ] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ blocked: true }),
+      User.countDocuments(dateFilter('createdAt')),
+      Donghua.countDocuments(),
+      Donghua.countDocuments({ status: 'Ongoing' }),
+      Donghua.countDocuments({ status: 'Completed' }),
+      DonghuaMovie.countDocuments(),
+      Episode.countDocuments(),
+      Episode.countDocuments({ accessType: 'free' }),
+      Episode.countDocuments({ accessType: 'premium', coinType: { $ne: 'silver' } }),
+      Episode.countDocuments({ accessType: 'premium', coinType: 'silver' }),
+      DonghuaMovie.countDocuments({ accessType: 'free' }),
+      DonghuaMovie.countDocuments({ accessType: 'premium', coinType: { $ne: 'silver' } }),
+      DonghuaMovie.countDocuments({ accessType: 'premium', coinType: 'silver' }),
+      CoinPurchase.countDocuments({ status: { $in: ['pending', 'processing'] } }),
+      CoinPurchase.countDocuments({ status: 'failed', ...dateFilter('createdAt') }),
+      CoinPurchase.countDocuments({ status: 'completed', ...dateFilter('createdAt') }),
+      CoinPurchase.countDocuments({ status: 'cancelled', ...dateFilter('createdAt') }),
+      AdminAuditLog.countDocuments({
+        status: { $in: ['failed', 'blocked'] },
+        ...dateFilter('createdAt'),
+      }),
+      Comment.countDocuments(dateFilter('createdAt')),
+      EpisodeUnlock.countDocuments(dateFilter('unlockedAt')),
+      AdRewardSession.countDocuments({ status: 'claimed', ...dateFilter('claimedAt') }),
+      CoinPurchase.aggregate([
+        { $match: { status: 'completed', ...dateFilter('createdAt') } },
+        {
+          $group: {
+            _id: null,
+            revenueInr: {
+              $sum: { $cond: [{ $eq: ['$currency', 'INR'] }, '$amount', 0] },
+            },
+            totalCoinsPurchased: { $sum: '$coins' },
+          },
+        },
+      ]),
+      CoinTransaction.aggregate([
+        { $match: dateFilter('createdAt') },
+        {
+          $group: {
+            _id: { coinType: '$coinType', type: '$type', direction: '$direction' },
+            totalCoins: { $sum: '$coins' },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      Promise.all([
+        Donghua.find().select('genres languages').lean(),
+        DonghuaMovie.find().select('genres languages').lean(),
+      ]),
+      Donghua.find()
+        .sort({ popular: -1, featured: -1, rating: -1, createdAt: -1 })
+        .limit(6)
+        .select('slug title poster rating episodeCount status featured popular')
+        .lean(),
+      DonghuaMovie.find()
+        .sort({ featured: -1, rating: -1, createdAt: -1 })
+        .limit(6)
+        .select('slug title poster rating accessType coinType coinPrice featured')
+        .lean(),
+      Episode.find()
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .select('donghuaId donghuaSlug episodeNumber title thumbnail accessType coinType coinPrice createdAt')
+        .lean(),
+      User.find()
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .select('displayName mobileNumber email blocked createdAt silverBalance goldBalance coinBalance')
+        .lean(),
+      CoinPurchase.find()
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .select('orderId userId packageName coins amount currency status createdAt')
+        .lean(),
+      EpisodeUnlock.find()
+        .sort({ unlockedAt: -1 })
+        .limit(6)
+        .select('userId targetType title coinType coinsSpent unlockedAt')
+        .lean(),
+      Comment.find()
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .select('authorName content targetType targetId createdAt')
+        .lean(),
+      User.find({
+        createdAt: { $gte: start || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+      })
+        .select('createdAt')
+        .lean(),
+      EpisodeUnlock.find({
+        unlockedAt: { $gte: start || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+      })
+        .select('unlockedAt')
+        .lean(),
+      CoinPurchase.find({
+        status: 'completed',
+        createdAt: { $gte: start || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+      })
+        .select('createdAt')
+        .lean(),
+    ]);
+
+    const activeUsers = Math.max(0, totalUsers - blockedUsers);
+    const totalRevenueInr = Number(revenueAgg?.[0]?.revenueInr || 0);
+
+    let silverEarned = 0;
+    let goldPurchased = Number(revenueAgg?.[0]?.totalCoinsPurchased || 0);
+    let coinsSpent = 0;
+    for (const row of coinTxAgg) {
+      if (row._id.type === 'ad_reward' && row._id.coinType === 'silver') {
+        silverEarned += row.totalCoins;
+      }
+      if (row._id.type === 'spend') {
+        coinsSpent += row.totalCoins;
+      }
+    }
+
+    // Top Genres & Languages from real Donghua + Movies
+    const genreCounts = new Map();
+    const languageCounts = new Map();
+    const [dMeta, mMeta] = allContentMeta;
+    for (const doc of [...dMeta, ...mMeta]) {
+      for (const g of doc.genres || []) {
+        const clean = String(g || '').trim();
+        if (clean) genreCounts.set(clean, (genreCounts.get(clean) || 0) + 1);
+      }
+      for (const l of doc.languages || []) {
+        const clean = String(l || '').trim();
+        if (clean) languageCounts.set(clean, (languageCounts.get(clean) || 0) + 1);
+      }
+    }
+    const topGenres = [...genreCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, count]) => ({ name, count }));
+    const topLanguages = [...languageCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, count]) => ({ name, count }));
+
+    // Enrich latest episodes with Donghua title/poster
+    const epDonghuaIds = [
+      ...new Set(latestEpisodesRaw.map((e) => String(e.donghuaId || '')).filter(isValidObjectId)),
+    ];
+    const epDonghuas = epDonghuaIds.length
+      ? await Donghua.find({ _id: { $in: epDonghuaIds } }).select('title slug poster').lean()
+      : [];
+    const epDonghuaMap = new Map(epDonghuas.map((d) => [String(d._id), d]));
+
+    // Enrich latest purchases with User displayName
+    const purchaseUserIds = [
+      ...new Set(latestPurchasesRaw.map((p) => String(p.userId || '')).filter(isValidObjectId)),
+    ];
+    const purchaseUsers = purchaseUserIds.length
+      ? await User.find({ _id: { $in: purchaseUserIds } }).select('displayName mobileNumber').lean()
+      : [];
+    const purchaseUserMap = new Map(purchaseUsers.map((u) => [String(u._id), u]));
+
+    // 7-day trend buckets
+    const dayBuckets = new Map();
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+      const key = d.toISOString().slice(0, 10);
+      const label = d.toLocaleDateString('en-US', { weekday: 'short' });
+      dayBuckets.set(key, { key, label, registrations: 0, unlocks: 0, purchases: 0 });
+    }
+    for (const u of recentUsersForTrend) {
+      const k = new Date(u.createdAt).toISOString().slice(0, 10);
+      if (dayBuckets.has(k)) dayBuckets.get(k).registrations += 1;
+    }
+    for (const ul of recentUnlocksForTrend) {
+      const k = new Date(ul.unlockedAt).toISOString().slice(0, 10);
+      if (dayBuckets.has(k)) dayBuckets.get(k).unlocks += 1;
+    }
+    for (const p of recentPurchasesForTrend) {
+      const k = new Date(p.createdAt).toISOString().slice(0, 10);
+      if (dayBuckets.has(k)) dayBuckets.get(k).purchases += 1;
+    }
+
+    res.json({
+      period,
+      needsAttention: {
+        pendingPayments: pendingPaymentsCount,
+        failedPayments: failedPaymentsCount,
+        blockedUsers,
+        securityAlerts: failedAuditCount,
+      },
+      overview: {
+        totalUsers,
+        activeUsers,
+        blockedUsers,
+        newUsersInPeriod,
+        totalDonghua,
+        ongoingDonghua,
+        completedDonghua,
+        totalMovies,
+        totalEpisodes,
+        freeEpisodes,
+        premiumEpisodes: premiumGoldEpisodes + premiumSilverEpisodes,
+        totalComments,
+        totalUnlocks,
+        adClaimsCount: adVerifiedCount,
+        silverEarned,
+        goldPurchased,
+        coinsSpent,
+        totalRevenueInr,
+      },
+      charts: {
+        contentAccess: {
+          free: freeEpisodes + freeMovies,
+          premiumGold: premiumGoldEpisodes + premiumGoldMovies,
+          premiumSilver: premiumSilverEpisodes + premiumSilverMovies,
+        },
+        paymentStatus: {
+          completed: completedPaymentsCount,
+          pending: pendingPaymentsCount,
+          failed: failedPaymentsCount,
+          cancelled: cancelledPaymentsCount,
+        },
+        coinEconomy: {
+          silverEarned,
+          goldPurchased,
+          coinsSpent,
+        },
+        topGenres,
+        topLanguages,
+        activityTrend: [...dayBuckets.values()],
+      },
+      hotContent: {
+        topDonghua: topDonghuaRaw.map((d) => ({
+          id: String(d._id),
+          slug: d.slug,
+          title: d.title,
+          poster: d.poster || '/posters/placeholder.svg',
+          rating: d.rating || 8.5,
+          episodeCount: d.episodeCount || 0,
+          status: d.status || 'Ongoing',
+        })),
+        topMovies: topMoviesRaw.map((m) => ({
+          id: String(m._id),
+          slug: m.slug,
+          title: m.title,
+          poster: m.poster || '/posters/placeholder.svg',
+          rating: m.rating || 8.5,
+          accessType: m.accessType || 'free',
+          coinPrice: m.coinPrice || 0,
+        })),
+        latestEpisodes: latestEpisodesRaw.map((e) => {
+          const d = epDonghuaMap.get(String(e.donghuaId));
+          return {
+            id: String(e._id),
+            donghuaId: String(e.donghuaId),
+            donghuaTitle: d?.title || e.donghuaSlug,
+            poster: e.thumbnail || d?.poster || '/posters/placeholder.svg',
+            episodeNumber: e.episodeNumber,
+            title: e.title,
+            accessType: e.accessType || 'free',
+            coinPrice: e.coinPrice || 0,
+            createdAt: e.createdAt,
+          };
+        }),
+      },
+      latestActivity: {
+        users: latestUsersRaw.map((u) => ({
+          id: String(u._id),
+          displayName: u.displayName || 'Donghua Fan',
+          mobileNumber: u.mobileNumber,
+          blocked: Boolean(u.blocked),
+          silverBalance: u.silverBalance || 0,
+          goldBalance: u.goldBalance ?? u.coinBalance ?? 0,
+          createdAt: u.createdAt,
+        })),
+        purchases: latestPurchasesRaw.map((p) => {
+          const u = purchaseUserMap.get(String(p.userId));
+          return {
+            orderId: p.orderId,
+            userId: String(p.userId),
+            userName: u?.displayName || u?.mobileNumber || 'User',
+            packageName: p.packageName,
+            coins: p.coins,
+            amount: p.amount,
+            currency: p.currency || 'INR',
+            status: p.status,
+            createdAt: p.createdAt,
+          };
+        }),
+        unlocks: latestUnlocksRaw.map((u) => ({
+          id: String(u._id),
+          title: u.title,
+          targetType: u.targetType,
+          coinType: u.coinType,
+          coinsSpent: u.coinsSpent,
+          unlockedAt: u.unlockedAt,
+        })),
+        comments: latestCommentsRaw.map((c) => ({
+          id: String(c._id),
+          authorName: c.authorName,
+          content: c.content,
+          targetType: c.targetType,
+          createdAt: c.createdAt,
+        })),
+      },
+    });
+  } catch (err) {
+    console.error('Admin dashboard analytics error:', err);
+    res.status(500).json({ error: 'Failed to load dashboard analytics' });
+  }
+});
+
 /**
  * GET /api/admin/lookup?title=...
  * Searches AniList (Chinese Donghua, countryOfOrigin: CN) to help pre-fill form fields.

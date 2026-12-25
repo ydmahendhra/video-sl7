@@ -304,6 +304,15 @@ export const api = {
     return request('/admin/stats');
   },
 
+  getAdminDashboardAnalytics(params = {}) {
+    const qs = new URLSearchParams();
+    if (params.period) qs.set('period', params.period);
+    if (params.startDate) qs.set('startDate', params.startDate);
+    if (params.endDate) qs.set('endDate', params.endDate);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request(`/admin/dashboard-analytics${suffix}`);
+  },
+
   getAdminDonghua() {
     return request('/admin/donghua');
   },
