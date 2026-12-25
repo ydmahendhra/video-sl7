@@ -414,30 +414,10 @@ export default function UserPage() {
                 </p>
               </div>
               <div className="inline-flex rounded-xl border border-[#1C2640] bg-[#030407] p-1">
-                <button
-                  type="button"
-                  onClick={() => setPaymentCountry('IN')}
-                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                    paymentCountry === 'IN'
-                      ? 'bg-[#1558C9] text-white'
-                      : 'text-[#94A3C0] hover:text-white'
-                  }`}
-                >
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#1558C9] px-3 py-1.5 text-xs font-bold text-white">
                   <CreditCard className="h-3.5 w-3.5 text-amber-300" />
                   India (INR ₹)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentCountry('LK')}
-                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                    paymentCountry === 'LK'
-                      ? 'bg-[#1558C9] text-white'
-                      : 'text-[#94A3C0] hover:text-white'
-                  }`}
-                >
-                  <Globe className="h-3.5 w-3.5 text-amber-300" />
-                  Sri Lanka ({sriLankaCurrency})
-                </button>
+                </span>
               </div>
             </div>
 
@@ -448,12 +428,7 @@ export default function UserPage() {
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
-                  const displayPrice =
-                    paymentCountry === 'LK'
-                      ? sriLankaCurrency === 'USD'
-                        ? `$${Number(pkg.priceUsd || pkg.priceInr / 84).toFixed(2)}`
-                        : `LKR ${Number(pkg.priceLkr || Math.round(pkg.priceInr * 3.55)).toLocaleString()}`
-                      : `₹${Number(pkg.priceInr).toLocaleString()}`;
+                  const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
                   const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
                   const isBestValue = pkg.badge === 'Best Value' || Number(pkg.priceInr) === 119;

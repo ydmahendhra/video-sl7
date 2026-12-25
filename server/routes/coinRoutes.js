@@ -1153,7 +1153,7 @@ router.post('/orders', requireAuth, async (req, res) => {
     }
 
     const packageId = String(req.body?.packageId || '').trim();
-    const paymentCountry = req.body?.paymentCountry === 'LK' ? 'LK' : 'IN';
+    const paymentCountry = 'IN';
     if (!mongoose.Types.ObjectId.isValid(packageId)) {
       return res.status(400).json({ error: 'Please select a valid coin package.' });
     }
@@ -1163,11 +1163,8 @@ router.post('/orders', requireAuth, async (req, res) => {
       getEffectivePaymentConfig(),
     ]);
 
-    if (paymentCountry === 'IN' && !config.indiaEnabled) {
-      return res.status(503).json({ error: 'India payments are currently paused by the Admin.' });
-    }
-    if (paymentCountry === 'LK' && !config.sriLankaEnabled) {
-      return res.status(503).json({ error: 'Sri Lanka payments are currently paused by the Admin.' });
+    if (!config.indiaEnabled) {
+      return res.status(503).json({ error: 'Payments are currently paused by the Admin.' });
     }
 
     const pkg = await CoinPackage.findOne({ _id: packageId, active: true }).lean();
@@ -1175,19 +1172,8 @@ router.post('/orders', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Selected coin package is not available.' });
     }
 
-    const currencyMeta =
-      paymentCountry === 'LK'
-        ? config.sriLankaCurrency === 'LKR'
-          ? { currency: 'LKR', currencyCode: '144' }
-          : { currency: 'USD', currencyCode: '840' }
-        : { currency: 'INR', currencyCode: '356' };
-
-    const orderAmount =
-      currencyMeta.currency === 'LKR'
-        ? resolvePackageLkrPrice(pkg, config.lkrExchangeRate)
-        : currencyMeta.currency === 'USD'
-          ? resolvePackageUsdPrice(pkg, config.usdExchangeRate)
-          : Number(pkg.priceInr);
+    const currencyMeta = { currency: 'INR', currencyCode: '356' };
+    const orderAmount = Number(pkg.priceInr);
 
     const ts = Date.now().toString(36).toUpperCase();
     const randA = crypto.randomBytes(4).toString('hex').toUpperCase();

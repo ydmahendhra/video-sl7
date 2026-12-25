@@ -294,7 +294,7 @@ export default function AdminPaymentsTab({ onNotice }) {
           <div>
             <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-[#D4FF24]" />
-              Cashfree Payment Gateway Settings (India &amp; Sri Lanka)
+              Payment Gateway Settings (India — INR)
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
               Cashfree is the active payment gateway. Store Cashfree API credentials in backend environment variables only.
@@ -337,20 +337,6 @@ export default function AdminPaymentsTab({ onNotice }) {
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Sri Lanka Currency
-                </label>
-                <select
-                  value={config.sriLankaCurrency}
-                  onChange={(e) => setConfig((c) => ({ ...c, sriLankaCurrency: e.target.value }))}
-                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
-                >
-                  <option value="USD">USD (US Dollar)</option>
-                  <option value="LKR">LKR (Sri Lankan Rupee)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
                   Order Expiry (Mins)
                 </label>
                 <input
@@ -365,58 +351,15 @@ export default function AdminPaymentsTab({ onNotice }) {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  USD Rate (₹ per $1)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  step="0.5"
-                  value={config.usdExchangeRate}
-                  onChange={(e) =>
-                    setConfig((c) => ({ ...c, usdExchangeRate: Number(e.target.value || 84) }))
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  LKR Rate (LKR per ₹1)
-                </label>
-                <input
-                  type="number"
-                  min={0.1}
-                  max={100}
-                  step="0.05"
-                  value={config.lkrExchangeRate}
-                  onChange={(e) =>
-                    setConfig((c) => ({ ...c, lkrExchangeRate: Number(e.target.value || 3.55) }))
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 items-end">
-                <label className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#030407] px-3 py-2.5 cursor-pointer select-none">
+              <div className="flex items-end">
+                <label className="flex w-full items-center gap-2 rounded-xl border border-white/15 bg-[#030407] px-3 py-2.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={config.indiaEnabled}
                     onChange={(e) => setConfig((c) => ({ ...c, indiaEnabled: e.target.checked }))}
                     className="h-4 w-4 accent-[#1558C9]"
                   />
-                  <span className="text-xs font-semibold text-white">India (IN)</span>
-                </label>
-                <label className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#030407] px-3 py-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={config.sriLankaEnabled}
-                    onChange={(e) => setConfig((c) => ({ ...c, sriLankaEnabled: e.target.checked }))}
-                    className="h-4 w-4 accent-[#1558C9]"
-                  />
-                  <span className="text-xs font-semibold text-white">Sri Lanka (LK)</span>
+                  <span className="text-xs font-semibold text-white">India (INR) Enabled</span>
                 </label>
               </div>
             </div>

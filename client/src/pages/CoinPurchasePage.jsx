@@ -224,40 +224,15 @@ export default function CoinPurchasePage() {
               Select a Coin Package
             </h2>
             <p className="mt-0.5 text-xs text-[#8496B8]">
-              {paymentCountry === 'LK'
-                ? `Sri Lanka — International Payment (${sriLankaCurrency})`
-                : 'India — INR ₹'}
+              India — INR ₹
             </p>
           </div>
 
-          {/* Country Selector: India & Sri Lanka */}
           <div className="inline-flex rounded-xl border border-[#1C2640] bg-[#0B0E17] p-1">
-            <button
-              type="button"
-              disabled={paymentConfig?.indiaEnabled === false}
-              onClick={() => setPaymentCountry('IN')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-40 ${
-                paymentCountry === 'IN'
-                  ? 'bg-[#1558C9] text-white shadow-sm'
-                  : 'text-[#94A3C0] hover:text-white'
-              }`}
-            >
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1558C9] px-3.5 py-2 text-xs font-extrabold text-white shadow-sm">
               <CreditCard className="h-3.5 w-3.5 text-[#D4FF24]" />
               India (INR ₹)
-            </button>
-            <button
-              type="button"
-              disabled={paymentConfig?.sriLankaEnabled === false}
-              onClick={() => setPaymentCountry('LK')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-40 ${
-                paymentCountry === 'LK'
-                  ? 'bg-[#1558C9] text-white shadow-sm'
-                  : 'text-[#94A3C0] hover:text-white'
-              }`}
-            >
-              <Globe className="h-3.5 w-3.5 text-[#D4FF24]" />
-              Sri Lanka ({sriLankaCurrency})
-            </button>
+            </span>
           </div>
         </div>
 
