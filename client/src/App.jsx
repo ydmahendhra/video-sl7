@@ -51,7 +51,10 @@ function WatchAdCompleteHandler() {
         if (cancelled) return;
         const status = data?.status || 'error';
         const sid = data?.sessionId ? `&sessionId=${encodeURIComponent(data.sessionId)}` : '';
-        navigate(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sid}`, {
+        const pid = data?.providerIndex
+          ? `&providerIndex=${encodeURIComponent(data.providerIndex)}`
+          : '';
+        navigate(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sid}${pid}`, {
           replace: true,
         });
       } catch {
@@ -260,6 +263,14 @@ export default function App() {
               element={
                 <AdminRoute>
                   <AdminPage activeTab="payments" />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/security"
+              element={
+                <AdminRoute>
+                  <AdminPage activeTab="security" />
                 </AdminRoute>
               }
             />

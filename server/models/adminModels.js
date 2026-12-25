@@ -15,9 +15,29 @@ const adminSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true },
     displayName: { type: String, default: 'Administrator', trim: true },
     role: { type: String, default: 'admin', enum: ['admin'], immutable: true },
+    tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true, collection: 'admins' }
 );
+
+const adminAuditLogSchema = new mongoose.Schema(
+  {
+    action: { type: String, required: true, trim: true, index: true },
+    status: { type: String, enum: ['success', 'failed', 'blocked'], default: 'success', index: true },
+    actorId: { type: String, default: '', trim: true },
+    actorMobile: { type: String, default: '', trim: true },
+    actorName: { type: String, default: '', trim: true },
+    targetType: { type: String, default: '', trim: true },
+    targetId: { type: String, default: '', trim: true },
+    details: { type: String, default: '', trim: true, maxlength: 1000 },
+    ip: { type: String, default: '', trim: true },
+    userAgent: { type: String, default: '', trim: true },
+  },
+  { timestamps: true, collection: 'adminAuditLogs' }
+);
+
+adminAuditLogSchema.index({ createdAt: -1 });
+adminAuditLogSchema.index({ action: 1, createdAt: -1 });
 
 const donghuaSchema = new mongoose.Schema(
   {
@@ -44,6 +64,7 @@ const donghuaSchema = new mongoose.Schema(
 );
 
 donghuaSchema.index({ featured: -1, createdAt: -1 });
+donghuaSchema.index({ popular: -1, featured: -1, createdAt: -1 });
 donghuaSchema.index({ status: 1, featured: -1, createdAt: -1 });
 donghuaSchema.index({ popular: 1, featured: -1, createdAt: -1 });
 
@@ -165,13 +186,22 @@ const paymentConfigSchema = new mongoose.Schema(
     watchAdEnabled1: { type: Boolean, default: true },
     watchAdEnabled2: { type: Boolean, default: true },
     watchAdEnabled3: { type: Boolean, default: true },
+    adCooldownMinutes1: { type: Number, default: 60, min: 0, max: 10080 },
+    adCooldownMinutes2: { type: Number, default: 60, min: 0, max: 10080 },
+    adCooldownMinutes3: { type: Number, default: 60, min: 0, max: 10080 },
     watchAdDestinationKey: { type: String, default: '', trim: true },
     silverRewardPerAd: { type: Number, default: 5, min: 1, max: 1000 },
+    adReward1: { type: Number, default: 0, min: 0, max: 1000 },
+    adReward2: { type: Number, default: 0, min: 0, max: 1000 },
+    adReward3: { type: Number, default: 0, min: 0, max: 1000 },
     adMinWatchSeconds: { type: Number, default: 15, min: 5, max: 180 },
     adCooldownSeconds: { type: Number, default: 0, min: 0, max: 3600 },
     adCycleCooldownHours: { type: Number, default: 12, min: 0, max: 72 },
+    adCooldownMinutes1: { type: Number, default: 720, min: 0, max: 10080 },
+    adCooldownMinutes2: { type: Number, default: 720, min: 0, max: 10080 },
+    adCooldownMinutes3: { type: Number, default: 720, min: 0, max: 10080 },
     adDailyLimit: { type: Number, default: 6, min: 1, max: 500 },
-    adConfigVersion: { type: Number, default: 2 },
+    adConfigVersion: { type: Number, default: 3 },
   },
   { timestamps: true, collection: 'paymentConfig' }
 );
@@ -180,6 +210,7 @@ function getAdminModels() {
   const db = getAdminDb();
   return {
     Admin: db.models.Admin || db.model('Admin', adminSchema),
+    AdminAuditLog: db.models.AdminAuditLog || db.model('AdminAuditLog', adminAuditLogSchema),
     Donghua: db.models.Donghua || db.model('Donghua', donghuaSchema),
     DonghuaMovie: db.models.DonghuaMovie || db.model('DonghuaMovie', donghuaMovieSchema),
     Episode: db.models.Episode || db.model('Episode', episodeSchema),

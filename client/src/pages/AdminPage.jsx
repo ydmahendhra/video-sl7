@@ -26,6 +26,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import AdminUserDetailView from '../components/AdminUserDetailView';
 import AdminPaymentsTab from '../components/AdminPaymentsTab';
+import AdminSecurityLogsTab from '../components/AdminSecurityLogsTab';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -35,6 +36,7 @@ const TABS = [
   { id: 'media', label: 'Media', icon: ImagePlus },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'payments', label: 'Payments', icon: CreditCard },
+  { id: 'security', label: 'Security Logs', icon: ShieldCheck },
 ];
 
 const EMPTY_DONGHUA_FORM = {
@@ -2112,6 +2114,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       )}
 
       {tab === 'payments' && <AdminPaymentsTab onNotice={showNotice} />}
+
+      {tab === 'security' && <AdminSecurityLogsTab onNotice={showNotice} />}
     </main>
   );
 }

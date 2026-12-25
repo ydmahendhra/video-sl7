@@ -2,9 +2,11 @@ const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const multer = require('multer');
+const rateLimit = require('express-rate-limit');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { requireAdmin, sanitizeAccount } = require('../middleware/auth');
+const { csrfOriginGuard, escapeRegex, logAdminAudit } = require('../middleware/security');
 const {
   serializeDonghua,
   serializeMovie,
@@ -32,7 +34,49 @@ const { creditUserCoins, debitUserCoins } = require('../utils/coinService');
 
 const router = express.Router();
 
+const adminApiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many admin API requests. Please slow down.' },
+});
+
+router.use(adminApiLimiter);
+router.use(csrfOriginGuard);
 router.use(requireAdmin);
+
+// Automatic audit trail for every mutating Admin operation
+router.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    return next();
+  }
+  res.on('finish', () => {
+    const ok = res.statusCode >= 200 && res.statusCode < 400;
+    const cleanPath = String(req.path || '/').replace(/\/[0-9a-fA-F]{24}/g, '/:id');
+    const action = `${req.method.toLowerCase()} ${cleanPath}`;
+    let details = '';
+    if (cleanPath === '/users/:id/coins' && req.body) {
+      details = `${req.body.operation === 'deduct' ? 'Deduct' : 'Add'} ${req.body.coins || 0} ${req.body.coinType || 'gold'} coins`;
+    } else if (cleanPath === '/payment-config') {
+      details = 'Updated Cashfree & Smart Link Ad configuration';
+    } else if (req.body?.title) {
+      details = `Title: ${String(req.body.title).slice(0, 80)}`;
+    } else if (req.body?.name) {
+      details = `Name: ${String(req.body.name).slice(0, 80)}`;
+    }
+    logAdminAudit({
+      action,
+      status: ok ? 'success' : 'failed',
+      req,
+      account: req.account,
+      targetType: cleanPath.split('/')[1] || 'admin',
+      targetId: req.params?.id || '',
+      details: details || `HTTP ${res.statusCode}`,
+    });
+  });
+  next();
+});
 
 function isValidObjectId(value) {
   return mongoose.Types.ObjectId.isValid(String(value || ''));
@@ -819,6 +863,25 @@ router.get('/media', async (req, res) => {
   }
 });
 
+function isValidImageMagicBytes(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) return false;
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return true;
+  // PNG: 89 50 4E 47
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return true;
+  // GIF: 47 49 46 38
+  if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38) return true;
+  // WEBP: RIFF....WEBP
+  if (
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return true;
+  }
+  return false;
+}
+
 router.post('/media/upload', (req, res) => {
   imageUpload.single('image')(req, res, async (err) => {
     if (err) {
@@ -826,6 +889,9 @@ router.post('/media/upload', (req, res) => {
     }
     if (!req.file) {
       return res.status(400).json({ error: 'No image file provided.' });
+    }
+    if (!isValidImageMagicBytes(req.file.buffer)) {
+      return res.status(400).json({ error: 'Invalid or corrupted image file signature.' });
     }
 
     try {
@@ -1677,9 +1743,21 @@ router.get('/payment-config', async (req, res) => {
       watchAdEnabled3: doc?.watchAdEnabled3 !== undefined ? Boolean(doc.watchAdEnabled3) : true,
       watchAdDestinationKey,
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
+      adReward1: Number(doc?.adReward1 ?? 0),
+      adReward2: Number(doc?.adReward2 ?? 0),
+      adReward3: Number(doc?.adReward3 ?? 0),
       adMinWatchSeconds: Number(doc?.adMinWatchSeconds) || 15,
       adCooldownSeconds: Number(doc?.adCooldownSeconds ?? 0),
       adCycleCooldownHours: Number(doc?.adCycleCooldownHours ?? 12),
+      adCooldownMinutes1: Number(
+        doc?.adCooldownMinutes1 ?? Math.round(Number(doc?.adCycleCooldownHours ?? 12) * 60)
+      ),
+      adCooldownMinutes2: Number(
+        doc?.adCooldownMinutes2 ?? Math.round(Number(doc?.adCycleCooldownHours ?? 12) * 60)
+      ),
+      adCooldownMinutes3: Number(
+        doc?.adCooldownMinutes3 ?? Math.round(Number(doc?.adCycleCooldownHours ?? 12) * 60)
+      ),
       adDailyLimit: Number(doc?.adDailyLimit) || 6,
       envSecrets: getCashfreeEnvStatus(),
     });
@@ -1724,6 +1802,9 @@ router.put('/payment-config', async (req, res) => {
       1000,
       Math.max(1, Math.floor(Number(req.body?.silverRewardPerAd) || 5))
     );
+    const adReward1 = Math.min(1000, Math.max(0, Math.floor(Number(req.body?.adReward1 ?? 0))));
+    const adReward2 = Math.min(1000, Math.max(0, Math.floor(Number(req.body?.adReward2 ?? 0))));
+    const adReward3 = Math.min(1000, Math.max(0, Math.floor(Number(req.body?.adReward3 ?? 0))));
     const adMinWatchSeconds = Math.min(
       180,
       Math.max(5, Math.floor(Number(req.body?.adMinWatchSeconds) || 15))
@@ -1735,6 +1816,19 @@ router.put('/payment-config', async (req, res) => {
     const adCycleCooldownHours = Math.min(
       72,
       Math.max(0, Number(req.body?.adCycleCooldownHours ?? 12))
+    );
+    const defaultCooldownMinutes = Math.round(adCycleCooldownHours * 60);
+    const adCooldownMinutes1 = Math.min(
+      10080,
+      Math.max(0, Math.floor(Number(req.body?.adCooldownMinutes1 ?? defaultCooldownMinutes)))
+    );
+    const adCooldownMinutes2 = Math.min(
+      10080,
+      Math.max(0, Math.floor(Number(req.body?.adCooldownMinutes2 ?? defaultCooldownMinutes)))
+    );
+    const adCooldownMinutes3 = Math.min(
+      10080,
+      Math.max(0, Math.floor(Number(req.body?.adCooldownMinutes3 ?? defaultCooldownMinutes)))
     );
     const adDailyLimit = Math.min(
       500,
@@ -1770,11 +1864,17 @@ router.put('/payment-config', async (req, res) => {
           watchAdEnabled3,
           watchAdDestinationKey,
           silverRewardPerAd,
+          adReward1,
+          adReward2,
+          adReward3,
           adMinWatchSeconds,
           adCooldownSeconds,
           adCycleCooldownHours,
+          adCooldownMinutes1,
+          adCooldownMinutes2,
+          adCooldownMinutes3,
           adDailyLimit,
-          adConfigVersion: 2,
+          adConfigVersion: 3,
         },
       },
       { upsert: true, new: true }
@@ -1800,15 +1900,69 @@ router.put('/payment-config', async (req, res) => {
       watchAdEnabled3: updated.watchAdEnabled3 !== undefined ? Boolean(updated.watchAdEnabled3) : true,
       watchAdDestinationKey: updated.watchAdDestinationKey || '',
       silverRewardPerAd: Number(updated.silverRewardPerAd) || 5,
+      adReward1: Number(updated.adReward1 ?? 0),
+      adReward2: Number(updated.adReward2 ?? 0),
+      adReward3: Number(updated.adReward3 ?? 0),
       adMinWatchSeconds: Number(updated.adMinWatchSeconds) || 15,
       adCooldownSeconds: Number(updated.adCooldownSeconds ?? 0),
       adCycleCooldownHours: Number(updated.adCycleCooldownHours ?? 12),
+      adCooldownMinutes1: Number(updated.adCooldownMinutes1 ?? 720),
+      adCooldownMinutes2: Number(updated.adCooldownMinutes2 ?? 720),
+      adCooldownMinutes3: Number(updated.adCooldownMinutes3 ?? 720),
       adDailyLimit: Number(updated.adDailyLimit) || 6,
       envSecrets: getCashfreeEnvStatus(),
     });
   } catch (err) {
     console.error('Update payment config error:', err);
     res.status(500).json({ error: 'Failed to update Cashfree payment settings' });
+  }
+});
+
+router.get('/audit-logs', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 30));
+    const statusFilter = String(req.query.status || '').trim();
+    const actionFilter = String(req.query.action || '').trim();
+
+    const query = {};
+    if (['success', 'failed', 'blocked'].includes(statusFilter)) {
+      query.status = statusFilter;
+    }
+    if (actionFilter) {
+      query.action = new RegExp(escapeRegex(actionFilter), 'i');
+    }
+
+    const { AdminAuditLog } = getAdminModels();
+    const [logs, total] = await Promise.all([
+      AdminAuditLog.find(query)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      AdminAuditLog.countDocuments(query),
+    ]);
+
+    res.json({
+      page,
+      limit,
+      total,
+      logs: logs.map((l) => ({
+        id: String(l._id),
+        action: l.action,
+        status: l.status,
+        actorMobile: l.actorMobile || '',
+        actorName: l.actorName || '',
+        targetType: l.targetType || '',
+        targetId: l.targetId || '',
+        details: l.details || '',
+        ip: l.ip || '',
+        createdAt: l.createdAt,
+      })),
+    });
+  } catch (err) {
+    console.error('Get admin audit logs error:', err);
+    res.status(500).json({ error: 'Failed to load admin activity logs' });
   }
 });
 

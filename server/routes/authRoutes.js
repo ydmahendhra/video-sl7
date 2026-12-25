@@ -6,20 +6,35 @@ const { getUserModels } = require('../models/userModels');
 const {
   clearAuthCookie,
   requireAuth,
+  resolveAccountFromReq,
+  revokeAccountTokens,
   sanitizeAccount,
   setAuthCookie,
   signAuthToken,
 } = require('../middleware/auth');
+const { csrfOriginGuard, logAdminAudit } = require('../middleware/security');
 
 const router = express.Router();
 
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many failed login attempts. Please try again in 15 minutes.' },
+});
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 30,
+  max: 25,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many authentication attempts. Please try again later.' },
 });
+
+const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+const ACCOUNT_LOCKOUT_MS = 15 * 60 * 1000;
 
 function normalizeMobile(raw) {
   return String(raw || '').replace(/[\s\-()]/g, '').trim();
@@ -33,7 +48,7 @@ function isValidMobile(mobile) {
  * POST /api/auth/login
  * Common login endpoint for both Admin and normal Users.
  */
-router.post('/login', authLimiter, async (req, res) => {
+router.post('/login', csrfOriginGuard, loginLimiter, async (req, res) => {
   try {
     const mobileNumber = normalizeMobile(req.body?.mobileNumber);
     const password = String(req.body?.password || '');
@@ -43,28 +58,100 @@ router.post('/login', authLimiter, async (req, res) => {
     }
 
     const { Admin } = getAdminModels();
-    const { User } = getUserModels();
+    const { User, LoginAttempt } = getUserModels();
+
+    const now = new Date();
+    const attemptDoc = await LoginAttempt.findOne({ mobileNumber }).lean();
+    if (attemptDoc?.lockedUntil && new Date(attemptDoc.lockedUntil).getTime() > now.getTime()) {
+      const remainingMin = Math.max(
+        1,
+        Math.ceil((new Date(attemptDoc.lockedUntil).getTime() - now.getTime()) / 60000)
+      );
+      const isAdminTarget = Boolean(await Admin.exists({ mobileNumber }));
+      if (isAdminTarget) {
+        await logAdminAudit({
+          action: 'admin_login_locked',
+          status: 'blocked',
+          req,
+          targetType: 'admin',
+          targetId: mobileNumber,
+          details: `Blocked login attempt during ${remainingMin}m lockout`,
+        });
+      }
+      return res.status(429).json({
+        error: `Account temporarily locked due to multiple failed attempts. Try again in ${remainingMin} minute(s).`,
+      });
+    }
 
     // Check Admin database first, then User database
     let account = await Admin.findOne({ mobileNumber });
+    const isAdminAccount = Boolean(account);
     if (!account) {
       account = await User.findOne({ mobileNumber });
     }
 
     if (!account) {
+      await LoginAttempt.findOneAndUpdate(
+        { mobileNumber },
+        {
+          $inc: { failedCount: 1 },
+          $set: { lastFailedAt: now },
+        },
+        { upsert: true }
+      );
       return res.status(401).json({ error: 'Invalid mobile number or password.' });
     }
 
     const passwordMatches = await bcrypt.compare(password, account.passwordHash);
     if (!passwordMatches) {
+      const updatedAttempt = await LoginAttempt.findOneAndUpdate(
+        { mobileNumber },
+        {
+          $inc: { failedCount: 1 },
+          $set: { lastFailedAt: now },
+        },
+        { upsert: true, new: true }
+      );
+      if (updatedAttempt.failedCount >= MAX_FAILED_LOGIN_ATTEMPTS) {
+        await LoginAttempt.updateOne(
+          { _id: updatedAttempt._id },
+          { $set: { lockedUntil: new Date(now.getTime() + ACCOUNT_LOCKOUT_MS) } }
+        );
+      }
+      if (isAdminAccount) {
+        await logAdminAudit({
+          action: 'admin_login_failed',
+          status: 'failed',
+          req,
+          account: sanitizeAccount(account),
+          targetType: 'admin',
+          targetId: String(account._id),
+          details: `Failed Admin password attempt (${updatedAttempt.failedCount}/${MAX_FAILED_LOGIN_ATTEMPTS})`,
+        });
+      }
       return res.status(401).json({ error: 'Invalid mobile number or password.' });
     }
+
+    await LoginAttempt.deleteOne({ mobileNumber }).catch(() => {});
 
     const token = signAuthToken(account);
     setAuthCookie(res, token, req);
 
+    const sanitized = sanitizeAccount(account);
+    if (isAdminAccount) {
+      await logAdminAudit({
+        action: 'admin_login_success',
+        status: 'success',
+        req,
+        account: sanitized,
+        targetType: 'admin',
+        targetId: sanitized.id,
+        details: 'Admin signed in successfully',
+      });
+    }
+
     res.json({
-      user: sanitizeAccount(account),
+      user: sanitized,
     });
   } catch (err) {
     console.error('Login error:', err);
@@ -131,7 +218,26 @@ router.post('/register', authLimiter, async (req, res) => {
 /**
  * POST /api/auth/logout
  */
-router.post('/logout', (req, res) => {
+router.post('/logout', csrfOriginGuard, async (req, res) => {
+  try {
+    const account = await resolveAccountFromReq(req);
+    if (account) {
+      await revokeAccountTokens(account);
+      if (account.role === 'admin') {
+        await logAdminAudit({
+          action: 'admin_logout',
+          status: 'success',
+          req,
+          account,
+          targetType: 'admin',
+          targetId: account.id,
+          details: 'Admin logged out and revoked active tokens',
+        });
+      }
+    }
+  } catch {
+    // ignore errors during logout cleanup
+  }
   clearAuthCookie(res, req);
   res.json({ message: 'Logged out successfully.' });
 });

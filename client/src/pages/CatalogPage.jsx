@@ -24,6 +24,7 @@ export default function CatalogPage({
   const [typeFilter, setTypeFilter] = useState(mode);
   const [statusFilter, setStatusFilter] = useState(presetStatus);
   const [selectedGenre, setSelectedGenre] = useState('all');
+  const [visibleCount, setVisibleCount] = useState(24);
 
   useEffect(() => {
     setQuery(searchParams.get('q') || '');
@@ -36,6 +37,10 @@ export default function CatalogPage({
   useEffect(() => {
     setStatusFilter(presetStatus);
   }, [presetStatus]);
+
+  useEffect(() => {
+    setVisibleCount(24);
+  }, [typeFilter, statusFilter, selectedGenre, query]);
 
   useEffect(() => {
     let ignore = false;
@@ -195,11 +200,24 @@ export default function CatalogPage({
       {loading ? (
         <SkeletonGrid count={12} />
       ) : filteredItems.length > 0 ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {filteredItems.map((item) => (
-            <DonghuaCard key={`${item.contentType}-${item.id}`} item={item} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {filteredItems.slice(0, visibleCount).map((item) => (
+              <DonghuaCard key={`${item.contentType}-${item.id}`} item={item} />
+            ))}
+          </div>
+          {visibleCount < filteredItems.length && (
+            <div className="mt-8 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 24)}
+                className="rounded-full border border-[#1558C9]/50 bg-[#0B0E17] px-6 py-2.5 text-xs font-extrabold uppercase tracking-wider text-[#D4FF24] shadow-cardBlue transition hover:border-[#D4FF24] hover:bg-[#1558C9] hover:text-white"
+              >
+                Load More ({filteredItems.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <EmptyState
           title={query ? 'No matching results found' : emptyMessage}

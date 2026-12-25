@@ -90,6 +90,9 @@ export const api = {
   getBranding({ force = false } = {}) {
     return cachedGet('/branding', { ttlMs: 60 * 1000, force });
   },
+  getHomeData({ force = false } = {}) {
+    return cachedGet('/home', { ttlMs: 60 * 1000, force });
+  },
   getDonghuaList(params = {}) {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
@@ -236,8 +239,18 @@ export const api = {
     return request('/coins/ads/config');
   },
 
-  startAdReward() {
-    return request('/coins/ads/start', { method: 'POST' });
+  startAdReward(providerIndex) {
+    return request('/coins/ads/start', {
+      method: 'POST',
+      body: JSON.stringify(providerIndex ? { providerIndex } : {}),
+    });
+  },
+
+  cancelAdReward(providerIndex) {
+    return request('/coins/ads/cancel', {
+      method: 'POST',
+      body: JSON.stringify(providerIndex ? { providerIndex } : {}),
+    });
   },
 
   getActiveAdSession() {
@@ -561,5 +574,14 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+  },
+
+  getAdminAuditLogs({ page = 1, limit = 25, status = '', action = '' } = {}) {
+    const query = new URLSearchParams();
+    query.set('page', String(page));
+    query.set('limit', String(limit));
+    if (status) query.set('status', status);
+    if (action) query.set('action', action);
+    return request(`/admin/audit-logs?${query.toString()}`);
   },
 };

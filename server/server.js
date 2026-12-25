@@ -5,9 +5,11 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
 
 const { connectDatabases } = require('./config/db');
 const { ensureSeedData } = require('./scripts/seed');
+const { securityHeaders, sanitizeNoSqlInput } = require('./middleware/security');
 const authRoutes = require('./routes/authRoutes');
 const { router: publicRoutes } = require('./routes/publicRoutes');
 const watchRoutes = require('./routes/watchRoutes');
@@ -19,6 +21,18 @@ const mediaRoutes = require('./routes/mediaRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(securityHeaders);
+
+const globalApiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please slow down.' },
+});
 
 if (!process.env.VERCEL) {
   const uploadsDir = path.join(__dirname, 'uploads', 'videos');
@@ -43,7 +57,9 @@ app.use(
     },
   })
 );
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(sanitizeNoSqlInput);
+app.use('/api', globalApiLimiter);
 if (!process.env.VERCEL) {
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 }

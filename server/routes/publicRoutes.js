@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
 const { publicApiCache } = require('../utils/cache');
+const { escapeRegex } = require('../middleware/security');
 
 const router = express.Router();
 const PUBLIC_CACHE_TTL_MS = 30 * 1000;
@@ -163,12 +164,121 @@ router.get('/branding', async (req, res) => {
 });
 
 /**
+ * GET /api/home
+ * Fast, single-request homepage payload with field projections & caching.
+ */
+router.get('/home', async (req, res) => {
+  try {
+    const cached = publicApiCache.get('home_payload');
+    if (cached) {
+      setPublicCacheHeaders(res, 30, 300);
+      return res.json(cached);
+    }
+
+    const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+    const donghuaCardFields =
+      'slug title altTitle description genres releaseYear rating totalEpisodes episodeCount status subDub poster cover banner duration featured popular createdAt';
+    const movieCardFields =
+      'slug title altTitle description genres releaseYear rating duration subDub accessType coinType coinPrice videoProvider poster cover banner featured createdAt';
+
+    const [
+      featuredDonghua,
+      featuredMovies,
+      popularDonghuaRaw,
+      latestDonghuaRaw,
+      latestMoviesRaw,
+      recentEpisodesRaw,
+    ] = await Promise.all([
+      Donghua.find({ featured: true })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .select(donghuaCardFields)
+        .lean(),
+      DonghuaMovie.find({ featured: true })
+        .sort({ createdAt: -1 })
+        .limit(3)
+        .select(movieCardFields)
+        .lean(),
+      Donghua.find({ popular: true })
+        .sort({ featured: -1, createdAt: -1 })
+        .limit(6)
+        .select(donghuaCardFields)
+        .lean(),
+      Donghua.find()
+        .sort({ featured: -1, createdAt: -1 })
+        .limit(6)
+        .select(donghuaCardFields)
+        .lean(),
+      DonghuaMovie.find()
+        .sort({ featured: -1, createdAt: -1 })
+        .limit(6)
+        .select(movieCardFields)
+        .lean(),
+      Episode.find()
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .select('-sources -videoUrl -embedUrl -videoId')
+        .lean(),
+    ]);
+
+    const featuredCombined = [
+      ...featuredDonghua.map(serializeDonghua),
+      ...featuredMovies.map(serializeMovie),
+    ];
+    const heroItems = featuredCombined.length
+      ? featuredCombined.slice(0, 5)
+      : [...latestDonghuaRaw.map(serializeDonghua), ...latestMoviesRaw.map(serializeMovie)].slice(0, 5);
+
+    const popularDonghua = (popularDonghuaRaw.length ? popularDonghuaRaw : latestDonghuaRaw)
+      .slice(0, 6)
+      .map(serializeDonghua);
+
+    const movies = latestMoviesRaw.slice(0, 6).map(serializeMovie);
+
+    const donghuaIds = [...new Set(recentEpisodesRaw.map((e) => String(e.donghuaId)))];
+    const epDonghuas = donghuaIds.length
+      ? await Donghua.find({ _id: { $in: donghuaIds } })
+          .select('slug title poster cover')
+          .lean()
+      : [];
+    const donghuaMap = new Map(epDonghuas.map((d) => [String(d._id), serializeDonghua(d)]));
+
+    const recentEpisodes = recentEpisodesRaw
+      .map((ep) => {
+        const d = donghuaMap.get(String(ep.donghuaId));
+        if (!d) return null;
+        return {
+          ...serializeEpisodeMeta(ep),
+          donghuaTitle: d.title,
+          donghuaPoster: d.poster,
+          donghuaSlug: d.slug,
+        };
+      })
+      .filter(Boolean);
+
+    const payload = {
+      heroItems,
+      popularDonghua,
+      recentEpisodes,
+      movies,
+    };
+
+    publicApiCache.set('home_payload', payload, 60 * 1000);
+    setPublicCacheHeaders(res, 30, 300);
+    res.json(payload);
+  } catch (err) {
+    console.error('Get home payload error:', err);
+    res.status(500).json({ error: 'Failed to load homepage data' });
+  }
+});
+
+/**
  * GET /api/donghua
  */
 router.get('/donghua', async (req, res) => {
   try {
     const { Donghua } = getAdminModels();
-    const { status, featured, popular, search } = req.query;
+    const { status, featured, popular, search, page, limit } = req.query;
     const query = {};
 
     if (status && ['Ongoing', 'Completed'].includes(status)) {
@@ -177,7 +287,7 @@ router.get('/donghua', async (req, res) => {
     if (featured === 'true') query.featured = true;
     if (popular === 'true') query.popular = true;
     if (search) {
-      const regex = new RegExp(String(search).trim(), 'i');
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [
         { title: regex },
         { altTitle: regex },
@@ -186,7 +296,12 @@ router.get('/donghua', async (req, res) => {
       ];
     }
 
-    const cacheKey = search ? null : `donghua:${status || ''}:${featured || ''}:${popular || ''}`;
+    const parsedLimit = limit ? Math.min(100, Math.max(1, parseInt(limit, 10) || 24)) : 0;
+    const parsedPage = page ? Math.max(1, parseInt(page, 10) || 1) : 1;
+
+    const cacheKey = search
+      ? null
+      : `donghua:${status || ''}:${featured || ''}:${popular || ''}:${parsedPage}:${parsedLimit}`;
     if (cacheKey) {
       const cached = publicApiCache.get(cacheKey);
       if (cached) {
@@ -195,7 +310,11 @@ router.get('/donghua', async (req, res) => {
       }
     }
 
-    const list = await Donghua.find(query).sort({ featured: -1, createdAt: -1 }).lean();
+    let q = Donghua.find(query).sort({ featured: -1, createdAt: -1 });
+    if (parsedLimit > 0) {
+      q = q.skip((parsedPage - 1) * parsedLimit).limit(parsedLimit);
+    }
+    const list = await q.lean();
     const payload = list.map(serializeDonghua);
     if (cacheKey) {
       publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
@@ -253,7 +372,7 @@ router.get('/movies', async (req, res) => {
 
     if (featured === 'true') query.featured = true;
     if (search) {
-      const regex = new RegExp(String(search).trim(), 'i');
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
       query.$or = [
         { title: regex },
         { altTitle: regex },
@@ -393,7 +512,7 @@ router.get('/search', async (req, res) => {
       return res.json({ donghua: [], movies: [], results: [] });
     }
     const { Donghua, DonghuaMovie } = getAdminModels();
-    const regex = new RegExp(q, 'i');
+    const regex = new RegExp(escapeRegex(q), 'i');
     const query = {
       $or: [
         { title: regex },

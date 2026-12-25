@@ -3,8 +3,13 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 
 const COOKIE_NAME = 'donghua_token';
+let warnedMissingSecret = false;
 
 function getJwtSecret() {
+  if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production' && !warnedMissingSecret) {
+    warnedMissingSecret = true;
+    console.warn('SECURITY WARNING: JWT_SECRET is not set in production environment!');
+  }
   return process.env.JWT_SECRET || 'donghua-tamil-dev-secret-change-in-production';
 }
 
@@ -50,15 +55,32 @@ function sanitizeAccount(doc) {
 }
 
 function signAuthToken(account) {
+  const isAdmin = account.role === 'admin';
   return jwt.sign(
     {
       sub: String(account._id),
       role: account.role,
       mobileNumber: account.mobileNumber,
+      tv: Number(account.tokenVersion || 0),
     },
     getJwtSecret(),
-    { expiresIn: '7d' }
+    { expiresIn: isAdmin ? '12h' : '7d' }
   );
+}
+
+async function revokeAccountTokens(account) {
+  if (!account?.id || !account?.role) return;
+  try {
+    if (account.role === 'admin') {
+      const { Admin } = getAdminModels();
+      await Admin.updateOne({ _id: account.id }, { $inc: { tokenVersion: 1 } });
+    } else if (account.role === 'user') {
+      const { User } = getUserModels();
+      await User.updateOne({ _id: account.id }, { $inc: { tokenVersion: 1 } });
+    }
+  } catch {
+    // ignore revocation errors on logout
+  }
 }
 
 function isHttpsRequest(req) {
@@ -103,13 +125,19 @@ async function resolveAccountFromReq(req) {
     if (decoded.role === 'admin') {
       const { Admin } = getAdminModels();
       const admin = await Admin.findById(decoded.sub).select('-passwordHash').lean();
-      return admin ? sanitizeAccount(admin) : null;
+      if (!admin || Number(decoded.tv || 0) !== Number(admin.tokenVersion || 0)) {
+        return null;
+      }
+      return sanitizeAccount(admin);
     }
 
     if (decoded.role === 'user') {
       const { User } = getUserModels();
       const user = await User.findById(decoded.sub).select('-passwordHash').lean();
-      return user ? sanitizeAccount(user) : null;
+      if (!user || Number(decoded.tv || 0) !== Number(user.tokenVersion || 0)) {
+        return null;
+      }
+      return sanitizeAccount(user);
     }
 
     return null;
@@ -149,6 +177,7 @@ module.exports = {
   COOKIE_NAME,
   sanitizeAccount,
   signAuthToken,
+  revokeAccountTokens,
   setAuthCookie,
   clearAuthCookie,
   resolveAccountFromReq,

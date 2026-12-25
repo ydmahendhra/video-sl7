@@ -90,6 +90,8 @@ export default function HeroBanner({ items = [] }) {
       <img
         src={getOptimizedImageUrl(current.banner || current.cover || current.poster, 1280)}
         alt={current.title}
+        loading="eager"
+        fetchPriority="high"
         decoding="async"
         onError={(e) => handleImageFallback(e, current.poster || '/posters/placeholder.svg')}
         className="h-full w-full object-cover object-center transition-opacity duration-500"

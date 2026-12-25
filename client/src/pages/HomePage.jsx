@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Coins, Flame, Film, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -44,8 +44,9 @@ const SectionHeader = memo(function SectionHeader({
 
 export default function HomePage() {
   const { account } = useAuth();
-  const [donghuaList, setDonghuaList] = useState([]);
-  const [movieList, setMovieList] = useState([]);
+  const [heroItems, setHeroItems] = useState([]);
+  const [displayPopularDonghua, setDisplayPopularDonghua] = useState([]);
+  const [displayMovies, setDisplayMovies] = useState([]);
   const [recentEpisodes, setRecentEpisodes] = useState([]);
   const [continueWatching, setContinueWatching] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -57,15 +58,12 @@ export default function HomePage() {
       setLoading(true);
       setError('');
       try {
-        const [donghuas, movies, recent] = await Promise.all([
-          api.getDonghuaList(),
-          api.getMoviesList(),
-          api.getRecentEpisodes().catch(() => []),
-        ]);
-        if (!ignore) {
-          setDonghuaList(Array.isArray(donghuas) ? donghuas : []);
-          setMovieList(Array.isArray(movies) ? movies : []);
-          setRecentEpisodes(Array.isArray(recent) ? recent : []);
+        const home = await api.getHomeData();
+        if (!ignore && home) {
+          setHeroItems(Array.isArray(home.heroItems) ? home.heroItems : []);
+          setDisplayPopularDonghua(Array.isArray(home.popularDonghua) ? home.popularDonghua : []);
+          setDisplayMovies(Array.isArray(home.movies) ? home.movies : []);
+          setRecentEpisodes(Array.isArray(home.recentEpisodes) ? home.recentEpisodes : []);
         }
       } catch (err) {
         if (!ignore) setError(err.message || 'Unable to load Donghua catalog');
@@ -100,23 +98,6 @@ export default function HomePage() {
       ignore = true;
     };
   }, [account?.id]);
-
-  const heroItems = useMemo(() => {
-    const featuredItems = [
-      ...donghuaList.filter((item) => item.featured),
-      ...movieList.filter((item) => item.featured),
-    ];
-    return featuredItems.length
-      ? featuredItems.slice(0, 5)
-      : [...donghuaList, ...movieList].slice(0, 5);
-  }, [donghuaList, movieList]);
-
-  const displayPopularDonghua = useMemo(() => {
-    const popularDonghua = donghuaList.filter((item) => item.popular);
-    return (popularDonghua.length ? popularDonghua : donghuaList).slice(0, 6);
-  }, [donghuaList]);
-
-  const displayMovies = useMemo(() => movieList.slice(0, 6), [movieList]);
 
   return (
     <main className="mx-auto max-w-7xl space-y-12 px-4 pb-12 pt-6 sm:px-6 lg:px-8">

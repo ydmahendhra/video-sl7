@@ -73,7 +73,47 @@ async function getEffectivePaymentConfig() {
   const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
   const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds ?? 0))));
   const adCycleCooldownHours = Math.min(72, Math.max(0, Number(doc?.adCycleCooldownHours ?? 12)));
+  const defaultCooldownMinutes = Math.round(adCycleCooldownHours * 60);
+  const adCooldownMinutes1 = Math.min(
+    10080,
+    Math.max(0, Math.floor(Number(doc?.adCooldownMinutes1 ?? defaultCooldownMinutes)))
+  );
+  const adCooldownMinutes2 = Math.min(
+    10080,
+    Math.max(0, Math.floor(Number(doc?.adCooldownMinutes2 ?? defaultCooldownMinutes)))
+  );
+  const adCooldownMinutes3 = Math.min(
+    10080,
+    Math.max(0, Math.floor(Number(doc?.adCooldownMinutes3 ?? defaultCooldownMinutes)))
+  );
+  const adReward1 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward1 ?? 0)))) || silverRewardPerAd;
+  const adReward2 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward2 ?? 0)))) || silverRewardPerAd;
+  const adReward3 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward3 ?? 0)))) || silverRewardPerAd;
   const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 6)));
+
+  const adProviders = [
+    {
+      providerIndex: 1,
+      shortUrl: watchAdShortUrl1,
+      enabled: watchAdEnabled1,
+      rewardCoins: adReward1,
+      cooldownMinutes: adCooldownMinutes1,
+    },
+    {
+      providerIndex: 2,
+      shortUrl: watchAdShortUrl2,
+      enabled: watchAdEnabled2,
+      rewardCoins: adReward2,
+      cooldownMinutes: adCooldownMinutes2,
+    },
+    {
+      providerIndex: 3,
+      shortUrl: watchAdShortUrl3,
+      enabled: watchAdEnabled3,
+      rewardCoins: adReward3,
+      cooldownMinutes: adCooldownMinutes3,
+    },
+  ];
 
   const resolved = {
     gateway: 'razorpay',
@@ -89,11 +129,18 @@ async function getEffectivePaymentConfig() {
     adsEnabled,
     watchAdShortUrl: activeAdProviders[0]?.shortUrl || watchAdShortUrl,
     activeAdProviders,
+    adProviders,
     watchAdDestinationKey,
     silverRewardPerAd,
+    adReward1,
+    adReward2,
+    adReward3,
     adMinWatchSeconds,
     adCooldownSeconds,
     adCycleCooldownHours,
+    adCooldownMinutes1,
+    adCooldownMinutes2,
+    adCooldownMinutes3,
     adDailyLimit,
   };
   publicApiCache.set('effective_payment_config', resolved, 15 * 1000);
@@ -360,68 +407,108 @@ function formatCooldownLabel(seconds) {
   return `${rem}s`;
 }
 
+function serializeAdSessionForClient(session, userId) {
+  if (!session) return null;
+  const isVerified = session.status === 'verified' && Boolean(session.verifiedAt);
+  const claimToken = isVerified
+    ? signVerifiedClaimToken(session.sessionId, userId, new Date(session.verifiedAt).getTime())
+    : '';
+  return {
+    sessionId: session.sessionId,
+    providerIndex: session.providerIndex || 1,
+    token: claimToken,
+    watchAdUrl: isVerified ? '' : session.steps?.[0]?.shortUrl || '',
+    activeStepUrl: isVerified ? '' : session.steps?.[0]?.shortUrl || '',
+    rewardCoins: session.rewardCoins,
+    status: session.status,
+    verified: isVerified,
+    expiresAt: session.expiresAt,
+  };
+}
+
 async function getUserAdScheduleState(userId, config) {
-  const { AdRewardSession, CoinTransaction } = getUserModels();
+  const { AdRewardSession, AdLinkCooldown, CoinTransaction } = getUserModels();
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const now = new Date();
+  const nowMs = now.getTime();
 
-  const [todayClaims, lastClaimTx, lastCompletedCycle, activeCycle] = await Promise.all([
+  const [todayClaims, cooldownDocs, activeSessions] = await Promise.all([
     CoinTransaction.countDocuments({
       userId,
       coinType: 'silver',
       type: 'ad_reward',
       createdAt: { $gte: startOfDay },
     }),
-    CoinTransaction.findOne({
-      userId,
-      coinType: 'silver',
-      type: 'ad_reward',
-    })
-      .sort({ createdAt: -1 })
-      .select('createdAt')
-      .lean(),
-    AdRewardSession.findOne({
-      userId,
-      status: 'claimed',
-      claimedAt: { $ne: null },
-    })
-      .sort({ claimedAt: -1 })
-      .select('claimedAt')
-      .lean(),
-    AdRewardSession.findOne({
+    AdLinkCooldown.find({ userId }).lean(),
+    AdRewardSession.find({
       userId,
       status: { $in: ['started', 'verified'] },
       expiresAt: { $gt: now },
     })
       .sort({ createdAt: -1 })
-      .select('_id status')
       .lean(),
   ]);
 
-  let cooldownRemainingSec = 0;
-  // Between Ad 1 -> Ad 2 -> Ad 3 inside an active cycle, there is NO 12h cooldown (instant transition).
-  if (!activeCycle && lastCompletedCycle?.claimedAt && config.adCycleCooldownHours > 0) {
-    const cycleCooldownMs = config.adCycleCooldownHours * 3600 * 1000;
-    const elapsedMs = Date.now() - new Date(lastCompletedCycle.claimedAt).getTime();
-    if (elapsedMs < cycleCooldownMs) {
-      cooldownRemainingSec = Math.ceil((cycleCooldownMs - elapsedMs) / 1000);
+  const cooldownMap = new Map(cooldownDocs.map((c) => [Number(c.providerIndex), c]));
+  const sessionMap = new Map();
+  for (const s of activeSessions) {
+    const pIdx = Number(s.providerIndex) || 1;
+    if (!sessionMap.has(pIdx)) {
+      sessionMap.set(pIdx, s);
     }
-  } else if (lastClaimTx?.createdAt && config.adCooldownSeconds > 0) {
-    const elapsedSec = Math.floor((Date.now() - new Date(lastClaimTx.createdAt).getTime()) / 1000);
-    cooldownRemainingSec = Math.max(0, config.adCooldownSeconds - elapsedSec);
   }
+
+  const remainingToday = Math.max(0, config.adDailyLimit - todayClaims);
+  const links = (config.adProviders || []).map((provider) => {
+    const cd = cooldownMap.get(provider.providerIndex);
+    const cooldownUntilMs = cd?.cooldownUntil ? new Date(cd.cooldownUntil).getTime() : 0;
+    const cooldownRemainingSec =
+      cooldownUntilMs > nowMs ? Math.ceil((cooldownUntilMs - nowMs) / 1000) : 0;
+    const activeSessionDoc = sessionMap.get(provider.providerIndex) || null;
+
+    return {
+      providerIndex: provider.providerIndex,
+      enabled: provider.enabled,
+      configured: Boolean(provider.enabled && provider.shortUrl),
+      rewardCoins: provider.rewardCoins,
+      cooldownMinutes: provider.cooldownMinutes,
+      cooldownRemainingSec,
+      cooldownUntil: cooldownRemainingSec > 0 ? new Date(cooldownUntilMs).toISOString() : null,
+      lastClaimedAt: cd?.lastClaimedAt || null,
+      available:
+        config.adsEnabled &&
+        provider.enabled &&
+        Boolean(provider.shortUrl) &&
+        cooldownRemainingSec === 0 &&
+        remainingToday > 0,
+      activeSession: serializeAdSessionForClient(activeSessionDoc, userId),
+    };
+  });
+
+  const configuredLinks = links.filter((l) => l.configured);
+  const anyAvailable = configuredLinks.some((l) => l.cooldownRemainingSec === 0);
+  const minCooldownSec =
+    !anyAvailable && configuredLinks.length > 0
+      ? Math.min(...configuredLinks.map((l) => l.cooldownRemainingSec))
+      : 0;
 
   return {
     todayClaims,
-    remainingToday: Math.max(0, config.adDailyLimit - todayClaims),
-    cooldownRemainingSec,
+    remainingToday,
+    cooldownRemainingSec: minCooldownSec,
+    links,
+    sessionsByProvider: {
+      1: links.find((l) => l.providerIndex === 1)?.activeSession || null,
+      2: links.find((l) => l.providerIndex === 2)?.activeSession || null,
+      3: links.find((l) => l.providerIndex === 3)?.activeSession || null,
+    },
   };
 }
 
 /**
  * GET /api/coins/ads/config
- * Returns Smart Link ad reward settings + user's daily claim count and 12h cycle cooldown.
+ * Returns Smart Link ad reward settings + independent per-link cooldowns & active sessions.
  */
 router.get('/ads/config', requireAuth, async (req, res) => {
   try {
@@ -441,10 +528,22 @@ router.get('/ads/config', requireAuth, async (req, res) => {
         todayClaims: 0,
         remainingToday: config.adDailyLimit,
         cooldownRemainingSec: 0,
+        serverTime: new Date().toISOString(),
+        links: (config.adProviders || []).map((p) => ({
+          providerIndex: p.providerIndex,
+          enabled: p.enabled,
+          configured: Boolean(p.enabled && p.shortUrl),
+          rewardCoins: p.rewardCoins,
+          cooldownMinutes: p.cooldownMinutes,
+          cooldownRemainingSec: 0,
+          cooldownUntil: null,
+          available: Boolean(p.enabled && p.shortUrl),
+          activeSession: null,
+        })),
       });
     }
 
-    const { todayClaims, remainingToday, cooldownRemainingSec } = await getUserAdScheduleState(
+    const { todayClaims, remainingToday, cooldownRemainingSec, links } = await getUserAdScheduleState(
       req.account.id,
       config
     );
@@ -461,6 +560,8 @@ router.get('/ads/config', requireAuth, async (req, res) => {
       todayClaims,
       remainingToday,
       cooldownRemainingSec,
+      serverTime: new Date().toISOString(),
+      links,
     });
   } catch (err) {
     console.error('Get ad config error:', err);
@@ -470,7 +571,7 @@ router.get('/ads/config', requireAuth, async (req, res) => {
 
 /**
  * POST /api/coins/ads/start
- * Creates a single-use HMAC-signed ad reward session before opening the Smart Link.
+ * Creates a single-use HMAC-signed ad reward session for an independent Smart Link (1, 2, or 3).
  */
 router.post('/ads/start', requireAuth, async (req, res) => {
   try {
@@ -489,10 +590,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     }
 
     const { AdRewardSession } = getUserModels();
-    const { todayClaims, cooldownRemainingSec } = await getUserAdScheduleState(
-      req.account.id,
-      config
-    );
+    const { todayClaims, links } = await getUserAdScheduleState(req.account.id, config);
 
     if (todayClaims >= config.adDailyLimit) {
       return res.status(429).json({
@@ -500,72 +598,69 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       });
     }
 
-    if (cooldownRemainingSec > 0) {
-      return res.status(429).json({
-        error: `Next ad cycle unlocks in ${formatCooldownLabel(cooldownRemainingSec)}.`,
-        cooldownRemainingSec,
+    const requestedIndex = req.body?.providerIndex ? Number(req.body.providerIndex) : null;
+    if (requestedIndex !== null && ![1, 2, 3].includes(requestedIndex)) {
+      return res.status(400).json({ error: 'Invalid Smart Link provider selected.' });
+    }
+
+    const targetLink = requestedIndex
+      ? links.find((l) => l.providerIndex === requestedIndex)
+      : links.find((l) => l.configured && l.cooldownRemainingSec === 0) || links.find((l) => l.configured);
+
+    if (!targetLink || !targetLink.configured) {
+      return res.status(404).json({
+        error: `Ad Link ${requestedIndex || ''} is not configured or enabled.`,
       });
     }
 
+    if (targetLink.cooldownRemainingSec > 0) {
+      return res.status(429).json({
+        error: `Ad Link ${targetLink.providerIndex} unlocks in ${formatCooldownLabel(targetLink.cooldownRemainingSec)}.`,
+        cooldownRemainingSec: targetLink.cooldownRemainingSec,
+        providerIndex: targetLink.providerIndex,
+      });
+    }
+
+    const providerCfg = config.adProviders.find((p) => p.providerIndex === targetLink.providerIndex);
     const now = new Date();
     const isHttps = Boolean(
       req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL
     );
 
-    // Resume an in-progress 3-ad cycle if the next step is 'ready' (unlocked after previous claim) or already 'active'
-    const existingCycle = await AdRewardSession.findOne({
+    // If there is already a verified session for this exact link, return it so user can claim
+    const existingVerified = await AdRewardSession.findOne({
       userId: req.account.id,
-      status: 'started',
+      providerIndex: targetLink.providerIndex,
+      status: 'verified',
       expiresAt: { $gt: now },
     }).sort({ createdAt: -1 });
 
-    if (existingCycle && Array.isArray(existingCycle.steps) && existingCycle.steps.length > 0) {
-      const targetStep =
-        existingCycle.steps.find((s) => s.status === 'ready') ||
-        existingCycle.steps.find((s) => s.status === 'active');
-
-      if (targetStep) {
-        if (targetStep.status === 'ready') {
-          targetStep.status = 'active';
-          targetStep.startedAt = now;
-        }
-        const freshToken = signAdSessionToken(existingCycle.sessionId, req.account.id);
-        existingCycle.tokenHash = hashValue(freshToken);
-        existingCycle.currentStep = targetStep.stepNumber;
-        existingCycle.expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
-        await existingCycle.save();
-
-        res.cookie('donghua_ad_session', `${existingCycle.sessionId}.${freshToken}`, {
-          httpOnly: true,
-          sameSite: 'lax',
-          secure: isHttps,
-          maxAge: 30 * 60 * 1000,
-          path: '/',
-        });
-
-        return res.status(200).json({
-          sessionId: existingCycle.sessionId,
-          token: freshToken,
-          watchAdUrl: targetStep.shortUrl,
-          activeStepUrl: targetStep.shortUrl,
-          currentStep: targetStep.stepNumber,
-          totalSteps: existingCycle.totalSteps || existingCycle.steps.length,
-          stepReady: false,
-          steps: existingCycle.steps.map((s) => ({
-            stepNumber: s.stepNumber,
-            providerIndex: s.providerIndex,
-            status: s.status,
-            shortUrl: s.status === 'active' ? s.shortUrl : '',
-          })),
-          rewardCoins: existingCycle.rewardCoins,
-          expiresAt: existingCycle.expiresAt,
-        });
-      }
+    if (existingVerified) {
+      const claimToken = signVerifiedClaimToken(
+        existingVerified.sessionId,
+        req.account.id,
+        new Date(existingVerified.verifiedAt).getTime()
+      );
+      return res.status(200).json({
+        sessionId: existingVerified.sessionId,
+        providerIndex: targetLink.providerIndex,
+        token: claimToken,
+        watchAdUrl: '',
+        activeStepUrl: '',
+        rewardCoins: existingVerified.rewardCoins,
+        status: 'verified',
+        verified: true,
+        expiresAt: existingVerified.expiresAt,
+      });
     }
 
-    // Expire any older un-claimed sessions for this user before starting a fresh cycle
+    // Expire any older un-claimed 'started' sessions for THIS specific providerIndex only
     await AdRewardSession.updateMany(
-      { userId: req.account.id, status: { $in: ['started', 'verified'] } },
+      {
+        userId: req.account.id,
+        providerIndex: targetLink.providerIndex,
+        status: 'started',
+      },
       { $set: { status: 'expired' } }
     );
 
@@ -573,29 +668,30 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     const token = signAdSessionToken(sessionId, req.account.id);
     const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
-    const steps = config.activeAdProviders.map((provider, idx) => ({
-      stepNumber: idx + 1,
-      providerIndex: provider.providerIndex,
-      shortUrl: provider.shortUrl,
-      status: idx === 0 ? 'active' : 'locked',
-      startedAt: idx === 0 ? now : null,
-      verifiedAt: null,
-      claimedAt: null,
-      verificationMethod: '',
-      rejectionReason: '',
-    }));
-
     const created = await AdRewardSession.create({
       userId: req.account.id,
       sessionId,
+      providerIndex: targetLink.providerIndex,
       tokenHash: hashValue(token),
       callbackTokenHash: '',
       verificationMethod: 'destination_return',
-      rewardCoins: config.silverRewardPerAd,
+      rewardCoins: providerCfg.rewardCoins,
       minWatchSeconds: config.adMinWatchSeconds,
-      totalSteps: steps.length,
+      totalSteps: 1,
       currentStep: 1,
-      steps,
+      steps: [
+        {
+          stepNumber: 1,
+          providerIndex: targetLink.providerIndex,
+          shortUrl: providerCfg.shortUrl,
+          status: 'active',
+          startedAt: now,
+          verifiedAt: null,
+          claimedAt: null,
+          verificationMethod: '',
+          rejectionReason: '',
+        },
+      ],
       status: 'started',
       startedAt: now,
       expiresAt,
@@ -603,7 +699,6 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       userAgentHash: hashValue(req.headers['user-agent'] || ''),
     });
 
-    // Bind active ad session in an HttpOnly cookie so return from external URL shortener verifies the exact user & session
     res.cookie('donghua_ad_session', `${sessionId}.${token}`, {
       httpOnly: true,
       sameSite: 'lax',
@@ -612,22 +707,15 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       path: '/',
     });
 
-    const firstUrl = steps[0]?.shortUrl || '';
     res.status(201).json({
       sessionId,
+      providerIndex: targetLink.providerIndex,
       token,
-      watchAdUrl: firstUrl,
-      activeStepUrl: firstUrl,
-      currentStep: 1,
-      totalSteps: created.totalSteps,
-      stepReady: false,
-      steps: created.steps.map((s) => ({
-        stepNumber: s.stepNumber,
-        providerIndex: s.providerIndex,
-        status: s.status,
-        shortUrl: s.status === 'active' ? s.shortUrl : '',
-      })),
-      rewardCoins: config.silverRewardPerAd,
+      watchAdUrl: providerCfg.shortUrl,
+      activeStepUrl: providerCfg.shortUrl,
+      rewardCoins: created.rewardCoins,
+      status: 'started',
+      verified: false,
       expiresAt,
     });
   } catch (err) {
@@ -654,10 +742,13 @@ router.get('/ads/verify-return', async (req, res) => {
       return res.json({ status, sessionId, ...extra });
     }
     const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
+    const providerParam = extra.providerIndex
+      ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}`
+      : '';
     return res.redirect(
       `/user?coin=silver&adStatus=${encodeURIComponent(status)}${
         sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''
-      }${stepParam}`
+      }${stepParam}${providerParam}`
     );
   };
 
@@ -753,7 +844,10 @@ router.get('/ads/verify-return', async (req, res) => {
     await session.save();
 
     res.clearCookie('donghua_ad_session', { path: '/' });
-    return respondStatus('verified', { step: activeStep?.stepNumber || 1 });
+    return respondStatus('verified', {
+      step: activeStep?.stepNumber || 1,
+      providerIndex: session.providerIndex || activeStep?.providerIndex || 1,
+    });
   } catch (err) {
     console.error('Watch Ad verify-return error:', err);
     return respondStatus('error');
@@ -789,13 +883,18 @@ router.get('/ads/postback', async (req, res) => {
 
 /**
  * POST /api/coins/ads/cancel
- * Allows user to cancel an unverified started ad session so they can start a fresh one.
+ * Allows user to cancel an unverified started ad session (for a specific link or all links).
  */
 router.post('/ads/cancel', requireAuth, async (req, res) => {
   try {
     const { AdRewardSession } = getUserModels();
+    const providerIndex = req.body?.providerIndex ? Number(req.body.providerIndex) : null;
+    const filter = { userId: req.account.id, status: 'started' };
+    if (providerIndex && [1, 2, 3].includes(providerIndex)) {
+      filter.providerIndex = providerIndex;
+    }
     await AdRewardSession.updateMany(
-      { userId: req.account.id, status: 'started' },
+      filter,
       { $set: { status: 'expired', rejectionReason: 'Cancelled by user' } }
     );
     res.clearCookie('donghua_ad_session', { path: '/' });
@@ -807,110 +906,52 @@ router.post('/ads/cancel', requireAuth, async (req, res) => {
 
 /**
  * GET /api/coins/ads/active
- * Retrieves the authenticated user's latest active (started or verified) ad session from MongoDB
- * so returning from an external URL shortener in any tab immediately shows the Claim button.
+ * Retrieves the authenticated user's active (started or verified) ad sessions from MongoDB
+ * keyed by providerIndex (1, 2, 3) plus the latest session for backward compatibility.
  */
 router.get('/ads/active', requireAuth, async (req, res) => {
   try {
     res.set('Cache-Control', 'private, no-store');
     if (req.account.role === 'admin') {
-      return res.json({ session: null });
+      return res.json({ session: null, sessionsByProvider: { 1: null, 2: null, 3: null } });
     }
 
     const { AdRewardSession } = getUserModels();
-    const session = await AdRewardSession.findOne({
+    const now = new Date();
+
+    // Auto-expire any stale sessions
+    await AdRewardSession.updateMany(
+      {
+        userId: req.account.id,
+        status: { $in: ['started', 'verified'] },
+        expiresAt: { $lte: now },
+      },
+      { $set: { status: 'expired', rejectionReason: 'Session expired' } }
+    );
+
+    const activeSessions = await AdRewardSession.find({
       userId: req.account.id,
       status: { $in: ['verified', 'started'] },
-    }).sort({ createdAt: -1 });
+      expiresAt: { $gt: now },
+    })
+      .sort({ createdAt: -1 })
+      .lean();
 
-    if (!session) {
-      return res.json({ session: null });
+    const sessionsByProvider = { 1: null, 2: null, 3: null };
+    for (const s of activeSessions) {
+      const pIdx = Number(s.providerIndex) || 1;
+      if (!sessionsByProvider[pIdx]) {
+        sessionsByProvider[pIdx] = serializeAdSessionForClient(s, req.account.id);
+      }
     }
 
-    if (Date.now() > new Date(session.expiresAt).getTime()) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: { $in: ['started', 'verified'] } },
-        { $set: { status: 'expired', rejectionReason: 'Session expired' } }
-      );
-      return res.json({ session: null });
-    }
+    const latest = activeSessions[0]
+      ? serializeAdSessionForClient(activeSessions[0], req.account.id)
+      : null;
 
-    const config = await getEffectivePaymentConfig();
-
-    const steps = Array.isArray(session.steps) ? session.steps : [];
-    const activeStep = steps.find((s) => s.status === 'active');
-    const readyStep = steps.find((s) => s.status === 'ready');
-    const verifiedStep = steps.find((s) => s.status === 'verified');
-    const serializedSteps = steps.map((s) => ({
-      stepNumber: s.stepNumber,
-      providerIndex: s.providerIndex,
-      status: s.status,
-      shortUrl: s.status === 'active' ? s.shortUrl : '',
-    }));
-
-    if (session.status === 'verified' && session.verifiedAt && (steps.length === 0 || verifiedStep)) {
-      const claimToken = signVerifiedClaimToken(
-        session.sessionId,
-        req.account.id,
-        new Date(session.verifiedAt).getTime()
-      );
-      return res.json({
-        session: {
-          sessionId: session.sessionId,
-          token: claimToken,
-          watchAdUrl: '',
-          activeStepUrl: '',
-          currentStep: verifiedStep?.stepNumber || session.currentStep || 1,
-          totalSteps: session.totalSteps || steps.length || 1,
-          stepReady: false,
-          steps: serializedSteps,
-          rewardCoins: session.rewardCoins,
-          status: 'verified',
-          verified: true,
-        },
-      });
-    }
-
-    // Self-heal if a session was previously marked verified while a step was still 'ready'
-    if (session.status === 'verified' && readyStep && !verifiedStep) {
-      session.status = 'started';
-      session.verifiedAt = null;
-      await session.save();
-    }
-
-    if (readyStep) {
-      return res.json({
-        session: {
-          sessionId: session.sessionId,
-          token: '',
-          watchAdUrl: '',
-          activeStepUrl: '',
-          currentStep: readyStep.stepNumber,
-          totalSteps: session.totalSteps || steps.length || 1,
-          stepReady: true,
-          steps: serializedSteps,
-          rewardCoins: session.rewardCoins,
-          status: 'started',
-          verified: false,
-        },
-      });
-    }
-
-    const activeUrl = activeStep?.shortUrl || config.watchAdShortUrl;
     return res.json({
-      session: {
-        sessionId: session.sessionId,
-        token: '',
-        watchAdUrl: activeUrl,
-        activeStepUrl: activeUrl,
-        currentStep: session.currentStep || activeStep?.stepNumber || 1,
-        totalSteps: session.totalSteps || steps.length || 1,
-        stepReady: false,
-        steps: serializedSteps,
-        rewardCoins: session.rewardCoins,
-        status: 'started',
-        verified: false,
-      },
+      session: latest,
+      sessionsByProvider,
     });
   } catch (err) {
     console.error('Get active ad session error:', err);
@@ -964,7 +1005,7 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid or missing ad reward token.' });
     }
 
-    const { AdRewardSession } = getUserModels();
+    const { AdRewardSession, AdLinkCooldown } = getUserModels();
     const session = await AdRewardSession.findOne({ sessionId, userId: req.account.id });
     if (!session) {
       return res.status(404).json({ error: 'Ad reward session not found.' });
@@ -992,6 +1033,25 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       });
     }
 
+    const providerIndex =
+      Number(session.providerIndex) ||
+      Number(steps[verifiedIdx]?.providerIndex) ||
+      1;
+
+    // Enforce server-side per-link cooldown before claiming
+    const existingCooldown = await AdLinkCooldown.findOne({
+      userId: req.account.id,
+      providerIndex,
+    }).lean();
+    if (existingCooldown?.cooldownUntil && new Date(existingCooldown.cooldownUntil).getTime() > Date.now()) {
+      const remSec = Math.ceil((new Date(existingCooldown.cooldownUntil).getTime() - Date.now()) / 1000);
+      return res.status(429).json({
+        error: `Ad Link ${providerIndex} is in cooldown. Unlocks in ${formatCooldownLabel(remSec)}.`,
+        cooldownRemainingSec: remSec,
+        providerIndex,
+      });
+    }
+
     const verifiedAtMs = new Date(session.verifiedAt).getTime();
     const isVerifiedClaimToken = verifyVerifiedClaimToken(token, sessionId, req.account.id, verifiedAtMs);
     const isOriginalToken =
@@ -1007,29 +1067,18 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
     }
 
     const now = new Date();
-    const hasNextStep = verifiedIdx >= 0 && verifiedIdx + 1 < steps.length;
     const updateSet = {
-      status: hasNextStep ? 'started' : 'claimed',
-      ...(hasNextStep
+      status: 'claimed',
+      claimedAt: now,
+      ...(verifiedIdx >= 0
         ? {
-            verifiedAt: null,
-            currentStep: steps[verifiedIdx + 1].stepNumber,
             [`steps.${verifiedIdx}.status`]: 'claimed',
             [`steps.${verifiedIdx}.claimedAt`]: now,
-            [`steps.${verifiedIdx + 1}.status`]: 'ready',
           }
-        : {
-            claimedAt: now,
-            ...(verifiedIdx >= 0
-              ? {
-                  [`steps.${verifiedIdx}.status`]: 'claimed',
-                  [`steps.${verifiedIdx}.claimedAt`]: now,
-                }
-              : {}),
-          }),
+        : {}),
     };
 
-    // Atomic single-step transition prevents refresh/double-click duplicate credits
+    // Atomic transition prevents refresh/double-click duplicate credits
     const claimed = await AdRewardSession.findOneAndUpdate(
       { _id: session._id, status: 'verified', verifiedAt: session.verifiedAt },
       { $set: updateSet },
@@ -1039,46 +1088,40 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'This ad reward was already claimed.' });
     }
 
-    const stepLabel = verifiedIdx >= 0 ? `Ad ${steps[verifiedIdx].stepNumber}` : 'Smart Link Ad';
     const credited = await creditUserCoins({
       userId: req.account.id,
       coinType: 'silver',
       coins: claimed.rewardCoins,
       type: 'ad_reward',
-      description: `Earned ${claimed.rewardCoins} Silver Coins via ${stepLabel}`,
+      description: `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
     });
 
-    const nextSteps = Array.isArray(claimed.steps) ? claimed.steps : [];
-    const nextReadyStep = hasNextStep ? nextSteps[verifiedIdx + 1] : null;
-
     const config = await getEffectivePaymentConfig();
+    const providerCfg = config.adProviders?.find((p) => p.providerIndex === providerIndex);
+    const cooldownMinutes = Math.max(0, Number(providerCfg?.cooldownMinutes ?? 720));
+    const cooldownUntil = new Date(now.getTime() + cooldownMinutes * 60 * 1000);
+    const cooldownRemainingSec = cooldownMinutes * 60;
+
+    // Persist independent per-link cooldown timestamp in MongoDB
+    await AdLinkCooldown.findOneAndUpdate(
+      { userId: req.account.id, providerIndex },
+      {
+        $set: {
+          lastClaimedAt: now,
+          cooldownUntil,
+          lastSessionId: claimed.sessionId,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
     res.json({
       claimed: true,
-      cycleCompleted: !hasNextStep,
-      cycleCooldownHours: !hasNextStep ? config.adCycleCooldownHours : 0,
-      cooldownRemainingSec: !hasNextStep ? Math.round(config.adCycleCooldownHours * 3600) : 0,
-      claimedStep: verifiedIdx >= 0 ? steps[verifiedIdx].stepNumber : 1,
-      nextStep: nextReadyStep ? nextReadyStep.stepNumber : null,
-      session: hasNextStep
-        ? {
-            sessionId: claimed.sessionId,
-            token: '',
-            watchAdUrl: '',
-            activeStepUrl: '',
-            currentStep: nextReadyStep.stepNumber,
-            totalSteps: claimed.totalSteps || nextSteps.length || 1,
-            stepReady: true,
-            steps: nextSteps.map((s) => ({
-              stepNumber: s.stepNumber,
-              providerIndex: s.providerIndex,
-              status: s.status,
-              shortUrl: '',
-            })),
-            rewardCoins: claimed.rewardCoins,
-            status: 'started',
-            verified: false,
-          }
-        : null,
+      providerIndex,
+      cycleCompleted: true,
+      cooldownMinutes,
+      cooldownRemainingSec,
+      cooldownUntil: cooldownRemainingSec > 0 ? cooldownUntil.toISOString() : null,
       coinsEarned: claimed.rewardCoins,
       silverBalance: credited?.user?.silverBalance ?? 0,
       totalSilverEarned: credited?.user?.totalSilverEarned ?? 0,

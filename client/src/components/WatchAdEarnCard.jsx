@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   ExternalLink,
   Gift,
   Loader2,
@@ -12,27 +13,35 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 
+function formatCooldown(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}h ${m}m ${rem}s`;
+  if (m > 0) return `${m}m ${rem}s`;
+  return `${rem}s`;
+}
+
 export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState(null);
-  const [cooldownRemaining, setCooldownRemaining] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [cooldowns, setCooldowns] = useState({ 1: 0, 2: 0, 3: 0 });
+  const [sessionsByProvider, setSessionsByProvider] = useState({ 1: null, 2: null, 3: null });
+  const [busyProvider, setBusyProvider] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const verified = Boolean(session?.verified && !session?.stepReady && session?.status === 'verified');
-
-  const syncActiveSession = useCallback(async () => {
+  const syncActiveSessions = useCallback(async () => {
     try {
       const res = await api.getActiveAdSession();
-      const active = res?.session || null;
-      if (active) {
-        setSession(active);
-        if (active.verified && !active.stepReady) setError('');
-      } else {
-        setSession(null);
+      if (res?.sessionsByProvider) {
+        setSessionsByProvider({
+          1: res.sessionsByProvider[1] || null,
+          2: res.sessionsByProvider[2] || null,
+          3: res.sessionsByProvider[3] || null,
+        });
       }
     } catch {
       // ignore transient errors
@@ -41,40 +50,73 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
   const loadConfig = useCallback(async () => {
     try {
-      const [cfg] = await Promise.all([api.getAdConfig(), syncActiveSession()]);
+      const [cfg] = await Promise.all([api.getAdConfig(), syncActiveSessions()]);
       setConfig(cfg);
-      setCooldownRemaining(Number(cfg?.cooldownRemainingSec) || 0);
+      if (Array.isArray(cfg?.links)) {
+        const nextCd = { 1: 0, 2: 0, 3: 0 };
+        const nextSessions = { 1: null, 2: null, 3: null };
+        for (const link of cfg.links) {
+          nextCd[link.providerIndex] = Number(link.cooldownRemainingSec) || 0;
+          if (link.activeSession) {
+            nextSessions[link.providerIndex] = link.activeSession;
+          }
+        }
+        setCooldowns(nextCd);
+        setSessionsByProvider((prev) => ({
+          1: nextSessions[1] || prev[1],
+          2: nextSessions[2] || prev[2],
+          3: nextSessions[3] || prev[3],
+        }));
+      }
     } catch {
       // ignore
     } finally {
       setLoading(false);
     }
-  }, [syncActiveSession]);
+  }, [syncActiveSessions]);
 
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
 
+  // Independent 1-second tick for all 3 link cooldowns; auto-refreshes config when any timer expires
   useEffect(() => {
-    if (cooldownRemaining <= 0) return undefined;
-    const t = setTimeout(() => setCooldownRemaining((s) => Math.max(0, s - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [cooldownRemaining]);
+    const hasActiveCooldown = cooldowns[1] > 0 || cooldowns[2] > 0 || cooldowns[3] > 0;
+    if (!hasActiveCooldown) return undefined;
+
+    const timer = setInterval(() => {
+      let expiredNow = false;
+      setCooldowns((prev) => {
+        const next = { ...prev };
+        for (const idx of [1, 2, 3]) {
+          if (prev[idx] > 0) {
+            next[idx] = prev[idx] - 1;
+            if (next[idx] === 0) expiredNow = true;
+          }
+        }
+        return next;
+      });
+      if (expiredNow) {
+        loadConfig();
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [cooldowns[1] > 0, cooldowns[2] > 0, cooldowns[3] > 0, loadConfig]);
 
   useEffect(() => {
     const adStatus = searchParams.get('adStatus');
     if (!adStatus) return;
 
+    const providerIndex = Number(searchParams.get('providerIndex')) || null;
+
     if (adStatus === 'verified') {
-      syncActiveSession();
-    } else if (adStatus === 'step_verified') {
-      syncActiveSession();
-      const stepNum = searchParams.get('step');
+      loadConfig();
       setError('');
       setSuccess(
-        stepNum
-          ? `Ad ${stepNum} verified! Please complete the next ad step below.`
-          : 'Ad verified! Please complete the next ad step below.'
+        providerIndex
+          ? `Ad Link ${providerIndex} verified! Tap Claim below to receive your Silver Coins.`
+          : 'Advertisement verified! Tap Claim below to receive your Silver Coins.'
       );
     } else if (
       adStatus === 'too_fast' ||
@@ -82,7 +124,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       adStatus === 'expired' ||
       adStatus === 'no_session'
     ) {
-      setSession(null);
+      loadConfig();
       setError('Advertisement verification failed. Please click Watch Ad and complete the full process.');
     }
 
@@ -90,121 +132,116 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     next.delete('adStatus');
     next.delete('sessionId');
     next.delete('step');
+    next.delete('providerIndex');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams, syncActiveSession]);
+  }, [searchParams, setSearchParams, loadConfig]);
+
+  // Poll/refresh when any link is in 'started' (verifying) state
+  const hasVerifyingSession = [1, 2, 3].some(
+    (idx) => sessionsByProvider[idx]?.status === 'started' && !sessionsByProvider[idx]?.verified
+  );
 
   useEffect(() => {
-    if (!session || verified || session.stepReady) return undefined;
+    if (!hasVerifyingSession) return undefined;
 
     function handleReturn() {
       if (!document.hidden) {
-        syncActiveSession();
+        syncActiveSessions();
       }
     }
 
     window.addEventListener('focus', handleReturn);
     document.addEventListener('visibilitychange', handleReturn);
-    const interval = setInterval(syncActiveSession, 4000);
+    const interval = setInterval(syncActiveSessions, 4000);
 
     return () => {
       window.removeEventListener('focus', handleReturn);
       document.removeEventListener('visibilitychange', handleReturn);
       clearInterval(interval);
     };
-  }, [session, verified, syncActiveSession]);
+  }, [hasVerifyingSession, syncActiveSessions]);
 
-  async function handleStartAd() {
-    if (busy || cooldownRemaining > 0) return;
-    setBusy(true);
+  async function handleStartAd(providerIndex) {
+    if (busyProvider || (cooldowns[providerIndex] || 0) > 0) return;
+    setBusyProvider(providerIndex);
     setError('');
     setSuccess('');
 
-    const isStartingFirstStep = !session?.stepReady;
-    let openedWindow = null;
-    if (isStartingFirstStep && config?.watchAdUrl) {
-      openedWindow = window.open(config.watchAdUrl, '_blank', 'noopener');
-    }
-
     try {
-      const res = await api.startAdReward();
+      const res = await api.startAdReward(providerIndex);
       const stepUrl = res.activeStepUrl || res.watchAdUrl;
-      if (!isStartingFirstStep && stepUrl) {
-        openedWindow = window.open(stepUrl, '_blank', 'noopener');
-      }
 
-      setSession({
-        sessionId: res.sessionId,
-        token: res.token,
-        watchAdUrl: stepUrl,
-        activeStepUrl: stepUrl,
-        currentStep: res.currentStep || 1,
-        totalSteps: res.totalSteps || 1,
-        stepReady: Boolean(res.stepReady),
-        steps: Array.isArray(res.steps) ? res.steps : [],
-        rewardCoins: res.rewardCoins,
-        verified: false,
-      });
+      setSessionsByProvider((prev) => ({
+        ...prev,
+        [providerIndex]: {
+          sessionId: res.sessionId,
+          providerIndex,
+          token: res.token,
+          watchAdUrl: stepUrl,
+          activeStepUrl: stepUrl,
+          rewardCoins: res.rewardCoins,
+          status: res.status || 'started',
+          verified: Boolean(res.verified),
+        },
+      }));
 
-      if (!openedWindow && stepUrl) {
-        setError(`Please tap "Open Ad ${res.currentStep || 1} Link" below to complete the advertisement.`);
+      if (stepUrl && !res.verified) {
+        const opened = window.open(stepUrl, '_blank', 'noopener');
+        if (!opened) {
+          setError(`Please tap "Open Ad Link ${providerIndex}" below to complete the advertisement.`);
+        }
       }
     } catch (err) {
-      setError(err.message || 'Unable to start ad reward.');
-      if (err.cooldownRemainingSec) {
-        setCooldownRemaining(err.cooldownRemainingSec);
+      setError(err.message || `Unable to start Ad Link ${providerIndex}.`);
+      if (err.data?.cooldownRemainingSec) {
+        setCooldowns((prev) => ({
+          ...prev,
+          [providerIndex]: Number(err.data.cooldownRemainingSec),
+        }));
       }
     } finally {
-      setBusy(false);
+      setBusyProvider(null);
     }
   }
 
-  async function handleCancelAd() {
-    if (busy) return;
-    setBusy(true);
+  async function handleCancelAd(providerIndex) {
+    if (busyProvider) return;
+    setBusyProvider(providerIndex);
     setError('');
     try {
-      await fetch('/api/coins/ads/cancel', { method: 'POST', credentials: 'include' });
-      setSession(null);
+      await api.cancelAdReward(providerIndex);
+      setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
     } catch {
-      setSession(null);
+      setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
     } finally {
-      setBusy(false);
+      setBusyProvider(null);
     }
   }
 
-  async function handleClaimReward() {
-    if (!session || !verified || busy) return;
-    setBusy(true);
+  async function handleClaimReward(providerIndex) {
+    const sess = sessionsByProvider[providerIndex];
+    if (!sess || !sess.verified || busyProvider) return;
+    setBusyProvider(providerIndex);
     setError('');
     try {
       const res = await api.claimAdReward({
-        sessionId: session.sessionId,
-        token: session.token,
+        sessionId: sess.sessionId,
+        token: sess.token,
       });
-      if (res.session && !res.cycleCompleted) {
-        setSession(res.session);
-        setCooldownRemaining(0);
-        setSuccess(
-          `+${res.coinsEarned} Silver Coins added! Ad ${res.nextStep} is now available below.`
-        );
-      } else {
-        setSession(null);
-        if (res.cooldownRemainingSec > 0) {
-          setCooldownRemaining(Number(res.cooldownRemainingSec));
-        }
-        setSuccess(
-          res.claimedStep && res.cycleCompleted && Number(session.totalSteps) > 1
-            ? `+${res.coinsEarned} Silver Coins added! All ${session.totalSteps} ads completed.`
-            : `+${res.coinsEarned} Silver Coins added to your wallet!`
-        );
+      setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
+      if (res.cooldownRemainingSec > 0) {
+        setCooldowns((prev) => ({ ...prev, [providerIndex]: Number(res.cooldownRemainingSec) }));
       }
+      setSuccess(
+        `+${res.coinsEarned} Silver Coins added from Ad Link ${providerIndex}!`
+      );
       onCoinsEarned?.(res);
       loadConfig();
     } catch (err) {
       setError(err.message || 'Advertisement could not be verified yet.');
-      syncActiveSession();
+      loadConfig();
     } finally {
-      setBusy(false);
+      setBusyProvider(null);
     }
   }
 
@@ -213,24 +250,13 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }
 
   const adsEnabled = config?.adsEnabled !== false;
-  const watchAdConfigured = Boolean(config?.watchAdConfigured);
-  const rewardAmount = Number(config?.silverRewardPerAd) || 5;
+  const links = Array.isArray(config?.links) ? config.links.filter((l) => l.configured) : [];
+  const watchAdConfigured = links.length > 0;
+  const defaultReward = Number(config?.silverRewardPerAd) || 5;
   const dailyLimit = Number(config?.adDailyLimit) || 6;
   const remainingToday = Number(config?.remainingToday ?? dailyLimit);
   const todayClaims = Number(config?.todayClaims ?? Math.max(0, dailyLimit - remainingToday));
-  const todayEarnedCoins = todayClaims * rewardAmount;
-  const dailyMaxCoins = dailyLimit * rewardAmount;
   const progressPercent = Math.min(100, Math.round((todayClaims / Math.max(1, dailyLimit)) * 100));
-
-  const formatCooldown = (sec) => {
-    const s = Math.max(0, Math.floor(Number(sec) || 0));
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const rem = s % 60;
-    if (h > 0) return `${h}h ${m}m ${rem}s`;
-    if (m > 0) return `${m}m ${rem}s`;
-    return `${rem}s`;
-  };
 
   return (
     <div className="space-y-3">
@@ -244,7 +270,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           compact ? 'p-4' : 'p-5 sm:p-7'
         } shadow-cardBlue`}
       >
-        {/* Top Badges */}
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
             <Star className="h-3 w-3 fill-current" />
@@ -255,22 +280,21 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           </span>
         </div>
 
-        {/* Title & Bilingual Subtitles */}
         <div className="mt-4 text-center">
           <h3 className="font-display text-lg font-extrabold text-white sm:text-2xl">
-            Watch Video Ads &amp; Earn +{rewardAmount} Free Silver Coins
+            Watch Video Ads &amp; Earn Free Silver Coins
           </h3>
           <p className="mt-1 text-xs font-semibold text-[#94A3C0] sm:text-sm">
             விளம்பரம் பார்த்து இலவச சில்வர் காயின்கள் பெறுங்கள்!
           </p>
           <p className="mt-1 text-[11px] text-[#8496B8] sm:text-xs">
-            Watch a short ad to get +{rewardAmount} Silver Coins instantly. Use coins to watch Donghua series &amp; movies.
+            Each Ad Link has its own independent reward &amp; cooldown timer. Watch any available link anytime!
           </p>
         </div>
 
         {/* Today's Reward Progress */}
         <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[#050811]/80 px-4 py-2.5 text-xs">
-          <span className="font-semibold text-[#94A3C0]">Today&apos;s Reward:</span>
+          <span className="font-semibold text-[#94A3C0]">Today&apos;s Claims:</span>
           <div className="relative h-2 flex-1 min-w-[120px] overflow-hidden rounded-full bg-[#1C2640]">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#10B981] transition-all duration-300"
@@ -279,7 +303,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           </div>
           <span className="inline-flex items-center gap-1.5 font-bold text-white">
             <Gift className="h-3.5 w-3.5 text-amber-300" />
-            {todayEarnedCoins} / {dailyMaxCoins} Coins Earned
+            {todayClaims} / {dailyLimit} Completed
           </span>
         </div>
 
@@ -303,158 +327,136 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           </p>
         ) : !watchAdConfigured ? (
           <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-center text-xs text-amber-200">
-            Watch Ad Link is not configured yet. Admin can generate &amp; link it in{' '}
+            Watch Ad Links are not configured yet. Admin can configure them in{' '}
             <strong>Admin Panel → Payments &amp; Ads</strong>.
           </p>
-        ) : session ? (
-          <div className="mt-5 space-y-3 rounded-xl border border-[#1558C9]/35 bg-[#030407]/80 p-4">
-            {/* Sequential Ad Step Progress */}
-            {Array.isArray(session.steps) && session.steps.length > 1 && (
-              <div className="grid grid-cols-3 gap-2">
-                {session.steps.map((step) => {
-                  const isClaimed = step.status === 'claimed';
-                  const isVerified = step.status === 'verified';
-                  const isActive = step.status === 'active';
-                  const isReady = step.status === 'ready';
-                  return (
-                    <div
-                      key={step.stepNumber}
-                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-bold transition ${
-                        isClaimed
-                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                          : isVerified
-                            ? 'border-[#D4FF24]/60 bg-[#D4FF24]/15 text-[#D4FF24]'
-                            : isActive
-                              ? 'border-[#1558C9] bg-[#1558C9]/20 text-white shadow-sm'
-                              : isReady
-                                ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
-                                : 'border-white/10 bg-white/[0.03] text-slate-500'
-                      }`}
-                    >
-                      {isClaimed || isVerified ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : isActive ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6DA2FF]" />
-                      ) : null}
-                      <span>
-                        Ad {step.stepNumber}{' '}
-                        {isClaimed
-                          ? 'Claimed'
-                          : isVerified
-                            ? 'Claim'
-                            : isActive
-                              ? 'Verifying'
-                              : isReady
-                                ? 'Ready'
-                                : 'Locked'}
+        ) : (
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {links.map((link) => {
+              const idx = link.providerIndex;
+              const sess = sessionsByProvider[idx];
+              const cdSec = Number(cooldowns[idx]) || 0;
+              const isBusy = busyProvider === idx;
+              const isVerified = Boolean(sess?.verified && sess?.status === 'verified');
+              const isStarted = Boolean(sess && !isVerified && sess?.status === 'started');
+              const reward = Number(link.rewardCoins) || defaultReward;
+
+              return (
+                <div
+                  key={idx}
+                  className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+                    isVerified
+                      ? 'border-[#D4FF24]/60 bg-[#D4FF24]/10'
+                      : isStarted
+                        ? 'border-[#1558C9] bg-[#1558C9]/15'
+                        : cdSec > 0
+                          ? 'border-white/10 bg-[#030407]/60'
+                          : 'border-[#243252] bg-[#050811]/90 hover:border-[#1558C9]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-white">
+                        Ad Link {idx}
+                      </span>
+                      <span className="rounded-full bg-[#1558C9]/25 px-2.5 py-0.5 text-[11px] font-bold text-[#6DA2FF]">
+                        +{reward} Silver
                       </span>
                     </div>
-                  );
-                })}
-              </div>
-            )}
 
-            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                {verified ? (
-                  <>
-                    <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                    Ad {session.currentStep || 1} verified! Claim your Silver Coins below.
-                  </>
-                ) : session.stepReady ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                    Ad {session.currentStep} is unlocked! Watch Ad {session.currentStep} to earn +{session.rewardCoins} Silver Coins.
-                  </>
-                ) : (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-[#6DA2FF]" />
-                    {Number(session.totalSteps) > 1
-                      ? `Ad ${session.currentStep || 1} of ${session.totalSteps}: Complete the ad and return to claim your coins...`
-                      : 'Complete the advertisement steps and return to verify your reward...'}
-                  </>
-                )}
-              </span>
-            </div>
+                    <div className="mt-2.5 text-xs">
+                      {isVerified ? (
+                        <p className="flex items-center gap-1.5 font-semibold text-[#D4FF24]">
+                          <ShieldCheck className="h-4 w-4 shrink-0" />
+                          Verified! Ready to claim.
+                        </p>
+                      ) : isStarted ? (
+                        <p className="flex items-center gap-1.5 font-medium text-blue-200">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#6DA2FF]" />
+                          Waiting for ad completion...
+                        </p>
+                      ) : cdSec > 0 ? (
+                        <p className="flex items-center gap-1.5 font-semibold text-amber-300">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          Resets in {formatCooldown(cdSec)}
+                        </p>
+                      ) : remainingToday <= 0 ? (
+                        <p className="text-slate-400">Daily limit reached</p>
+                      ) : (
+                        <p className="flex items-center gap-1.5 text-emerald-300 font-medium">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          Available Now
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
-            <div className="flex flex-wrap gap-2.5">
-              {!verified && session.stepReady && (
-                <button
-                  type="button"
-                  disabled={busy || cooldownRemaining > 0 || remainingToday <= 0}
-                  onClick={handleStartAd}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-white shadow transition hover:brightness-110 disabled:opacity-50"
-                >
-                  <Play className="h-4 w-4" />
-                  {cooldownRemaining > 0
-                    ? 'Please wait before next ad'
-                    : `Watch Ad ${session.currentStep} & Get +${session.rewardCoins} Silver Coins`}
-                </button>
-              )}
-
-              {!verified && !session.stepReady && (session.activeStepUrl || session.watchAdUrl) && (
-                <>
-                  <a
-                    href={session.activeStepUrl || session.watchAdUrl}
-                    target="_blank"
-                    rel="noopener"
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#1045A1]"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    {Number(session.totalSteps) > 1
-                      ? `Open Ad ${session.currentStep || 1} Link`
-                      : 'Open Ad Link'}
-                  </a>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleCancelAd}
-                    className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-semibold text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                </>
-              )}
-              {verified && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleClaimReward}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-3 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
-                >
-                  {busy ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Crediting...
-                    </>
-                  ) : (
-                    `Claim +${session.rewardCoins} Silver Coins`
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="mt-5">
-            <button
-              type="button"
-              disabled={busy || cooldownRemaining > 0 || remainingToday <= 0}
-              onClick={handleStartAd}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-5 py-3.5 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg transition hover:brightness-110 disabled:opacity-50 sm:text-sm"
-            >
-              <Play className="h-4 w-4" />
-              {remainingToday <= 0
-                ? 'Daily Limit Reached'
-                : cooldownRemaining > 0
-                  ? `Next cycle unlocks in ${formatCooldown(cooldownRemaining)}`
-                  : `WATCH AD & GET +${rewardAmount} FREE SILVER COINS`}
-            </button>
+                  <div className="mt-4 flex flex-col gap-2">
+                    {isVerified ? (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleClaimReward(idx)}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-3 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
+                      >
+                        {isBusy ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Crediting...
+                          </>
+                        ) : (
+                          `Claim +${sess?.rewardCoins || reward} Silver`
+                        )}
+                      </button>
+                    ) : isStarted ? (
+                      <div className="flex gap-2">
+                        <a
+                          href={sess?.activeStepUrl || sess?.watchAdUrl}
+                          target="_blank"
+                          rel="noopener"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] px-3 py-2 text-xs font-extrabold text-white transition hover:bg-[#1045A1]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open Ad
+                        </a>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleCancelAd(idx)}
+                          className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy || cdSec > 0 || remainingToday <= 0}
+                        onClick={() => handleStartAd(idx)}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white shadow transition hover:brightness-110 disabled:opacity-45"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5" />
+                        )}
+                        {cdSec > 0
+                          ? `Wait ${formatCooldown(cdSec)}`
+                          : remainingToday <= 0
+                            ? 'Limit Reached'
+                            : `Watch Ad ${idx}`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
         <div className="mt-4 flex justify-center">
           <span className="rounded-full border border-white/10 bg-[#050811] px-4 py-1 text-[10px] font-semibold text-[#94A3C0]">
-            +{rewardAmount} Silver per ad • Instant Credit • Free Access
+            Independent Cooldowns • Server Verified • Instant Silver Credit
           </span>
         </div>
       </div>

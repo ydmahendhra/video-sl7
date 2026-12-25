@@ -70,9 +70,15 @@ export default function AdminPaymentsTab({ onNotice }) {
     watchAdEnabled3: true,
     watchAdDestinationKey: '',
     silverRewardPerAd: 5,
+    adReward1: 0,
+    adReward2: 0,
+    adReward3: 0,
     adMinWatchSeconds: 15,
     adCooldownSeconds: 0,
     adCycleCooldownHours: 12,
+    adCooldownMinutes1: 720,
+    adCooldownMinutes2: 720,
+    adCooldownMinutes3: 720,
     adDailyLimit: 6,
   });
   const [packages, setPackages] = useState([]);
@@ -135,9 +141,15 @@ export default function AdminPaymentsTab({ onNotice }) {
         watchAdEnabled3: data.watchAdEnabled3 !== false,
         watchAdDestinationKey: data.watchAdDestinationKey || '',
         silverRewardPerAd: Number(data.silverRewardPerAd || 5),
+        adReward1: Number(data.adReward1 ?? 0),
+        adReward2: Number(data.adReward2 ?? 0),
+        adReward3: Number(data.adReward3 ?? 0),
         adMinWatchSeconds: Number(data.adMinWatchSeconds || 15),
         adCooldownSeconds: Number(data.adCooldownSeconds ?? 0),
         adCycleCooldownHours: Number(data.adCycleCooldownHours ?? 12),
+        adCooldownMinutes1: Number(data.adCooldownMinutes1 ?? 720),
+        adCooldownMinutes2: Number(data.adCooldownMinutes2 ?? 720),
+        adCooldownMinutes3: Number(data.adCooldownMinutes3 ?? 720),
         adDailyLimit: Number(data.adDailyLimit || 6),
       });
       if (data.envSecrets) {
@@ -183,9 +195,15 @@ export default function AdminPaymentsTab({ onNotice }) {
         watchAdEnabled3: res.watchAdEnabled3 !== false,
         watchAdDestinationKey: res.watchAdDestinationKey || '',
         silverRewardPerAd: Number(res.silverRewardPerAd || 5),
+        adReward1: Number(res.adReward1 ?? 0),
+        adReward2: Number(res.adReward2 ?? 0),
+        adReward3: Number(res.adReward3 ?? 0),
         adMinWatchSeconds: Number(res.adMinWatchSeconds || 15),
         adCooldownSeconds: Number(res.adCooldownSeconds ?? 0),
         adCycleCooldownHours: Number(res.adCycleCooldownHours ?? 12),
+        adCooldownMinutes1: Number(res.adCooldownMinutes1 ?? 720),
+        adCooldownMinutes2: Number(res.adCooldownMinutes2 ?? 720),
+        adCooldownMinutes3: Number(res.adCooldownMinutes3 ?? 720),
         adDailyLimit: Number(res.adDailyLimit || 6),
       });
       if (res.envSecrets) {
@@ -473,30 +491,56 @@ export default function AdminPaymentsTab({ onNotice }) {
                 />
               </div>
 
-              {/* Multiple Ad Link Management (Sequential 3-Ad System) */}
+              {/* Independent 3-Link Smart Link Management */}
               <div className="rounded-xl border border-[#1558C9]/30 bg-[#0b1120] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-xs font-extrabold uppercase tracking-wider text-white">
-                      Multiple Ad Link Management
+                      Independent Smart Link Management (3 Providers)
                     </h4>
                     <p className="text-[11px] text-slate-400">
-                      Configure up to 3 sequential shortener links. Ad 2 unlocks after Ad 1 is verified; Ad 3 unlocks after Ad 2 is verified.
+                      Each link operates independently with its own coin reward and cooldown timer. Watching Link 1 does not lock Links 2 or 3.
                     </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   {[
-                    { idx: 1, urlKey: 'watchAdShortUrl1', enabledKey: 'watchAdEnabled1', label: 'Ad 1 – Provider 1' },
-                    { idx: 2, urlKey: 'watchAdShortUrl2', enabledKey: 'watchAdEnabled2', label: 'Ad 2 – Provider 2' },
-                    { idx: 3, urlKey: 'watchAdShortUrl3', enabledKey: 'watchAdEnabled3', label: 'Ad 3 – Provider 3' },
+                    {
+                      idx: 1,
+                      urlKey: 'watchAdShortUrl1',
+                      enabledKey: 'watchAdEnabled1',
+                      rewardKey: 'adReward1',
+                      cooldownKey: 'adCooldownMinutes1',
+                      label: 'Link 1 – Provider 1',
+                    },
+                    {
+                      idx: 2,
+                      urlKey: 'watchAdShortUrl2',
+                      enabledKey: 'watchAdEnabled2',
+                      rewardKey: 'adReward2',
+                      cooldownKey: 'adCooldownMinutes2',
+                      label: 'Link 2 – Provider 2',
+                    },
+                    {
+                      idx: 3,
+                      urlKey: 'watchAdShortUrl3',
+                      enabledKey: 'watchAdEnabled3',
+                      rewardKey: 'adReward3',
+                      cooldownKey: 'adCooldownMinutes3',
+                      label: 'Link 3 – Provider 3',
+                    },
                   ].map((provider) => {
                     const isEnabled = Boolean(config[provider.enabledKey]);
+                    const mins = Number(config[provider.cooldownKey] ?? 720);
+                    const hrsLabel =
+                      mins >= 60
+                        ? `${Math.floor(mins / 60)}h ${mins % 60}m`
+                        : `${mins}m`;
                     return (
                       <div
                         key={provider.idx}
-                        className="rounded-xl border border-white/10 bg-[#030407]/80 p-3 space-y-2"
+                        className="rounded-xl border border-white/10 bg-[#030407]/80 p-3 space-y-2.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-bold uppercase tracking-wider text-[#6DA2FF]">
@@ -527,6 +571,45 @@ export default function AdminPaymentsTab({ onNotice }) {
                           placeholder={`https://shortener${provider.idx}.example/link`}
                           className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
                         />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                              Reward (0 = Default)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={1000}
+                              value={config[provider.rewardKey] ?? 0}
+                              onChange={(e) =>
+                                setConfig((c) => ({
+                                  ...c,
+                                  [provider.rewardKey]: Math.max(0, Number(e.target.value || 0)),
+                                }))
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-2.5 py-1.5 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                              Cooldown ({hrsLabel})
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={10080}
+                              title="Cooldown in minutes"
+                              value={mins}
+                              onChange={(e) =>
+                                setConfig((c) => ({
+                                  ...c,
+                                  [provider.cooldownKey]: Math.max(0, Number(e.target.value || 0)),
+                                }))
+                              }
+                              className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-2.5 py-1.5 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+                            />
+                          </div>
+                        </div>
                       </div>
                     );
                   })}

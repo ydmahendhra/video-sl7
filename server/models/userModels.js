@@ -16,6 +16,7 @@ const userSchema = new mongoose.Schema(
     avatarColor: { type: String, default: 'from-[#1D4ED8] to-[#38BDF8]' },
     avatarUrl: { type: String, default: '', trim: true },
     role: { type: String, default: 'user', enum: ['user'], immutable: true },
+    tokenVersion: { type: Number, default: 0 },
     silverBalance: { type: Number, default: 0, min: 0 },
     totalSilverEarned: { type: Number, default: 0, min: 0 },
     totalSilverSpent: { type: Number, default: 0, min: 0 },
@@ -134,7 +135,9 @@ coinTransactionSchema.index({ type: 1, createdAt: -1 });
 const adRewardSessionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    providerIndex: { type: Number, default: 1, min: 1, max: 3, index: true },
     sessionId: { type: String, required: true, unique: true, trim: true, index: true },
+    providerIndex: { type: Number, default: 1, min: 1, max: 3, index: true },
     tokenHash: { type: String, required: true, trim: true },
     rewardCoins: { type: Number, required: true, min: 1 },
     minWatchSeconds: { type: Number, required: true, min: 1 },
@@ -180,7 +183,32 @@ const adRewardSessionSchema = new mongoose.Schema(
 );
 
 adRewardSessionSchema.index({ userId: 1, startedAt: -1 });
+adRewardSessionSchema.index({ userId: 1, providerIndex: 1, status: 1 });
 adRewardSessionSchema.index({ status: 1, createdAt: -1 });
+
+const adLinkCooldownSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    providerIndex: { type: Number, required: true, min: 1, max: 3 },
+    lastClaimedAt: { type: Date, required: true },
+    cooldownUntil: { type: Date, required: true },
+    lastSessionId: { type: String, default: '', trim: true },
+  },
+  { timestamps: true, collection: 'adLinkCooldowns' }
+);
+
+adLinkCooldownSchema.index({ userId: 1, providerIndex: 1 }, { unique: true });
+adLinkCooldownSchema.index({ cooldownUntil: 1 });
+
+const loginAttemptSchema = new mongoose.Schema(
+  {
+    mobileNumber: { type: String, required: true, unique: true, trim: true, index: true },
+    failedCount: { type: Number, default: 0, min: 0 },
+    lastFailedAt: { type: Date, default: null },
+    lockedUntil: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'loginAttempts' }
+);
 
 const commentSchema = new mongoose.Schema(
   {
@@ -220,6 +248,8 @@ function getUserModels() {
     CoinPurchase: db.models.CoinPurchase || db.model('CoinPurchase', coinPurchaseSchema),
     CoinTransaction: db.models.CoinTransaction || db.model('CoinTransaction', coinTransactionSchema),
     AdRewardSession: db.models.AdRewardSession || db.model('AdRewardSession', adRewardSessionSchema),
+    AdLinkCooldown: db.models.AdLinkCooldown || db.model('AdLinkCooldown', adLinkCooldownSchema),
+    LoginAttempt: db.models.LoginAttempt || db.model('LoginAttempt', loginAttemptSchema),
     Comment: db.models.Comment || db.model('Comment', commentSchema),
   };
 }
