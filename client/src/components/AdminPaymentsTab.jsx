@@ -703,6 +703,28 @@ export default function AdminPaymentsTab({ onNotice }) {
               <p className="text-[11px] text-slate-400">
                 Razorpay credentials are read strictly from backend environment variables (`.env` / Vercel Environment Variables) and are never exposed to the frontend.
               </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Razorpay Webhook URL (POST)
+                  </span>
+                  <code className="block truncate text-[11px] text-[#D4FF24]">
+                    https://www.donghuatamil.site/api/coins/razorpay/webhook
+                  </code>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(
+                      'https://www.donghuatamil.site/api/coins/razorpay/webhook'
+                    );
+                    onNotice?.('success', 'Copied Razorpay Webhook URL.');
+                  }}
+                  className="shrink-0 rounded-lg bg-[#1558C9] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#1045A1]"
+                >
+                  Copy Webhook URL
+                </button>
+              </div>
             </div>
 
             <div className="flex justify-end">
