@@ -303,7 +303,15 @@ router.get('/packages', async (req, res) => {
 
     const { CoinPackage } = getAdminModels();
     const list = await CoinPackage.find({ active: true }).sort({ sortOrder: 1, coins: 1 }).lean();
-    const payload = list.map((pkg) => serializePackage(pkg, config));
+    const seenPrices = new Set();
+    const deduped = [];
+    for (const pkg of list) {
+      const key = Number(pkg.priceInr);
+      if (seenPrices.has(key)) continue;
+      seenPrices.add(key);
+      deduped.push(serializePackage(pkg, config));
+    }
+    const payload = deduped;
     publicApiCache.set(cacheKey, payload, 60 * 1000);
     res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
     res.json(payload);

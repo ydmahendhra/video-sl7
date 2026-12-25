@@ -201,7 +201,7 @@ export const api = {
   },
 
   getPaymentConfig() {
-    return request('/coins/payment-config');
+    return cachedGet('/coins/payment-config', { ttlMs: 60 * 1000 });
   },
 
   createCoinOrder(payload) {

@@ -266,7 +266,7 @@ router.get('/home', async (req, res) => {
     };
 
     publicApiCache.set('home_payload', payload, 60 * 1000);
-    setPublicCacheHeaders(res, 30, 300);
+    setPublicCacheHeaders(res, 60, 300);
     res.json(payload);
   } catch (err) {
     console.error('Get home payload error:', err);
@@ -312,7 +312,11 @@ router.get('/donghua', async (req, res) => {
       }
     }
 
-    let q = Donghua.find(query).sort({ featured: -1, createdAt: -1 });
+    let q = Donghua.find(query)
+      .select(
+        'slug title altTitle description genres releaseYear rating totalEpisodes episodeCount status subDub poster cover banner duration featured popular createdAt'
+      )
+      .sort({ featured: -1, createdAt: -1 });
     if (parsedLimit > 0) {
       q = q.skip((parsedPage - 1) * parsedLimit).limit(parsedLimit);
     }

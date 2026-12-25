@@ -452,8 +452,29 @@ router.delete('/donghua/:id', async (req, res) => {
       return res.status(404).json({ error: 'Donghua not found' });
     }
     const { Donghua, Episode } = getAdminModels();
-    await Episode.deleteMany({ donghuaId: existing._id });
-    await Donghua.deleteOne({ _id: existing._id });
+    const { User, Comment, EpisodeUnlock } = getUserModels();
+    const eps = await Episode.find({ donghuaId: existing._id }).select('_id').lean();
+    const epIds = eps.map((e) => String(e._id));
+
+    await Promise.all([
+      Episode.deleteMany({ donghuaId: existing._id }),
+      Donghua.deleteOne({ _id: existing._id }),
+      User.updateMany(
+        {},
+        {
+          $pull: {
+            watchlist: existing.slug,
+            watchHistory: { contentId: { $in: [existing.slug, String(existing._id)] } },
+          },
+        }
+      ),
+      epIds.length
+        ? Comment.deleteMany({ targetType: 'episode', targetId: { $in: epIds } })
+        : Promise.resolve(),
+      epIds.length
+        ? EpisodeUnlock.deleteMany({ targetType: 'episode', targetId: { $in: epIds } })
+        : Promise.resolve(),
+    ]);
     invalidateCatalogCache();
     res.json({ deleted: true, id: existing.slug });
   } catch {
@@ -631,7 +652,22 @@ router.delete('/movies/:id', async (req, res) => {
       return res.status(404).json({ error: 'Donghua Movie not found' });
     }
     const { DonghuaMovie } = getAdminModels();
-    await DonghuaMovie.deleteOne({ _id: existing._id });
+    const { User, Comment, EpisodeUnlock } = getUserModels();
+
+    await Promise.all([
+      DonghuaMovie.deleteOne({ _id: existing._id }),
+      User.updateMany(
+        {},
+        {
+          $pull: {
+            watchlist: existing.slug,
+            watchHistory: { contentId: { $in: [existing.slug, String(existing._id)] } },
+          },
+        }
+      ),
+      Comment.deleteMany({ targetType: 'movie', targetId: { $in: [existing.slug, String(existing._id)] } }),
+      EpisodeUnlock.deleteMany({ targetType: 'movie', targetId: String(existing._id) }),
+    ]);
     invalidateCatalogCache();
     res.json({ deleted: true, id: existing.slug });
   } catch {
@@ -815,6 +851,7 @@ router.delete('/episodes/:id', async (req, res) => {
     }
 
     const { Donghua, Episode } = getAdminModels();
+    const { User, Comment, EpisodeUnlock } = getUserModels();
     const episode = await Episode.findById(req.params.id);
     if (!episode) {
       return res.status(404).json({ error: 'Episode not found' });
@@ -822,7 +859,22 @@ router.delete('/episodes/:id', async (req, res) => {
 
     await Episode.deleteOne({ _id: episode._id });
     const count = await Episode.countDocuments({ donghuaId: episode.donghuaId });
-    await Donghua.findByIdAndUpdate(episode.donghuaId, { episodeCount: count });
+    await Promise.all([
+      Donghua.findByIdAndUpdate(episode.donghuaId, { episodeCount: count }),
+      User.updateMany(
+        {},
+        {
+          $pull: {
+            watchHistory: {
+              contentId: { $in: [episode.donghuaSlug, String(episode.donghuaId)] },
+              episodeNumber: episode.episodeNumber,
+            },
+          },
+        }
+      ),
+      Comment.deleteMany({ targetType: 'episode', targetId: String(episode._id) }),
+      EpisodeUnlock.deleteMany({ targetType: 'episode', targetId: String(episode._id) }),
+    ]);
     invalidateCatalogCache();
 
     res.json({ deleted: true });

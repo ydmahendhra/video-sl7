@@ -50,11 +50,15 @@ async function ensureSeedData() {
   });
 
   for (const pkg of officialPackages) {
-    await CoinPackage.findOneAndUpdate(
+    const canonical = await CoinPackage.findOneAndUpdate(
       { name: pkg.name },
       { $set: pkg },
       { upsert: true, new: true }
     );
+    await CoinPackage.deleteMany({
+      _id: { $ne: canonical._id },
+      $or: [{ name: pkg.name }, { priceInr: pkg.priceInr }],
+    });
   }
   if (coinPackageCount === 0) {
     console.log('[Seed] Seeded official Gold coin packages');

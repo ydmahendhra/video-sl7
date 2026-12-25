@@ -81,8 +81,10 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
         <EmptyState
-          title={isMovieMode ? 'Donghua Movie not found' : 'Donghua not found'}
-          description={error || 'This title may have been removed or moved.'}
+          title="Content Not Available"
+          description="This title has been removed or is no longer available."
+          actionLabel="Back to Home"
+          actionTo="/"
         />
       </main>
     );

@@ -286,21 +286,41 @@ export default function WatchPage({ isMovieMode = false }) {
     );
   }
 
-  if (metaError || !item) {
+  const requestedEpMissing =
+    !isMovieMode &&
+    Boolean(item) &&
+    Boolean(episodeNumber) &&
+    !episodes.some((ep) => ep.episodeNumber === Number(episodeNumber));
+
+  if (metaError || !item || requestedEpMissing) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <div className="rounded-2xl border border-rose-500/30 bg-[#0B0E17] p-8 shadow-cardBlue">
-          <AlertCircle className="mx-auto h-10 w-10 text-rose-500" />
-          <h1 className="mt-4 font-display text-2xl font-bold text-white">Content Not Found</h1>
+        <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-8 shadow-cardBlue">
+          <AlertCircle className="mx-auto h-10 w-10 text-[#6DA2FF]" />
+          <h1 className="mt-4 font-display text-2xl font-bold text-white">
+            Content Not Available
+          </h1>
           <p className="mt-2 text-sm text-[#8496B8]">
-            {metaError || 'The requested Donghua or Donghua Movie could not be found.'}
+            {requestedEpMissing
+              ? 'This episode has been removed or is no longer available.'
+              : 'This Donghua or Donghua Movie has been removed or is no longer available.'}
           </p>
-          <Link
-            to="/"
-            className="mt-6 inline-flex rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-bold text-white"
-          >
-            Go Back Home
-          </Link>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {requestedEpMissing && item?.id && (
+              <Link
+                to={`/donghua/${item.id}`}
+                className="inline-flex rounded-full border border-[#1558C9]/50 bg-[#1558C9]/15 px-6 py-2.5 text-xs font-bold text-white hover:bg-[#1558C9]"
+              >
+                View Available Episodes
+              </Link>
+            )}
+            <Link
+              to="/"
+              className="inline-flex rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#1045A1]"
+            >
+              Back to Home
+            </Link>
+          </div>
         </div>
       </main>
     );
