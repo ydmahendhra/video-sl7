@@ -55,9 +55,19 @@ async function getEffectivePaymentConfig() {
   const watchAdEnabled1 = doc?.watchAdEnabled1 !== undefined ? Boolean(doc.watchAdEnabled1) : true;
   const watchAdEnabled2 = doc?.watchAdEnabled2 !== undefined ? Boolean(doc.watchAdEnabled2) : true;
   const watchAdEnabled3 = doc?.watchAdEnabled3 !== undefined ? Boolean(doc.watchAdEnabled3) : true;
+  const watchAdApiKey1 = String(doc?.watchAdApiKey1 || process.env.AD_SLOT_1_API_KEY || '').trim();
+  const watchAdApiKey2 = String(doc?.watchAdApiKey2 || process.env.AD_SLOT_2_API_KEY || '').trim();
+  const watchAdApiEndpoint1 = String(doc?.watchAdApiEndpoint1 || '').trim();
+  const watchAdApiEndpoint2 = String(doc?.watchAdApiEndpoint2 || '').trim();
+  const slot1HasTarget = Boolean(watchAdShortUrl1 || (watchAdApiKey1 && watchAdApiEndpoint1));
+  const slot2HasTarget = Boolean(watchAdShortUrl2 || (watchAdApiKey2 && watchAdApiEndpoint2));
   const activeAdProviders = [
-    watchAdEnabled1 && watchAdShortUrl1 ? { providerIndex: 1, shortUrl: watchAdShortUrl1 } : null,
-    watchAdEnabled2 && watchAdShortUrl2 ? { providerIndex: 2, shortUrl: watchAdShortUrl2 } : null,
+    watchAdEnabled1 && slot1HasTarget
+      ? { providerIndex: 1, shortUrl: watchAdShortUrl1 || watchAdApiEndpoint1 }
+      : null,
+    watchAdEnabled2 && slot2HasTarget
+      ? { providerIndex: 2, shortUrl: watchAdShortUrl2 || watchAdApiEndpoint2 }
+      : null,
     watchAdEnabled3 && watchAdShortUrl3 ? { providerIndex: 3, shortUrl: watchAdShortUrl3 } : null,
   ].filter(Boolean);
   let watchAdDestinationKey = String(doc?.watchAdDestinationKey || '').trim();
@@ -90,11 +100,6 @@ async function getEffectivePaymentConfig() {
   const adReward2 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward2 ?? 0)))) || silverRewardPerAd;
   const adReward3 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward3 ?? 0)))) || silverRewardPerAd;
   const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 6)));
-
-  const watchAdApiKey1 = String(doc?.watchAdApiKey1 || process.env.AD_SLOT_1_API_KEY || '').trim();
-  const watchAdApiKey2 = String(doc?.watchAdApiKey2 || process.env.AD_SLOT_2_API_KEY || '').trim();
-  const watchAdApiEndpoint1 = String(doc?.watchAdApiEndpoint1 || '').trim();
-  const watchAdApiEndpoint2 = String(doc?.watchAdApiEndpoint2 || '').trim();
 
   const adProviders = [
     {

@@ -65,6 +65,8 @@ export default function AdminPaymentsTab({ onNotice }) {
     watchAdShortUrl1: '',
     watchAdShortUrl2: '',
     watchAdShortUrl3: '',
+    watchAdApiEndpoint1: '',
+    watchAdApiEndpoint2: '',
     watchAdEnabled1: true,
     watchAdEnabled2: true,
     watchAdEnabled3: true,
@@ -140,6 +142,8 @@ export default function AdminPaymentsTab({ onNotice }) {
         watchAdShortUrl1: data.watchAdShortUrl1 ?? data.watchAdShortUrl ?? '',
         watchAdShortUrl2: data.watchAdShortUrl2 || '',
         watchAdShortUrl3: data.watchAdShortUrl3 || '',
+        watchAdApiEndpoint1: data.watchAdApiEndpoint1 || '',
+        watchAdApiEndpoint2: data.watchAdApiEndpoint2 || '',
         watchAdEnabled1: data.watchAdEnabled1 !== false,
         watchAdEnabled2: data.watchAdEnabled2 !== false,
         watchAdEnabled3: data.watchAdEnabled3 !== false,
@@ -197,6 +201,8 @@ export default function AdminPaymentsTab({ onNotice }) {
         watchAdShortUrl1: res.watchAdShortUrl1 ?? res.watchAdShortUrl ?? '',
         watchAdShortUrl2: res.watchAdShortUrl2 || '',
         watchAdShortUrl3: res.watchAdShortUrl3 || '',
+        watchAdApiEndpoint1: res.watchAdApiEndpoint1 || '',
+        watchAdApiEndpoint2: res.watchAdApiEndpoint2 || '',
         watchAdEnabled1: res.watchAdEnabled1 !== false,
         watchAdEnabled2: res.watchAdEnabled2 !== false,
         watchAdEnabled3: res.watchAdEnabled3 !== false,
@@ -540,6 +546,26 @@ export default function AdminPaymentsTab({ onNotice }) {
                           placeholder={`https://shortener${provider.idx}.example/link`}
                           className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
                         />
+                        {(provider.idx === 1 || provider.idx === 2) && (
+                          <input
+                            type="url"
+                            value={
+                              config[
+                                provider.idx === 1 ? 'watchAdApiEndpoint1' : 'watchAdApiEndpoint2'
+                              ] || ''
+                            }
+                            onChange={(e) =>
+                              setConfig((c) => ({
+                                ...c,
+                                [provider.idx === 1
+                                  ? 'watchAdApiEndpoint1'
+                                  : 'watchAdApiEndpoint2']: e.target.value,
+                              }))
+                            }
+                            placeholder="API Endpoint (e.g. https://vplink.in/api)"
+                            className="w-full rounded-lg border border-white/10 bg-[#0b1120] px-3 py-1.5 text-[11px] text-slate-200 placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
+                          />
+                        )}
                         <div className="grid grid-cols-2 gap-2">
                           <div>
                             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
