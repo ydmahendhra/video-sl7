@@ -2254,6 +2254,12 @@ router.get('/payment-config', async (req, res) => {
       watchAdEnabled1: doc?.watchAdEnabled1 !== undefined ? Boolean(doc.watchAdEnabled1) : true,
       watchAdEnabled2: doc?.watchAdEnabled2 !== undefined ? Boolean(doc.watchAdEnabled2) : true,
       watchAdEnabled3: doc?.watchAdEnabled3 !== undefined ? Boolean(doc.watchAdEnabled3) : true,
+      watchAdApiEndpoint1: String(doc?.watchAdApiEndpoint1 || '').trim(),
+      watchAdApiEndpoint2: String(doc?.watchAdApiEndpoint2 || '').trim(),
+      adApiStatus: {
+        slot1Configured: Boolean(doc?.watchAdApiKey1 || process.env.AD_SLOT_1_API_KEY),
+        slot2Configured: Boolean(doc?.watchAdApiKey2 || process.env.AD_SLOT_2_API_KEY),
+      },
       watchAdDestinationKey,
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,
       adReward1: Number(doc?.adReward1 ?? 0),
@@ -2375,6 +2381,14 @@ router.put('/payment-config', async (req, res) => {
           watchAdEnabled1,
           watchAdEnabled2,
           watchAdEnabled3,
+          watchAdApiEndpoint1: String(req.body?.watchAdApiEndpoint1 || '').trim(),
+          watchAdApiEndpoint2: String(req.body?.watchAdApiEndpoint2 || '').trim(),
+          ...(req.body?.watchAdApiKey1 !== undefined && String(req.body.watchAdApiKey1).trim()
+            ? { watchAdApiKey1: String(req.body.watchAdApiKey1).trim() }
+            : {}),
+          ...(req.body?.watchAdApiKey2 !== undefined && String(req.body.watchAdApiKey2).trim()
+            ? { watchAdApiKey2: String(req.body.watchAdApiKey2).trim() }
+            : {}),
           watchAdDestinationKey,
           silverRewardPerAd,
           adReward1,

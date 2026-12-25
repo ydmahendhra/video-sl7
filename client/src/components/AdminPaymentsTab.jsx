@@ -90,6 +90,10 @@ export default function AdminPaymentsTab({ onNotice }) {
     clientIdSet: false,
     clientSecretSet: false,
   });
+  const [adApiStatus, setAdApiStatus] = useState({
+    slot1Configured: false,
+    slot2Configured: false,
+  });
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
 
@@ -154,6 +158,9 @@ export default function AdminPaymentsTab({ onNotice }) {
       });
       if (data.envSecrets) {
         setEnvSecrets(data.envSecrets);
+      }
+      if (data.adApiStatus) {
+        setAdApiStatus(data.adApiStatus);
       }
       setPackages(Array.isArray(pkgs) ? pkgs : []);
       setCoinStats(stats);
@@ -489,17 +496,36 @@ export default function AdminPaymentsTab({ onNotice }) {
                           <span className="text-[11px] font-bold uppercase tracking-wider text-[#6DA2FF]">
                             {provider.label}
                           </span>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                            <input
-                              type="checkbox"
-                              checked={isEnabled}
-                              onChange={(e) =>
-                                setConfig((c) => ({ ...c, [provider.enabledKey]: e.target.checked }))
-                              }
-                              className="h-3.5 w-3.5 accent-[#1558C9]"
-                            />
-                            {isEnabled ? 'Enabled' : 'Disabled'}
-                          </label>
+                          <div className="flex items-center gap-1.5">
+                            {(provider.idx === 1 || provider.idx === 2) && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  (provider.idx === 1
+                                    ? adApiStatus.slot1Configured
+                                    : adApiStatus.slot2Configured)
+                                    ? 'bg-[#D4FF24]/15 text-[#D4FF24] border border-[#D4FF24]/40'
+                                    : 'bg-white/5 text-slate-400 border border-white/10'
+                                }`}
+                              >
+                                {(provider.idx === 1
+                                  ? adApiStatus.slot1Configured
+                                  : adApiStatus.slot2Configured)
+                                  ? 'API Key Active'
+                                  : 'API Key Missing'}
+                              </span>
+                            )}
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                              <input
+                                type="checkbox"
+                                checked={isEnabled}
+                                onChange={(e) =>
+                                  setConfig((c) => ({ ...c, [provider.enabledKey]: e.target.checked }))
+                                }
+                                className="h-3.5 w-3.5 accent-[#1558C9]"
+                              />
+                              {isEnabled ? 'Enabled' : 'Disabled'}
+                            </label>
+                          </div>
                         </div>
                         <input
                           type="url"

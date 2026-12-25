@@ -91,6 +91,11 @@ async function getEffectivePaymentConfig() {
   const adReward3 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward3 ?? 0)))) || silverRewardPerAd;
   const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 6)));
 
+  const watchAdApiKey1 = String(doc?.watchAdApiKey1 || process.env.AD_SLOT_1_API_KEY || '').trim();
+  const watchAdApiKey2 = String(doc?.watchAdApiKey2 || process.env.AD_SLOT_2_API_KEY || '').trim();
+  const watchAdApiEndpoint1 = String(doc?.watchAdApiEndpoint1 || '').trim();
+  const watchAdApiEndpoint2 = String(doc?.watchAdApiEndpoint2 || '').trim();
+
   const adProviders = [
     {
       providerIndex: 1,
@@ -98,6 +103,8 @@ async function getEffectivePaymentConfig() {
       enabled: watchAdEnabled1,
       rewardCoins: adReward1,
       cooldownMinutes: adCooldownMinutes1,
+      apiKey: watchAdApiKey1,
+      apiEndpoint: watchAdApiEndpoint1,
     },
     {
       providerIndex: 2,
@@ -105,6 +112,8 @@ async function getEffectivePaymentConfig() {
       enabled: watchAdEnabled2,
       rewardCoins: adReward2,
       cooldownMinutes: adCooldownMinutes2,
+      apiKey: watchAdApiKey2,
+      apiEndpoint: watchAdApiEndpoint2,
     },
     {
       providerIndex: 3,
@@ -112,6 +121,8 @@ async function getEffectivePaymentConfig() {
       enabled: watchAdEnabled3,
       rewardCoins: adReward3,
       cooldownMinutes: adCooldownMinutes3,
+      apiKey: '',
+      apiEndpoint: '',
     },
   ];
 
@@ -578,6 +589,48 @@ router.get('/ads/config', requireAuth, async (req, res) => {
 });
 
 /**
+ * Calls the configured URL shortener API (Slots 1 & 2) to generate a fresh per-session
+ * rewarded short link, with retry and graceful fallback to the static shortUrl.
+ */
+async function generateDynamicShortAdUrl({ shortUrl, apiKey, apiEndpoint, destinationUrl }) {
+  if (!apiKey || !destinationUrl) return shortUrl;
+  let endpoint = String(apiEndpoint || '').trim();
+  if (!endpoint && shortUrl) {
+    try {
+      endpoint = `${new URL(shortUrl).origin}/api`;
+    } catch {
+      return shortUrl;
+    }
+  }
+  if (!endpoint) return shortUrl;
+
+  const separator = endpoint.includes('?') ? '&' : '?';
+  const requestUrl = `${endpoint}${separator}api=${encodeURIComponent(apiKey)}&url=${encodeURIComponent(destinationUrl)}`;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const resp = await fetch(requestUrl, { signal: controller.signal });
+      clearTimeout(timer);
+      const data = await resp.json().catch(() => null);
+      const candidate = String(
+        data?.shortenedUrl || data?.shorturl || data?.short_url || data?.url || ''
+      ).trim();
+      if (candidate && /^https?:\/\//i.test(candidate)) {
+        return candidate;
+      }
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt === 2) {
+        console.warn('Dynamic ad shortener API fallback:', err?.message || err);
+      }
+    }
+  }
+  return shortUrl;
+}
+
+/**
  * POST /api/coins/ads/start
  * Creates a single-use HMAC-signed ad reward session for an independent Smart Link (1, 2, or 3).
  */
@@ -715,12 +768,29 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       path: '/',
     });
 
+    const origin =
+      process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() ||
+      `${isHttps ? 'https' : req.protocol}://${req.get('host')}`;
+    const destinationUrl = `${origin.replace(/\/+$/, '')}/watch-ad-complete/${encodeURIComponent(
+      config.watchAdDestinationKey
+    )}`;
+
+    let launchUrl = providerCfg.shortUrl;
+    if ((targetLink.providerIndex === 1 || targetLink.providerIndex === 2) && providerCfg.apiKey) {
+      launchUrl = await generateDynamicShortAdUrl({
+        shortUrl: providerCfg.shortUrl,
+        apiKey: providerCfg.apiKey,
+        apiEndpoint: providerCfg.apiEndpoint,
+        destinationUrl,
+      });
+    }
+
     res.status(201).json({
       sessionId,
       providerIndex: targetLink.providerIndex,
       token,
-      watchAdUrl: providerCfg.shortUrl,
-      activeStepUrl: providerCfg.shortUrl,
+      watchAdUrl: launchUrl,
+      activeStepUrl: launchUrl,
       rewardCoins: created.rewardCoins,
       status: 'started',
       verified: false,
