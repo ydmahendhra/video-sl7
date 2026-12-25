@@ -138,14 +138,14 @@ class AppErrorBoundary extends Component {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <div className="flex min-h-screen flex-col bg-[#030407] pb-20 text-[#F1F5FF] md:pb-24">
-        <ScrollToTop />
-        <Navbar />
+    <AppErrorBoundary>
+      <AuthProvider>
+        <div className="flex min-h-screen flex-col bg-[#030407] pb-20 text-[#F1F5FF] md:pb-24">
+          <ScrollToTop />
+          <Navbar />
 
-        <div className="flex-1">
-          <AppErrorBoundary>
-          <Suspense fallback={<RouteLoader />}>
+          <div className="flex-1">
+            <Suspense fallback={<RouteLoader />}>
             <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -381,13 +381,13 @@ export default function App() {
               }
             />
             </Routes>
-          </Suspense>
-          </AppErrorBoundary>
-        </div>
+            </Suspense>
+          </div>
 
-        <Footer />
-        <MobileBottomNav />
-      </div>
-    </AuthProvider>
+          <Footer />
+          <MobileBottomNav />
+        </div>
+      </AuthProvider>
+    </AppErrorBoundary>
   );
 }
