@@ -64,7 +64,7 @@ router.get('/history', async (req, res) => {
   try {
     res.set('Cache-Control', 'private, no-store');
     const { WatchHistory } = getUserModels();
-    const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+    const { Donghua, DonghuaMovie, Episode, MoviePart } = getAdminModels();
 
     const list = await WatchHistory.find({ userId: req.account.id })
       .sort({ watchedAt: -1 })
@@ -84,7 +84,7 @@ router.get('/history', async (req, res) => {
         : [],
       movieSlugs.length
         ? DonghuaMovie.find({ slug: { $in: movieSlugs }, approvalStatus: { $nin: ['pending', 'rejected'] } })
-            .select('_id slug')
+            .select('_id slug partCount videoUrl')
             .lean()
         : [],
     ]);
@@ -92,22 +92,44 @@ router.get('/history', async (req, res) => {
     const donghuaBySlug = new Map(donghuas.map((d) => [d.slug, d]));
     const movieBySlug = new Map(movies.map((m) => [m.slug, m]));
     const donghuaIds = donghuas.map((d) => d._id);
+    const movieIds = movies.map((m) => m._id);
 
-    const episodes = donghuaIds.length
-      ? await Episode.find({ donghuaId: { $in: donghuaIds } })
-          .select('donghuaId episodeNumber')
-          .lean()
-      : [];
+    const [episodes, movieParts] = await Promise.all([
+      donghuaIds.length
+        ? Episode.find({ donghuaId: { $in: donghuaIds } })
+            .select('donghuaId episodeNumber')
+            .lean()
+        : [],
+      movieIds.length
+        ? MoviePart.find({ movieId: { $in: movieIds } })
+            .select('movieId partNumber')
+            .lean()
+        : [],
+    ]);
 
     const validEpSet = new Set(episodes.map((ep) => `${String(ep.donghuaId)}:${ep.episodeNumber}`));
+    const validPartSet = new Set(movieParts.map((p) => `${String(p.movieId)}:${p.partNumber}`));
+    const moviesWithParts = new Set(movieParts.map((p) => String(p.movieId)));
 
     const validList = [];
     const staleIds = [];
 
     for (const entry of list) {
       if (entry.contentType === 'movie') {
-        if (movieBySlug.has(entry.contentId)) validList.push(entry);
-        else staleIds.push(entry._id);
+        const m = movieBySlug.get(entry.contentId);
+        if (!m) {
+          staleIds.push(entry._id);
+        } else if (moviesWithParts.has(String(m._id))) {
+          if (validPartSet.has(`${String(m._id)}:${entry.episodeNumber || 1}`)) {
+            validList.push(entry);
+          } else {
+            staleIds.push(entry._id);
+          }
+        } else if (m.videoUrl) {
+          validList.push(entry);
+        } else {
+          staleIds.push(entry._id);
+        }
       } else {
         const parent = donghuaBySlug.get(entry.contentId);
         if (parent && validEpSet.has(`${String(parent._id)}:${entry.episodeNumber}`)) {

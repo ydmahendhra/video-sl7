@@ -144,8 +144,9 @@ export const api = {
     return { ok: res.ok, status: res.status, data };
   },
 
-  async watchMovie(movieId) {
-    const res = await fetch(`${API_BASE}/watch/movie/${encodeURIComponent(movieId)}`, {
+  async watchMovie(movieId, partNumber = null) {
+    const qs = partNumber ? `?partNumber=${encodeURIComponent(partNumber)}` : '';
+    const res = await fetch(`${API_BASE}/watch/movie/${encodeURIComponent(movieId)}${qs}`, {
       credentials: 'include',
     });
     const data = await res.json().catch(() => ({}));
@@ -363,6 +364,33 @@ export const api = {
   deleteMovie(id) {
     invalidatePublicCache();
     return request(`/admin/movies/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getAdminMovieParts(movieId) {
+    return request(`/admin/movie-parts/${encodeURIComponent(movieId)}`);
+  },
+
+  createAdminMoviePart(payload) {
+    invalidatePublicCache();
+    return request('/admin/movie-parts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminMoviePart(id, payload) {
+    invalidatePublicCache();
+    return request(`/admin/movie-parts/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminMoviePart(id) {
+    invalidatePublicCache();
+    return request(`/admin/movie-parts/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
   },

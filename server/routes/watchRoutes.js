@@ -160,8 +160,10 @@ async function buildPlaybackPayload(doc, ModelToBackfill = null) {
  */
 router.get('/movie/:movieId', optionalAuth, async (req, res) => {
   try {
-    const { DonghuaMovie } = getAdminModels();
+    const { DonghuaMovie, MoviePart } = getAdminModels();
     const movieId = req.params.movieId;
+    const requestedPartNum = req.query?.partNumber ? Number(req.query.partNumber) : null;
+    const requestedPartId = req.query?.partId ? String(req.query.partId) : '';
 
     const movie = isValidObjectId(movieId)
       ? await DonghuaMovie.findById(movieId).lean()
@@ -173,28 +175,67 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
 
     res.set('Cache-Control', 'private, no-store');
 
-    const accessCheck = await checkAccess(movie, 'movie', req.account);
+    const parts = await MoviePart.find({ movieId: movie._id }).sort({ partNumber: 1 }).lean();
+    let targetDoc = movie;
+    let targetTypeForAccess = 'movie';
+    let activePart = null;
+
+    if (parts.length > 0) {
+      activePart =
+        (requestedPartId && parts.find((p) => String(p._id) === requestedPartId)) ||
+        (requestedPartNum && parts.find((p) => p.partNumber === requestedPartNum)) ||
+        parts[0];
+      targetDoc = activePart;
+      targetTypeForAccess = 'movie';
+    }
+
+    const accessCheck = await checkAccess(targetDoc, targetTypeForAccess, req.account);
     if (!accessCheck.allowed) {
       return res.status(accessCheck.status).json({
         error: accessCheck.error,
-        accessType: movie.accessType || 'free',
+        accessType: targetDoc.accessType || 'free',
         coinPrice: accessCheck.requiredCoins,
+        coinType: accessCheck.coinType,
         requiresAuth: !req.account,
         requiresCoins: Boolean(accessCheck.requiresCoins),
         requiredCoins: accessCheck.requiredCoins,
         coinBalance: accessCheck.coinBalance,
         canAfford: accessCheck.canAfford,
         movie: serializeMovie(movie),
+        part: activePart
+          ? {
+              id: String(activePart._id),
+              partNumber: activePart.partNumber,
+              title: activePart.title || `Part ${String(activePart.partNumber).padStart(2, '0')}`,
+              duration: activePart.duration,
+              accessType: activePart.accessType,
+              coinType: activePart.coinType || 'gold',
+              coinPrice: accessCheck.requiredCoins,
+            }
+          : null,
       });
     }
 
-    const playback = await buildPlaybackPayload(movie, DonghuaMovie);
+    const playback = await buildPlaybackPayload(targetDoc, activePart ? MoviePart : DonghuaMovie);
     res.json({
       allowed: true,
       unlocked: Boolean(accessCheck.unlocked),
-      accessType: movie.accessType || 'free',
+      accessType: targetDoc.accessType || 'free',
       coinPrice: accessCheck.requiredCoins,
       movie: serializeMovie(movie),
+      part: activePart
+        ? {
+            id: String(activePart._id),
+            _id: String(activePart._id),
+            partNumber: activePart.partNumber,
+            title: activePart.title || `Part ${String(activePart.partNumber).padStart(2, '0')}`,
+            duration: activePart.duration,
+            accessType: activePart.accessType,
+            coinType: activePart.coinType || 'gold',
+            coinPrice: accessCheck.requiredCoins,
+            ...playback,
+          }
+        : null,
       ...playback,
     });
   } catch (err) {

@@ -4,17 +4,18 @@ import { ChevronLeft, ChevronRight, Info, Play, Star } from 'lucide-react';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 
 export default function HeroBanner({ items = [] }) {
+  const bannerItems = items.filter((entry) => Boolean(entry?.bannerImage || entry?.banner));
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    if (items.length <= 1) return undefined;
+    if (bannerItems.length <= 1) return undefined;
     let timer = null;
 
     function startTimer() {
       if (timer) clearInterval(timer);
       timer = setInterval(() => {
         if (!document.hidden) {
-          setActiveIndex((prev) => (prev + 1) % items.length);
+          setActiveIndex((prev) => (prev + 1) % bannerItems.length);
         }
       }, 6500);
     }
@@ -36,15 +37,15 @@ export default function HeroBanner({ items = [] }) {
       if (timer) clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [items.length]);
+  }, [bannerItems.length]);
 
   useEffect(() => {
-    if (activeIndex >= items.length) {
+    if (activeIndex >= bannerItems.length) {
       setActiveIndex(0);
     }
-  }, [items.length, activeIndex]);
+  }, [bannerItems.length, activeIndex]);
 
-  if (!items.length) {
+  if (!bannerItems.length) {
     return (
       <section className="relative overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-gradient-to-br from-[#030407] via-[#0D3478] to-[#1558C9] p-8 text-white shadow-blueGlow sm:p-12">
         <div className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
@@ -79,21 +80,21 @@ export default function HeroBanner({ items = [] }) {
     );
   }
 
-  const current = items[activeIndex];
+  const current = bannerItems[activeIndex];
   const isMovie = current.contentType === 'movie' || current.category === 'Donghua Movie';
   const detailPath = isMovie ? `/movie/${current.id}` : `/donghua/${current.id}`;
   const watchPath = isMovie ? `/watch/movie/${current.id}` : `/watch/${current.id}/1`;
 
   return (
     <section className="relative h-[430px] w-full overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-[#030407] shadow-blueGlow sm:h-[490px]">
-      {/* Banner Backdrop */}
+      {/* Banner Backdrop (Dedicated Banner Image Only) */}
       <img
-        src={getOptimizedImageUrl(current.banner || current.cover || current.poster, 1280)}
+        src={getOptimizedImageUrl(current.bannerImage || current.banner, 1280)}
         alt={current.title}
         loading="eager"
         fetchPriority="high"
         decoding="async"
-        onError={(e) => handleImageFallback(e, current.poster || '/posters/placeholder.svg')}
+        onError={(e) => handleImageFallback(e, '/posters/placeholder.svg')}
         className="h-full w-full object-cover object-center transition-opacity duration-500"
       />
 

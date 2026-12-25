@@ -265,8 +265,62 @@ export default function DonghuaDetailsPage({ isMovieMode = false }) {
         <ResponsiveAdBanner />
       </div>
 
-      {/* Episodes List (Series Only) */}
-      {!isMovieMode && (
+      {/* Episodes / Movie Parts Playlist */}
+      {isMovieMode ? (
+        <section className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
+          <h2 className="font-display text-2xl font-bold text-white">
+            Movie Playlist ({(item.parts || []).length} Parts)
+          </h2>
+
+          {(!item.parts || item.parts.length === 0) ? (
+            <div className="mt-4">
+              <EmptyState
+                title="No movie parts added yet."
+                description="An Administrator can upload movie parts for this playlist from the Admin Panel."
+              />
+            </div>
+          ) : (
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {item.parts.map((part) => (
+                <Link
+                  key={part.id || part.partNumber}
+                  to={`/watch/movie/${item.id}/${part.partNumber}`}
+                  className="group flex items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-cardBlue transition hover:border-[#1558C9] hover:bg-[#1558C9]/15"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-xs font-bold text-[#6DA2FF]">
+                        PART {String(part.partNumber).padStart(2, '0')}
+                      </span>
+                      {part.accessType === 'premium' ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-[#030407] px-2 py-0.5 text-[10px] font-extrabold text-[#D4FF24]">
+                          <Coins className="h-2.5 w-2.5" />
+                          {part.coinPrice || 10} COINS
+                        </span>
+                      ) : (
+                        <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          FREE
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1.5 truncate font-display text-sm font-semibold text-white group-hover:text-[#D4FF24]">
+                      {part.title}
+                    </h3>
+                    <p className="mt-1 flex items-center gap-1 text-xs text-[#8496B8]">
+                      <Clock className="h-3 w-3" />
+                      {part.duration || '25m'}
+                    </p>
+                  </div>
+
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1558C9]/15 text-[#1558C9] transition group-hover:bg-[#1558C9] group-hover:text-white">
+                    <Play className="ml-0.5 h-4 w-4 fill-current" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
         <section className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-2xl font-bold text-white">
             Episodes ({episodes.length})

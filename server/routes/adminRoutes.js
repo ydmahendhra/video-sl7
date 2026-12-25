@@ -833,9 +833,8 @@ router.post('/donghua', async (req, res) => {
       slug = `${slug}-${Date.now().toString().slice(-4)}`;
     }
 
-    const poster = sanitizeImageField(body.poster, '');
-    const cover = sanitizeImageField(body.cover, poster);
-    const banner = sanitizeImageField(body.banner, cover || poster);
+    const thumbnailImage = sanitizeImageField(body.thumbnailImage ?? body.poster ?? body.cover, '');
+    const bannerImage = sanitizeImageField(body.bannerImage ?? body.banner, '');
 
     const created = await Donghua.create({
       slug,
@@ -850,9 +849,11 @@ router.post('/donghua', async (req, res) => {
       status: body.status === 'Completed' ? 'Completed' : 'Ongoing',
       subDub: String(body.subDub || 'SUB • DUB').trim(),
       languages: normalizeArrayField(body.languages, ['Chinese', 'Tamil']),
-      poster,
-      cover,
-      banner,
+      thumbnailImage,
+      bannerImage,
+      poster: thumbnailImage,
+      cover: thumbnailImage,
+      banner: bannerImage,
       duration: String(body.duration || '24m').trim(),
       featured: Boolean(body.featured),
       popular: Boolean(body.popular),
@@ -895,9 +896,22 @@ router.put('/donghua/:id', async (req, res) => {
       updates.status = body.status === 'Completed' ? 'Completed' : 'Ongoing';
     }
     if (body.subDub !== undefined) updates.subDub = String(body.subDub).trim();
-    if (body.poster !== undefined) updates.poster = sanitizeImageField(body.poster, '');
-    if (body.cover !== undefined) updates.cover = sanitizeImageField(body.cover, '');
-    if (body.banner !== undefined) updates.banner = sanitizeImageField(body.banner, '');
+    if (body.thumbnailImage !== undefined) {
+      const thumb = sanitizeImageField(body.thumbnailImage, '');
+      updates.thumbnailImage = thumb;
+      updates.poster = thumb;
+      updates.cover = thumb;
+    } else {
+      if (body.poster !== undefined) updates.poster = sanitizeImageField(body.poster, '');
+      if (body.cover !== undefined) updates.cover = sanitizeImageField(body.cover, '');
+    }
+    if (body.bannerImage !== undefined) {
+      const bnr = sanitizeImageField(body.bannerImage, '');
+      updates.bannerImage = bnr;
+      updates.banner = bnr;
+    } else if (body.banner !== undefined) {
+      updates.banner = sanitizeImageField(body.banner, '');
+    }
     if (body.duration !== undefined) updates.duration = String(body.duration).trim();
     if (body.featured !== undefined) updates.featured = Boolean(body.featured);
     if (body.popular !== undefined) updates.popular = Boolean(body.popular);
@@ -973,20 +987,22 @@ router.get('/movies', async (req, res) => {
 
 router.post('/movies', async (req, res) => {
   try {
-    const { DonghuaMovie } = getAdminModels();
+    const { DonghuaMovie, MoviePart } = getAdminModels();
     const body = req.body || {};
 
     if (!body.title || !String(body.title).trim()) {
       return res.status(400).json({ error: 'Movie title is required.' });
     }
 
-    const videoResult = await processVideoInput({
-      videoProvider: body.videoProvider,
-      videoUrl: body.videoUrl,
-    });
-
-    if (!videoResult.ok) {
-      return res.status(400).json({ error: videoResult.error });
+    let videoResult = { ok: true, videoProvider: 'youtube', videoId: '', videoUrl: '', embedUrl: '' };
+    if (String(body.videoUrl || '').trim()) {
+      videoResult = await processVideoInput({
+        videoProvider: body.videoProvider,
+        videoUrl: body.videoUrl,
+      });
+      if (!videoResult.ok) {
+        return res.status(400).json({ error: videoResult.error });
+      }
     }
 
     let slug = slugify(body.slug || body.title);
@@ -1003,9 +1019,8 @@ router.post('/movies', async (req, res) => {
       return res.status(400).json({ error: coinPriceCheck.error });
     }
 
-    const poster = sanitizeImageField(body.poster, '');
-    const cover = sanitizeImageField(body.cover, poster);
-    const banner = sanitizeImageField(body.banner, cover || poster);
+    const thumbnailImage = sanitizeImageField(body.thumbnailImage ?? body.poster ?? body.cover, '');
+    const bannerImage = sanitizeImageField(body.bannerImage ?? body.banner, '');
 
     const created = await DonghuaMovie.create({
       slug,
@@ -1018,9 +1033,11 @@ router.post('/movies', async (req, res) => {
       languages: normalizeArrayField(body.languages, ['Chinese', 'Tamil']),
       rating: Number(body.rating) || 8.0,
       subDub: String(body.subDub || 'SUB • DUB').trim(),
-      poster,
-      cover,
-      banner,
+      thumbnailImage,
+      bannerImage,
+      poster: thumbnailImage,
+      cover: thumbnailImage,
+      banner: bannerImage,
       accessType: movieAccessType,
       coinType: body.coinType === 'silver' ? 'silver' : 'gold',
       coinPrice: coinPriceCheck.coinPrice,
@@ -1028,8 +1045,26 @@ router.post('/movies', async (req, res) => {
       videoId: videoResult.videoId,
       videoUrl: videoResult.videoUrl,
       embedUrl: videoResult.embedUrl,
+      partCount: videoResult.videoUrl ? 1 : 0,
       featured: Boolean(body.featured),
     });
+
+    if (videoResult.videoUrl) {
+      await MoviePart.create({
+        movieId: created._id,
+        movieSlug: created.slug,
+        partNumber: 1,
+        title: 'Part 01',
+        duration: created.duration || '25m',
+        accessType: created.accessType,
+        coinType: created.coinType,
+        coinPrice: created.coinPrice,
+        videoProvider: created.videoProvider,
+        videoId: created.videoId,
+        videoUrl: created.videoUrl,
+        embedUrl: created.embedUrl,
+      });
+    }
 
     invalidateCatalogCache();
     res.status(201).json(serializeMovie(created));
@@ -1065,9 +1100,22 @@ router.put('/movies/:id', async (req, res) => {
     if (body.duration !== undefined) updates.duration = String(body.duration).trim();
     if (body.rating !== undefined) updates.rating = Number(body.rating) || existing.rating;
     if (body.subDub !== undefined) updates.subDub = String(body.subDub).trim();
-    if (body.poster !== undefined) updates.poster = sanitizeImageField(body.poster, '');
-    if (body.cover !== undefined) updates.cover = sanitizeImageField(body.cover, '');
-    if (body.banner !== undefined) updates.banner = sanitizeImageField(body.banner, '');
+    if (body.thumbnailImage !== undefined) {
+      const thumb = sanitizeImageField(body.thumbnailImage, '');
+      updates.thumbnailImage = thumb;
+      updates.poster = thumb;
+      updates.cover = thumb;
+    } else {
+      if (body.poster !== undefined) updates.poster = sanitizeImageField(body.poster, '');
+      if (body.cover !== undefined) updates.cover = sanitizeImageField(body.cover, '');
+    }
+    if (body.bannerImage !== undefined) {
+      const bnr = sanitizeImageField(body.bannerImage, '');
+      updates.bannerImage = bnr;
+      updates.banner = bnr;
+    } else if (body.banner !== undefined) {
+      updates.banner = sanitizeImageField(body.banner, '');
+    }
     if (body.accessType !== undefined || body.coinPrice !== undefined) {
       const nextAccess =
         body.accessType !== undefined
@@ -1119,17 +1167,18 @@ router.delete('/movies/:id', async (req, res) => {
     if (!existing) {
       return res.status(404).json({ error: 'Donghua Movie not found' });
     }
-    const { DonghuaMovie } = getAdminModels();
-    const { User, Comment, EpisodeUnlock } = getUserModels();
+    const { DonghuaMovie, MoviePart } = getAdminModels();
+    const { User, Comment, EpisodeUnlock, WatchHistory } = getUserModels();
 
     await Promise.all([
+      MoviePart.deleteMany({ movieId: existing._id }),
       DonghuaMovie.deleteOne({ _id: existing._id }),
+      WatchHistory.deleteMany({ contentId: { $in: [existing.slug, String(existing._id)] } }),
       User.updateMany(
         {},
         {
           $pull: {
             watchlist: existing.slug,
-            watchHistory: { contentId: { $in: [existing.slug, String(existing._id)] } },
           },
         }
       ),
@@ -1140,6 +1189,186 @@ router.delete('/movies/:id', async (req, res) => {
     res.json({ deleted: true, id: existing.slug });
   } catch {
     res.status(500).json({ error: 'Failed to delete donghua movie' });
+  }
+});
+
+/**
+ * =========================
+ * MOVIE PLAYLIST PARTS CRUD
+ * =========================
+ */
+router.get('/movie-parts/:movieId', requirePermission('movies'), async (req, res) => {
+  try {
+    const movie = await findMovieByIdentifier(req.params.movieId);
+    if (!movie) return res.status(404).json({ error: 'Movie playlist not found' });
+    const { MoviePart } = getAdminModels();
+    const parts = await MoviePart.find({ movieId: movie._id }).sort({ partNumber: 1 }).lean();
+    res.json(
+      parts.map((p) => ({
+        id: String(p._id),
+        _id: String(p._id),
+        movieId: String(p.movieId),
+        movieSlug: p.movieSlug,
+        partNumber: p.partNumber,
+        title: p.title,
+        duration: p.duration,
+        accessType: p.accessType || 'free',
+        coinType: p.coinType || 'gold',
+        coinPrice: p.coinPrice || 0,
+        videoProvider: p.videoProvider || 'youtube',
+        videoUrl: p.videoUrl || '',
+        embedUrl: p.embedUrl || '',
+      }))
+    );
+  } catch {
+    res.status(500).json({ error: 'Failed to load movie parts' });
+  }
+});
+
+router.post('/movie-parts', requirePermission('movies'), async (req, res) => {
+  try {
+    const { MoviePart, DonghuaMovie } = getAdminModels();
+    const body = req.body || {};
+    const movie = await findMovieByIdentifier(body.movieId);
+    if (!movie) return res.status(404).json({ error: 'Movie playlist not found' });
+
+    const partNumber = Math.max(1, Math.floor(Number(body.partNumber) || 1));
+    const dup = await MoviePart.exists({ movieId: movie._id, partNumber });
+    if (dup) {
+      return res.status(409).json({
+        error: `Part ${String(partNumber).padStart(2, '0')} already exists in this movie playlist.`,
+      });
+    }
+
+    const videoResult = await processVideoInput({
+      videoProvider: body.videoProvider,
+      videoUrl: body.videoUrl,
+    });
+    if (!videoResult.ok) {
+      return res.status(400).json({ error: videoResult.error });
+    }
+
+    const accessType = body.accessType === 'premium' ? 'premium' : 'free';
+    const coinPriceCheck = normalizeCoinPriceInput(accessType, body.coinPrice ?? 10);
+    if (!coinPriceCheck.ok) {
+      return res.status(400).json({ error: coinPriceCheck.error });
+    }
+
+    const created = await MoviePart.create({
+      movieId: movie._id,
+      movieSlug: movie.slug,
+      partNumber,
+      title: String(body.title || `Part ${String(partNumber).padStart(2, '0')}`).trim(),
+      duration: String(body.duration || '25m').trim(),
+      accessType,
+      coinType: body.coinType === 'silver' ? 'silver' : 'gold',
+      coinPrice: coinPriceCheck.coinPrice,
+      videoProvider: videoResult.videoProvider,
+      videoId: videoResult.videoId,
+      videoUrl: videoResult.videoUrl,
+      embedUrl: videoResult.embedUrl,
+    });
+
+    const count = await MoviePart.countDocuments({ movieId: movie._id });
+    await DonghuaMovie.updateOne({ _id: movie._id }, { $set: { partCount: count } });
+    invalidateCatalogCache();
+    res.status(201).json({ ...created.toObject(), id: String(created._id) });
+  } catch (err) {
+    console.error('Create movie part error:', err);
+    res.status(500).json({ error: 'Failed to add movie part' });
+  }
+});
+
+router.put('/movie-parts/:id', requirePermission('movies'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid movie part ID' });
+    }
+    const { MoviePart } = getAdminModels();
+    const part = await MoviePart.findById(req.params.id);
+    if (!part) return res.status(404).json({ error: 'Movie part not found' });
+
+    const body = req.body || {};
+    if (body.partNumber !== undefined) {
+      const nextNum = Math.max(1, Math.floor(Number(body.partNumber) || 1));
+      if (nextNum !== part.partNumber) {
+        const dup = await MoviePart.exists({
+          movieId: part.movieId,
+          partNumber: nextNum,
+          _id: { $ne: part._id },
+        });
+        if (dup) {
+          return res.status(409).json({
+            error: `Part ${String(nextNum).padStart(2, '0')} already exists in this playlist.`,
+          });
+        }
+        part.partNumber = nextNum;
+      }
+    }
+    if (body.title !== undefined) {
+      part.title = String(body.title).trim() || `Part ${String(part.partNumber).padStart(2, '0')}`;
+    }
+    if (body.duration !== undefined) part.duration = String(body.duration).trim();
+    if (body.accessType !== undefined || body.coinPrice !== undefined) {
+      const nextAccess =
+        body.accessType !== undefined
+          ? body.accessType === 'premium'
+            ? 'premium'
+            : 'free'
+          : part.accessType;
+      const coinPriceCheck = normalizeCoinPriceInput(
+        nextAccess,
+        body.coinPrice !== undefined ? body.coinPrice : part.coinPrice || 10
+      );
+      if (!coinPriceCheck.ok) return res.status(400).json({ error: coinPriceCheck.error });
+      part.accessType = nextAccess;
+      part.coinPrice = coinPriceCheck.coinPrice;
+    }
+    if (body.coinType !== undefined) {
+      part.coinType = body.coinType === 'silver' ? 'silver' : 'gold';
+    }
+    if (String(body.videoUrl || '').trim()) {
+      const videoResult = await processVideoInput({
+        videoProvider: body.videoProvider || part.videoProvider,
+        videoUrl: body.videoUrl,
+      });
+      if (!videoResult.ok) return res.status(400).json({ error: videoResult.error });
+      part.videoProvider = videoResult.videoProvider;
+      part.videoId = videoResult.videoId;
+      part.videoUrl = videoResult.videoUrl;
+      part.embedUrl = videoResult.embedUrl;
+    }
+
+    await part.save();
+    invalidateCatalogCache();
+    res.json({ ...part.toObject(), id: String(part._id) });
+  } catch {
+    res.status(500).json({ error: 'Failed to update movie part' });
+  }
+});
+
+router.delete('/movie-parts/:id', requirePermission('movies'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid movie part ID' });
+    }
+    const { MoviePart, DonghuaMovie } = getAdminModels();
+    const { WatchHistory } = getUserModels();
+    const part = await MoviePart.findByIdAndDelete(req.params.id);
+    if (!part) return res.status(404).json({ error: 'Movie part not found' });
+
+    const count = await MoviePart.countDocuments({ movieId: part.movieId });
+    await Promise.all([
+      DonghuaMovie.updateOne({ _id: part.movieId }, { $set: { partCount: count } }),
+      WatchHistory.deleteMany({
+        contentId: { $in: [part.movieSlug, String(part.movieId)] },
+        episodeNumber: part.partNumber,
+      }),
+    ]);
+    invalidateCatalogCache();
+    res.json({ deleted: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete movie part' });
   }
 });
 

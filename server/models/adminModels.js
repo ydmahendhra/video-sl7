@@ -55,6 +55,8 @@ const donghuaSchema = new mongoose.Schema(
     poster: { type: String, default: '', trim: true },
     cover: { type: String, default: '', trim: true },
     banner: { type: String, default: '', trim: true },
+    thumbnailImage: { type: String, default: '', trim: true },
+    bannerImage: { type: String, default: '', trim: true },
     genres: { type: [String], default: ['Action', 'Cultivation'] },
     releaseYear: { type: Number, default: () => new Date().getFullYear() },
     status: { type: String, enum: ['Ongoing', 'Completed'], default: 'Ongoing' },
@@ -99,6 +101,8 @@ const donghuaMovieSchema = new mongoose.Schema(
     poster: { type: String, default: '', trim: true },
     cover: { type: String, default: '', trim: true },
     banner: { type: String, default: '', trim: true },
+    thumbnailImage: { type: String, default: '', trim: true },
+    bannerImage: { type: String, default: '', trim: true },
     genres: { type: [String], default: ['Action', 'Fantasy'] },
     releaseYear: { type: Number, default: () => new Date().getFullYear() },
     duration: { type: String, default: '1h 45m', trim: true },
@@ -110,8 +114,9 @@ const donghuaMovieSchema = new mongoose.Schema(
     coinPrice: { type: Number, default: 0, min: 0 },
     videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'youtube' },
     videoId: { type: String, default: '', trim: true },
-    videoUrl: { type: String, required: true, trim: true },
+    videoUrl: { type: String, default: '', trim: true },
     embedUrl: { type: String, default: '', trim: true },
+    partCount: { type: Number, default: 0, min: 0 },
     featured: { type: Boolean, default: false },
     artistId: { type: String, default: '', trim: true, index: true },
     artistName: { type: String, default: '', trim: true },
@@ -262,11 +267,56 @@ const paymentConfigSchema = new mongoose.Schema(
 
 function getAdminModels() {
   const db = getAdminDb();
+  const moviePartSchema =
+    db.models.MoviePart?.schema ||
+    (() => {
+      const s = new mongoose.Schema(
+        {
+          movieId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'DonghuaMovie',
+            required: true,
+            index: true,
+          },
+          movieSlug: { type: String, required: true, trim: true, index: true },
+          partNumber: { type: Number, required: true, min: 1 },
+          title: { type: String, default: '', trim: true },
+          duration: { type: String, default: '25m', trim: true },
+          accessType: { type: String, enum: ['free', 'premium'], default: 'free' },
+          coinType: { type: String, enum: ['silver', 'gold'], default: 'gold' },
+          coinPrice: { type: Number, default: 0, min: 0 },
+          videoProvider: { type: String, enum: ['rumble', 'youtube', 'direct'], default: 'youtube' },
+          videoId: { type: String, default: '', trim: true },
+          videoUrl: { type: String, default: '', trim: true },
+          embedUrl: { type: String, default: '', trim: true },
+          sources: {
+            type: [
+              new mongoose.Schema(
+                { quality: { type: String, required: true }, url: { type: String, required: true } },
+                { _id: false }
+              ),
+            ],
+            default: [],
+          },
+          viewsCount: { type: Number, default: 0, min: 0 },
+          uniqueViewersCount: { type: Number, default: 0, min: 0 },
+          completedCount: { type: Number, default: 0, min: 0 },
+          watchTimeSeconds: { type: Number, default: 0, min: 0 },
+          likesCount: { type: Number, default: 0, min: 0 },
+        },
+        { timestamps: true, collection: 'movieParts' }
+      );
+      s.index({ movieId: 1, partNumber: 1 }, { unique: true });
+      s.index({ movieSlug: 1, partNumber: 1 });
+      return s;
+    })();
+
   return {
     Admin: db.models.Admin || db.model('Admin', adminSchema),
     AdminAuditLog: db.models.AdminAuditLog || db.model('AdminAuditLog', adminAuditLogSchema),
     Donghua: db.models.Donghua || db.model('Donghua', donghuaSchema),
     DonghuaMovie: db.models.DonghuaMovie || db.model('DonghuaMovie', donghuaMovieSchema),
+    MoviePart: db.models.MoviePart || db.model('MoviePart', moviePartSchema),
     Episode: db.models.Episode || db.model('Episode', episodeSchema),
     MediaAsset: db.models.MediaAsset || db.model('MediaAsset', mediaAssetSchema),
     CoinPackage: db.models.CoinPackage || db.model('CoinPackage', coinPackageSchema),

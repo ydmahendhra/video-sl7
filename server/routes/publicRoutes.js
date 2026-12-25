@@ -18,9 +18,11 @@ function isValidObjectId(value) {
 function serializeDonghua(doc) {
   if (!doc) return null;
   const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
-  const poster = obj.poster || obj.cover || '/posters/placeholder.svg';
-  const cover = obj.cover || poster;
-  const banner = obj.banner || cover || poster;
+  const thumbnailImage = obj.thumbnailImage || obj.poster || obj.cover || '';
+  const bannerImage = obj.bannerImage || obj.banner || '';
+  const poster = thumbnailImage || '/posters/placeholder.svg';
+  const cover = thumbnailImage || poster;
+  const banner = bannerImage;
   return {
     id: obj.slug,
     _id: String(obj._id),
@@ -39,6 +41,8 @@ function serializeDonghua(doc) {
     status: obj.status || 'Ongoing',
     subDub: obj.subDub || 'SUB • DUB',
     languages: Array.isArray(obj.languages) ? obj.languages : ['Chinese', 'Tamil'],
+    thumbnailImage,
+    bannerImage,
     poster,
     cover,
     banner,
@@ -60,9 +64,12 @@ function serializeDonghua(doc) {
 function serializeMovie(doc) {
   if (!doc) return null;
   const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
-  const poster = obj.poster || obj.cover || '/posters/placeholder.svg';
-  const cover = obj.cover || poster;
-  const banner = obj.banner || cover || poster;
+  const thumbnailImage = obj.thumbnailImage || obj.poster || obj.cover || '';
+  const bannerImage = obj.bannerImage || obj.banner || '';
+  const poster = thumbnailImage || '/posters/placeholder.svg';
+  const cover = thumbnailImage || poster;
+  const banner = bannerImage;
+  const partCount = Math.max(0, Number(obj.partCount) || (obj.videoUrl ? 1 : 0));
   return {
     id: obj.slug,
     _id: String(obj._id),
@@ -76,11 +83,14 @@ function serializeMovie(doc) {
     genres: Array.isArray(obj.genres) ? obj.genres : [],
     releaseYear: obj.releaseYear || new Date().getFullYear(),
     rating: obj.rating || 8.0,
-    totalEpisodes: 1,
-    episodeCount: 1,
+    totalEpisodes: partCount || 1,
+    episodeCount: partCount || 1,
+    partCount,
     status: 'Completed',
     subDub: obj.subDub || 'SUB • DUB',
     languages: Array.isArray(obj.languages) ? obj.languages : ['Chinese', 'Tamil'],
+    thumbnailImage,
+    bannerImage,
     poster,
     cover,
     banner,
@@ -197,9 +207,15 @@ router.get('/home', async (req, res) => {
 
     const { Donghua, DonghuaMovie, Episode } = getAdminModels();
     const donghuaCardFields =
-      'slug title altTitle description genres releaseYear rating totalEpisodes episodeCount status subDub poster cover banner duration featured popular createdAt';
+      'slug title altTitle description genres releaseYear rating totalEpisodes episodeCount status subDub poster cover banner thumbnailImage bannerImage duration featured popular createdAt';
     const movieCardFields =
-      'slug title altTitle description genres releaseYear rating duration subDub accessType coinType coinPrice videoProvider poster cover banner featured createdAt';
+      'slug title altTitle description genres releaseYear rating duration subDub accessType coinType coinPrice videoProvider partCount poster cover banner thumbnailImage bannerImage featured createdAt';
+
+    const approvedFilter = { approvalStatus: { $nin: ['pending', 'rejected'] } };
+    const hasBannerFilter = {
+      ...approvedFilter,
+      $or: [{ bannerImage: { $nin: ['', null] } }, { banner: { $nin: ['', null] } }],
+    };
 
     const [
       featuredDonghua,
@@ -209,22 +225,22 @@ router.get('/home', async (req, res) => {
       latestMoviesRaw,
       recentEpisodesRaw,
     ] = await Promise.all([
-      Donghua.find({ featured: true })
-        .sort({ createdAt: -1 })
-        .limit(5)
-        .select(donghuaCardFields)
-        .lean(),
-      DonghuaMovie.find({ featured: true })
-        .sort({ createdAt: -1 })
-        .limit(3)
-        .select(movieCardFields)
-        .lean(),
-      Donghua.find({ popular: true })
+      Donghua.find(hasBannerFilter)
         .sort({ featured: -1, createdAt: -1 })
         .limit(6)
         .select(donghuaCardFields)
         .lean(),
-      Donghua.find()
+      DonghuaMovie.find(hasBannerFilter)
+        .sort({ featured: -1, createdAt: -1 })
+        .limit(4)
+        .select(movieCardFields)
+        .lean(),
+      Donghua.find({ ...approvedFilter, popular: true })
+        .sort({ featured: -1, createdAt: -1 })
+        .limit(6)
+        .select(donghuaCardFields)
+        .lean(),
+      Donghua.find(approvedFilter)
         .sort({ featured: -1, createdAt: -1 })
         .limit(6)
         .select(donghuaCardFields)
@@ -429,6 +445,26 @@ router.get('/movies', async (req, res) => {
   }
 });
 
+function serializeMoviePartMeta(part) {
+  if (!part) return null;
+  const obj = typeof part.toObject === 'function' ? part.toObject() : { ...part };
+  return {
+    id: String(obj._id),
+    _id: String(obj._id),
+    movieId: String(obj.movieId),
+    movieSlug: obj.movieSlug,
+    partNumber: obj.partNumber,
+    title: obj.title || `Part ${String(obj.partNumber || 1).padStart(2, '0')}`,
+    duration: obj.duration || '25m',
+    accessType: obj.accessType === 'premium' ? 'premium' : 'free',
+    coinType: obj.accessType === 'premium' && obj.coinType === 'silver' ? 'silver' : 'gold',
+    coinPrice:
+      obj.accessType === 'premium' ? Math.max(1, Math.floor(Number(obj.coinPrice) || 10)) : 0,
+    videoProvider: obj.videoProvider || 'youtube',
+    createdAt: obj.createdAt,
+  };
+}
+
 /**
  * GET /api/movies/:id
  */
@@ -445,7 +481,40 @@ router.get('/movies/:id', async (req, res) => {
     if (!movie) {
       return res.status(404).json({ error: 'Donghua Movie not found' });
     }
-    const payload = serializeMovie(movie);
+    const { MoviePart } = getAdminModels();
+    const partsRaw = await MoviePart.find({ movieId: movie._id })
+      .sort({ partNumber: 1 })
+      .select('-sources -videoUrl -embedUrl -videoId')
+      .lean();
+
+    let parts = partsRaw.map(serializeMoviePartMeta);
+    if (parts.length === 0 && (movie.videoUrl || movie.embedUrl || movie.videoId)) {
+      parts = [
+        {
+          id: String(movie._id),
+          _id: String(movie._id),
+          movieId: String(movie._id),
+          movieSlug: movie.slug,
+          partNumber: 1,
+          title: 'Part 01',
+          duration: movie.duration || '1h 45m',
+          accessType: movie.accessType === 'premium' ? 'premium' : 'free',
+          coinType: movie.accessType === 'premium' && movie.coinType === 'silver' ? 'silver' : 'gold',
+          coinPrice:
+            movie.accessType === 'premium'
+              ? Math.max(1, Math.floor(Number(movie.coinPrice) || 10))
+              : 0,
+          videoProvider: movie.videoProvider || 'youtube',
+          isLegacyFallback: true,
+        },
+      ];
+    }
+
+    const payload = {
+      ...serializeMovie(movie),
+      partCount: parts.length,
+      parts,
+    };
     publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
     setPublicCacheHeaders(res);
     res.json(payload);

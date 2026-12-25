@@ -218,6 +218,7 @@ export default function App() {
             <Route path="/movie/:id" element={<DonghuaDetailsPage isMovieMode />} />
 
             <Route path="/watch/movie/:movieId" element={<WatchPage isMovieMode />} />
+            <Route path="/watch/movie/:movieId/:partNumber" element={<WatchPage isMovieMode />} />
             <Route path="/watch/:donghuaId/:episodeNumber?" element={<WatchPage />} />
             <Route path="/watch-ad-complete/:key" element={<WatchAdCompleteHandler />} />
 
