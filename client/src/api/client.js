@@ -694,6 +694,34 @@ export const api = {
     return request('/admin/artists');
   },
 
+  createAdminArtist(payload) {
+    return request('/admin/artists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminArtist(userId, payload) {
+    return request(`/admin/artists/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminArtist(userId) {
+    return request(`/admin/artists/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  runAdminFreshStartReset(payload) {
+    invalidatePublicCache();
+    return request('/admin/system/fresh-start-reset', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   reviewArtistApplication(id, payload) {
     return request(`/admin/artists/applications/${encodeURIComponent(id)}/review`, {
       method: 'POST',

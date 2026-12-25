@@ -4,10 +4,16 @@ const { getUserDb } = require('../config/db');
 const userSchema = new mongoose.Schema(
   {
     mobileNumber: { type: String, required: true, unique: true, trim: true },
-    email: { type: String, default: '', trim: true },
+    countryCode: { type: String, default: '+91', trim: true },
+    username: { type: String, default: '', trim: true, lowercase: true, index: true },
+    email: { type: String, default: '', trim: true, lowercase: true },
     passwordHash: { type: String, required: true },
     displayName: { type: String, default: 'Donghua Fan', trim: true },
     bio: { type: String, default: 'Watching Donghua & Donghua Movies in Tamil.', trim: true },
+    gender: { type: String, default: '', trim: true },
+    dob: { type: String, default: '', trim: true },
+    address: { type: String, default: '', trim: true },
+    blocked: { type: Boolean, default: false },
     preferredLanguage: {
       type: String,
       enum: ['Tamil', 'English', 'Chinese'],

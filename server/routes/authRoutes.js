@@ -84,11 +84,17 @@ router.post('/login', csrfOriginGuard, loginLimiter, async (req, res) => {
       });
     }
 
-    // Check Admin database first, then User database
+    // Check Admin database first, then User/Artist database (mobileNumber, username, or email)
     let account = await Admin.findOne({ mobileNumber });
     const isAdminAccount = Boolean(account);
     if (!account) {
-      account = await User.findOne({ mobileNumber });
+      const rawIdentifier = String(req.body?.mobileNumber || '').trim().toLowerCase();
+      account = await User.findOne({
+        $or: [
+          { mobileNumber },
+          ...(rawIdentifier ? [{ username: rawIdentifier }, { email: rawIdentifier }] : []),
+        ],
+      });
     }
 
     if (!account) {

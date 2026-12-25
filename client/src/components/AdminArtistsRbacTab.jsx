@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Edit3,
+  Eye,
+  EyeOff,
   Shield,
   Sparkles,
   Trash2,
@@ -30,6 +33,25 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
     password: '',
     role: 'sub_admin',
     permissions: ['dashboard', 'donghua', 'episodes', 'analytics'],
+  });
+
+  const [showAddArtist, setShowAddArtist] = useState(false);
+  const [editingArtistId, setEditingArtistId] = useState('');
+  const [showArtistPw, setShowArtistPw] = useState(false);
+  const [artistForm, setArtistForm] = useState({
+    fullName: '',
+    username: '',
+    status: 'active',
+    email: '',
+    countryCode: '+91',
+    mobileNumber: '',
+    password: '',
+    gender: '',
+    dob: '',
+    language: 'Tamil',
+    bio: '',
+    address: '',
+    avatarUrl: '',
   });
 
   async function loadData() {
@@ -140,6 +162,71 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
       await loadData();
     } catch (err) {
       setFeedback(err.message || 'Failed to delete staff');
+    }
+  }
+
+  async function handleSaveArtist(e) {
+    e.preventDefault();
+    setFeedback('');
+    try {
+      if (editingArtistId) {
+        await api.updateAdminArtist(editingArtistId, artistForm);
+        setFeedback('Artist account updated successfully.');
+      } else {
+        await api.createAdminArtist(artistForm);
+        setFeedback('Artist account created successfully! They can now log in.');
+      }
+      setShowAddArtist(false);
+      setEditingArtistId('');
+      setArtistForm({
+        fullName: '',
+        username: '',
+        status: 'active',
+        email: '',
+        countryCode: '+91',
+        mobileNumber: '',
+        password: '',
+        gender: '',
+        dob: '',
+        language: 'Tamil',
+        bio: '',
+        address: '',
+        avatarUrl: '',
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback(err.message || 'Failed to save artist account');
+    }
+  }
+
+  function handleStartEditArtist(artist) {
+    setEditingArtistId(artist.id);
+    setShowAddArtist(true);
+    setArtistForm({
+      fullName: artist.artistProfile?.artistName || artist.displayName || '',
+      username: artist.username || '',
+      status: artist.artistSuspended ? 'inactive' : 'active',
+      email: artist.email || '',
+      countryCode: artist.countryCode || '+91',
+      mobileNumber: artist.mobileNumber || '',
+      password: '',
+      gender: artist.gender || '',
+      dob: artist.dob || '',
+      language: artist.preferredLanguage || 'Tamil',
+      bio: artist.bio || artist.artistProfile?.bio || '',
+      address: artist.address || '',
+      avatarUrl: artist.avatarUrl || '',
+    });
+  }
+
+  async function handleDeleteArtist(id) {
+    if (!window.confirm('Delete this Artist account permanently?')) return;
+    try {
+      await api.deleteAdminArtist(id);
+      setFeedback('Artist account deleted.');
+      await loadData();
+    } catch (err) {
+      setFeedback(err.message || 'Failed to delete artist');
     }
   }
 
@@ -261,13 +348,231 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
           )}
         </section>
 
-        {/* Approved Artists Directory */}
-        <section className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
-          <h2 className="font-display text-base font-bold text-white">
-            Approved Artists ({artistsData.artists.length})
-          </h2>
+        {/* Approved Artists Directory & Add Artist */}
+        <section className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-white">
+                Artists ({artistsData.artists.length})
+              </h2>
+              <p className="text-xs text-[#8496B8]">
+                Create, edit, suspend, or reset passwords for Artist accounts with Studio access.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingArtistId('');
+                setShowAddArtist((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1558C9] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#1045A1]"
+            >
+              <UserPlus className="h-4 w-4" />
+              {showAddArtist && !editingArtistId ? 'Close Form' : 'Add Artist'}
+            </button>
+          </div>
+
+          {showAddArtist && (
+            <form
+              onSubmit={handleSaveArtist}
+              className="space-y-4 rounded-2xl border border-[#1558C9]/40 bg-[#030407] p-4 sm:p-5"
+            >
+              <h3 className="font-display text-sm font-bold text-[#D4FF24]">
+                {editingArtistId ? 'Edit Artist Account' : 'Add Artist — Personal Info'}
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Full Name Here..."
+                    value={artistForm.fullName}
+                    onChange={(e) => setArtistForm({ ...artistForm, fullName: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                    User Name (Auto generated if empty)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Auto generated if empty"
+                    value={artistForm.username}
+                    onChange={(e) => setArtistForm({ ...artistForm, username: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                    Status *
+                  </label>
+                  <select
+                    value={artistForm.status}
+                    onChange={(e) => setArtistForm({ ...artistForm, status: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                    Email *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="Email Here..."
+                    value={artistForm.email}
+                    onChange={(e) => setArtistForm({ ...artistForm, email: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Code</label>
+                    <input
+                      type="text"
+                      value={artistForm.countryCode}
+                      onChange={(e) => setArtistForm({ ...artistForm, countryCode: e.target.value })}
+                      className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-2.5 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                      Mobile Number *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Mobile Number Here..."
+                      value={artistForm.mobileNumber}
+                      onChange={(e) =>
+                        setArtistForm({ ...artistForm, mobileNumber: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                    {editingArtistId ? 'New Password (optional)' : 'Password *'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showArtistPw ? 'text' : 'password'}
+                      required={!editingArtistId}
+                      minLength={6}
+                      placeholder="Password Here..."
+                      value={artistForm.password}
+                      onChange={(e) => setArtistForm({ ...artistForm, password: e.target.value })}
+                      className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 pr-9 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowArtistPw((v) => !v)}
+                      className="absolute right-2.5 top-2 text-[#8496B8] hover:text-white"
+                    >
+                      {showArtistPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Gender</label>
+                  <select
+                    value={artistForm.gender}
+                    onChange={(e) => setArtistForm({ ...artistForm, gender: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  >
+                    <option value="">Select Gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                    Date of Birth
+                  </label>
+                  <input
+                    type="date"
+                    value={artistForm.dob}
+                    onChange={(e) => setArtistForm({ ...artistForm, dob: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Language</label>
+                  <select
+                    value={artistForm.language}
+                    onChange={(e) => setArtistForm({ ...artistForm, language: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  >
+                    <option value="Tamil">Tamil</option>
+                    <option value="English">English</option>
+                    <option value="Chinese">Chinese</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                    Profile Image URL (optional)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://..."
+                    value={artistForm.avatarUrl}
+                    onChange={(e) => setArtistForm({ ...artistForm, avatarUrl: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Bio</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Bio Here..."
+                    value={artistForm.bio}
+                    onChange={(e) => setArtistForm({ ...artistForm, bio: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Address</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Address Here..."
+                    value={artistForm.address}
+                    onChange={(e) => setArtistForm({ ...artistForm, address: e.target.value })}
+                    className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddArtist(false);
+                    setEditingArtistId('');
+                  }}
+                  className="rounded-xl border border-[#1C2640] bg-[#0B0E17] px-4 py-2 text-xs font-bold text-[#CBD5E8]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#D4FF24] px-5 py-2 text-xs font-extrabold text-[#030407] hover:brightness-95"
+                >
+                  {editingArtistId ? 'Update Artist' : 'Create Artist Account'}
+                </button>
+              </div>
+            </form>
+          )}
+
           {artistsData.artists.length === 0 ? (
-            <p className="mt-3 text-xs text-[#8496B8]">No approved artists yet.</p>
+            <p className="mt-3 text-xs text-[#8496B8]">No artists yet. Click &ldquo;Add Artist&rdquo; to create one.</p>
           ) : (
             <div className="mt-4 space-y-2.5">
               {artistsData.artists.map((artist) => (
@@ -276,24 +581,57 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1C2640] bg-[#030407] p-3"
                 >
                   <div>
-                    <p className="font-display text-sm font-bold text-white">
-                      {artist.artistProfile?.artistName || artist.displayName}
-                    </p>
-                    <p className="text-xs text-[#8496B8]">
-                      {artist.mobileNumber} • Titles: {artist.contentCount} • Views: {artist.totalViews}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-display text-sm font-bold text-white">
+                        {artist.artistProfile?.artistName || artist.displayName}
+                      </p>
+                      {artist.username && (
+                        <span className="text-[11px] font-semibold text-[#6DA2FF]">
+                          @{artist.username}
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          artist.artistSuspended
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        {artist.artistSuspended ? 'Inactive' : 'Active'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#8496B8]">
+                      {artist.mobileNumber} {artist.email ? `• ${artist.email}` : ''} • Titles:{' '}
+                      {artist.contentCount} • Views: {artist.totalViews}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleArtistSuspend(artist.id, !artist.artistSuspended)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                      artist.artistSuspended
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                        : 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
-                    }`}
-                  >
-                    {artist.artistSuspended ? 'Reactivate Artist' : 'Suspend Artist'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleStartEditArtist(artist)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#1C2640] bg-[#0B0E17] px-3 py-1.5 text-xs font-bold text-[#CBD5E8] hover:border-[#1558C9]"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleArtistSuspend(artist.id, !artist.artistSuspended)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                        artist.artistSuspended
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                          : 'border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                      }`}
+                    >
+                      {artist.artistSuspended ? 'Activate' : 'Deactivate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteArtist(artist.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

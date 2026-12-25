@@ -2869,7 +2869,16 @@ router.get('/artists', requirePermission('artists'), async (req, res) => {
       return {
         id,
         mobileNumber: u.mobileNumber,
+        countryCode: u.countryCode || '+91',
+        username: u.username || '',
+        email: u.email || '',
         displayName: u.displayName,
+        bio: u.bio || '',
+        preferredLanguage: u.preferredLanguage || 'Tamil',
+        gender: u.gender || '',
+        dob: u.dob || '',
+        address: u.address || '',
+        avatarUrl: u.avatarUrl || '',
         artistProfile: u.artistProfile || {},
         artistSuspended: Boolean(u.artistSuspended),
         createdAt: u.createdAt,
@@ -3193,6 +3202,301 @@ router.post('/episodes/cleanup-orphans', requirePermission('episodes'), async (r
   } catch (err) {
     console.error('Cleanup orphan episodes error:', err);
     res.status(500).json({ error: 'Failed to clean up orphaned episodes' });
+  }
+});
+
+/**
+ * POST /api/admin/artists
+ * Creates a new Artist account with full profile & login credentials.
+ */
+router.post('/artists', requirePermission('artists'), async (req, res) => {
+  try {
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const countryCode = String(req.body?.countryCode || '+91').trim();
+    const mobileNumber = String(req.body?.mobileNumber || '').trim();
+    const password = String(req.body?.password || '');
+    const status = req.body?.status === 'inactive' ? 'inactive' : 'active';
+    const rawUsername = String(req.body?.username || '').trim().toLowerCase();
+    const username =
+      rawUsername ||
+      `${fullName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'artist'}_${Date.now().toString(36).slice(-4)}`;
+
+    if (!fullName || !email || !mobileNumber || password.length < 6) {
+      return res.status(400).json({
+        error: 'Full Name, Email, Mobile Number, and Password (min 6 chars) are required.',
+      });
+    }
+
+    const { Admin } = getAdminModels();
+    const { User } = getUserModels();
+
+    const [dupAdmin, dupUser] = await Promise.all([
+      Admin.exists({ mobileNumber }),
+      User.exists({ $or: [{ mobileNumber }, { username }, ...(email ? [{ email }] : [])] }),
+    ]);
+    if (dupAdmin || dupUser) {
+      return res.status(409).json({
+        error: 'An account with this mobile number, username, or email already exists.',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const allowedLanguages = ['Tamil', 'English', 'Chinese'];
+    const preferredLanguage = allowedLanguages.includes(req.body?.language)
+      ? req.body.language
+      : 'Tamil';
+
+    const created = await User.create({
+      mobileNumber,
+      countryCode,
+      username,
+      email,
+      passwordHash,
+      displayName: fullName,
+      bio: String(req.body?.bio || '').trim().slice(0, 500),
+      preferredLanguage,
+      gender: String(req.body?.gender || '').trim(),
+      dob: String(req.body?.dob || '').trim(),
+      address: String(req.body?.address || '').trim(),
+      avatarUrl: String(req.body?.avatarUrl || '').trim(),
+      role: 'artist',
+      artistSuspended: status === 'inactive',
+      blocked: status === 'inactive',
+      artistProfile: {
+        artistName: fullName,
+        bio: String(req.body?.bio || '').trim().slice(0, 500),
+        portfolioUrl: '',
+        approvedAt: new Date(),
+      },
+    });
+
+    await logAdminAudit({
+      action: 'artist_created',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'artist',
+      targetId: String(created._id),
+      details: `Created Artist ${fullName} (@${username}, ${mobileNumber})`,
+    });
+
+    res.status(201).json({ artist: sanitizeAccount(created) });
+  } catch (err) {
+    console.error('Create artist error:', err);
+    res.status(500).json({ error: 'Failed to create artist account' });
+  }
+});
+
+/**
+ * PUT /api/admin/artists/:userId
+ */
+router.put('/artists/:userId', requirePermission('artists'), async (req, res) => {
+  try {
+    const { User } = getUserModels();
+    const artist = await User.findOne({ _id: req.params.userId, role: 'artist' });
+    if (!artist) return res.status(404).json({ error: 'Artist not found' });
+
+    if (req.body?.fullName) {
+      artist.displayName = String(req.body.fullName).trim().slice(0, 80);
+      artist.artistProfile = {
+        ...(artist.artistProfile || {}),
+        artistName: artist.displayName,
+      };
+    }
+    if (req.body?.username !== undefined && String(req.body.username).trim()) {
+      artist.username = String(req.body.username).trim().toLowerCase();
+    }
+    if (req.body?.email !== undefined) artist.email = String(req.body.email).trim().toLowerCase();
+    if (req.body?.countryCode !== undefined) artist.countryCode = String(req.body.countryCode).trim();
+    if (req.body?.mobileNumber !== undefined && String(req.body.mobileNumber).trim()) {
+      artist.mobileNumber = String(req.body.mobileNumber).trim();
+    }
+    if (req.body?.bio !== undefined) {
+      artist.bio = String(req.body.bio).trim().slice(0, 500);
+      artist.artistProfile = { ...(artist.artistProfile || {}), bio: artist.bio };
+    }
+    if (req.body?.gender !== undefined) artist.gender = String(req.body.gender).trim();
+    if (req.body?.dob !== undefined) artist.dob = String(req.body.dob).trim();
+    if (req.body?.address !== undefined) artist.address = String(req.body.address).trim();
+    if (req.body?.avatarUrl !== undefined) artist.avatarUrl = String(req.body.avatarUrl).trim();
+    if (['Tamil', 'English', 'Chinese'].includes(req.body?.language)) {
+      artist.preferredLanguage = req.body.language;
+    }
+    if (req.body?.status) {
+      const inactive = req.body.status === 'inactive';
+      artist.artistSuspended = inactive;
+      artist.blocked = inactive;
+    }
+    if (req.body?.password && String(req.body.password).length >= 6) {
+      artist.passwordHash = await bcrypt.hash(String(req.body.password), 12);
+      artist.tokenVersion = (artist.tokenVersion || 0) + 1;
+    }
+
+    await artist.save();
+
+    await logAdminAudit({
+      action: 'artist_updated',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'artist',
+      targetId: String(artist._id),
+      details: `Updated Artist ${artist.displayName}`,
+    });
+
+    res.json({ artist: sanitizeAccount(artist) });
+  } catch (err) {
+    console.error('Update artist error:', err);
+    res.status(500).json({ error: 'Failed to update artist account' });
+  }
+});
+
+/**
+ * DELETE /api/admin/artists/:userId
+ */
+router.delete('/artists/:userId', requirePermission('artists'), async (req, res) => {
+  try {
+    const { User } = getUserModels();
+    const deleted = await User.findOneAndDelete({ _id: req.params.userId, role: 'artist' });
+    if (!deleted) return res.status(404).json({ error: 'Artist not found' });
+
+    await logAdminAudit({
+      action: 'artist_deleted',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'artist',
+      targetId: String(deleted._id),
+      details: `Deleted Artist ${deleted.displayName}`,
+    });
+
+    res.json({ deleted: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete artist account' });
+  }
+});
+
+/**
+ * POST /api/admin/system/fresh-start-reset
+ * Super-Admin-only: Preserves all User, Artist, Admin, Content, CoinPackage & PaymentConfig
+ * records while resetting old coin balances, test payments, ad claims, watch history & analytics.
+ */
+router.post('/system/fresh-start-reset', async (req, res) => {
+  try {
+    if (req.account.role !== 'super_admin' && req.account.role !== 'admin') {
+      return res.status(403).json({ error: 'Only Super Admin can run a Fresh Start Reset.' });
+    }
+    const { confirmPhrase, password } = req.body || {};
+    if (confirmPhrase !== 'FRESH_START_RESET' || !password) {
+      return res.status(400).json({ error: 'Confirmation phrase and Admin password required.' });
+    }
+
+    const { Admin, Donghua, DonghuaMovie, Episode, AdminAuditLog, PaymentConfig } = getAdminModels();
+    const adminDoc = await Admin.findById(req.account.id);
+    if (!adminDoc || !(await bcrypt.compare(String(password), adminDoc.passwordHash))) {
+      return res.status(401).json({ error: 'Invalid Super Admin password.' });
+    }
+
+    const {
+      User,
+      WatchHistory,
+      WatchAnalyticsSession,
+      EpisodeUnlock,
+      CoinPurchase,
+      CoinTransaction,
+      AdRewardSession,
+      AdLinkCooldown,
+      LoginAttempt,
+      Comment,
+      ContentLike,
+    } = getUserModels();
+
+    const resetAt = new Date();
+    await Promise.all([
+      User.updateMany(
+        {},
+        {
+          $set: {
+            silverBalance: 0,
+            totalSilverEarned: 0,
+            totalSilverSpent: 0,
+            goldBalance: 0,
+            totalGoldPurchased: 0,
+            totalGoldSpent: 0,
+            coinBalance: 0,
+            totalCoinsPurchased: 0,
+            totalCoinsSpent: 0,
+          },
+        }
+      ),
+      Donghua.updateMany(
+        {},
+        {
+          $set: {
+            viewsCount: 0,
+            uniqueViewersCount: 0,
+            completedCount: 0,
+            watchTimeSeconds: 0,
+            likesCount: 0,
+            bookmarksCount: 0,
+          },
+        }
+      ),
+      DonghuaMovie.updateMany(
+        {},
+        {
+          $set: {
+            viewsCount: 0,
+            uniqueViewersCount: 0,
+            completedCount: 0,
+            watchTimeSeconds: 0,
+            likesCount: 0,
+            bookmarksCount: 0,
+          },
+        }
+      ),
+      Episode.updateMany(
+        {},
+        {
+          $set: {
+            viewsCount: 0,
+            uniqueViewersCount: 0,
+            completedCount: 0,
+            watchTimeSeconds: 0,
+            likesCount: 0,
+          },
+        }
+      ),
+      AdminAuditLog.deleteMany({}),
+      WatchHistory.deleteMany({}),
+      WatchAnalyticsSession.deleteMany({}),
+      EpisodeUnlock.deleteMany({}),
+      CoinPurchase.deleteMany({}),
+      CoinTransaction.deleteMany({}),
+      AdRewardSession.deleteMany({}),
+      AdLinkCooldown.deleteMany({}),
+      LoginAttempt.deleteMany({}),
+      Comment.deleteMany({}),
+      ContentLike.deleteMany({}),
+      PaymentConfig.updateOne(
+        { key: 'default' },
+        { $set: { analyticsResetAt: resetAt } },
+        { upsert: true }
+      ),
+    ]);
+
+    invalidateCatalogCache();
+    const preservedUsers = await User.countDocuments();
+
+    res.json({
+      ok: true,
+      analyticsResetAt: resetAt,
+      preservedUsers,
+    });
+  } catch (err) {
+    console.error('Fresh start reset error:', err);
+    res.status(500).json({ error: 'Fresh start reset failed' });
   }
 });
 

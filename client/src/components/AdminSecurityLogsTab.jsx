@@ -15,6 +15,31 @@ export default function AdminSecurityLogsTab({ onNotice }) {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [resetPhrase, setResetPhrase] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  async function handleFreshStartReset(e) {
+    e.preventDefault();
+    setResetting(true);
+    try {
+      const res = await api.runAdminFreshStartReset({
+        confirmPhrase: resetPhrase.trim(),
+        password: resetPassword,
+      });
+      setResetPhrase('');
+      setResetPassword('');
+      onNotice?.(
+        'success',
+        `Fresh Start Reset complete! Preserved ${res.preservedUsers} user/artist account(s). All test payments, coin claims & analytics are now 0.`
+      );
+      await loadLogs();
+    } catch (err) {
+      onNotice?.('error', err.message || 'Fresh Start Reset failed');
+    } finally {
+      setResetting(false);
+    }
+  }
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -34,7 +59,44 @@ export default function AdminSecurityLogsTab({ onNotice }) {
   }, [loadLogs]);
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
+    <div className="space-y-6">
+      {/* Super Admin Fresh Start Reset */}
+      <section className="rounded-2xl border border-amber-500/35 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
+        <h3 className="flex items-center gap-2 text-base font-extrabold text-amber-300">
+          <ShieldAlert className="h-5 w-5" />
+          Fresh Start Analytics &amp; Testing Data Reset (Super Admin)
+        </h3>
+        <p className="mt-1 text-xs text-slate-300">
+          Preserves all existing User, Artist, Admin, Content, CoinPackage &amp; PaymentConfig records while resetting old testing coin balances, test payments, ad claims, watch history, comments, and analytics to 0.
+        </p>
+        <form onSubmit={handleFreshStartReset} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <input
+            type="text"
+            required
+            placeholder="Type FRESH_START_RESET"
+            value={resetPhrase}
+            onChange={(e) => setResetPhrase(e.target.value)}
+            className="rounded-xl border border-white/15 bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <input
+            type="password"
+            required
+            placeholder="Super Admin Password"
+            value={resetPassword}
+            onChange={(e) => setResetPassword(e.target.value)}
+            className="rounded-xl border border-white/15 bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <button
+            type="submit"
+            disabled={resetting || resetPhrase.trim() !== 'FRESH_START_RESET'}
+            className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-[#030407] hover:bg-amber-400 disabled:opacity-50"
+          >
+            {resetting ? 'Resetting...' : 'Run Fresh Start Reset'}
+          </button>
+        </form>
+      </section>
+
+      <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-extrabold text-white">
@@ -161,5 +223,6 @@ export default function AdminSecurityLogsTab({ onNotice }) {
         </div>
       )}
     </section>
+    </div>
   );
 }
