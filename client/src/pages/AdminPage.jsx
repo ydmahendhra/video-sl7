@@ -39,10 +39,12 @@ import AdminPaymentsTab from '../components/AdminPaymentsTab';
 import AdminSecurityLogsTab from '../components/AdminSecurityLogsTab';
 import AdminAnalyticsTopViewsTab from '../components/AdminAnalyticsTopViewsTab';
 import AdminArtistsRbacTab from '../components/AdminArtistsRbacTab';
+import AdminPerformanceTab from '../components/AdminPerformanceTab';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3, group: 'Dashboard' },
   { id: 'analytics', label: 'Top Views & Analytics', icon: TrendingUp, group: 'Dashboard' },
+  { id: 'performance', label: 'Server Performance', icon: TrendingUp, group: 'Dashboard' },
   { id: 'donghua', label: 'Donghua Series', icon: Tv, group: 'Content Management' },
   { id: 'episodes', label: 'Episodes', icon: ListVideo, group: 'Content Management' },
   { id: 'movies', label: 'Donghua Movies', icon: Film, group: 'Content Management' },
@@ -3023,6 +3025,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       {tab === 'payments' && <AdminPaymentsTab onNotice={showNotice} />}
 
       {tab === 'analytics' && <AdminAnalyticsTopViewsTab />}
+      {tab === 'performance' && <AdminPerformanceTab />}
 
       {tab === 'artists' && <AdminArtistsRbacTab mode="artists" />}
 

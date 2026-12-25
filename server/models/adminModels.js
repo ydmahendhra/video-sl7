@@ -91,6 +91,9 @@ donghuaSchema.index({ featured: -1, createdAt: -1 });
 donghuaSchema.index({ popular: -1, featured: -1, createdAt: -1 });
 donghuaSchema.index({ status: 1, featured: -1, createdAt: -1 });
 donghuaSchema.index({ popular: 1, featured: -1, createdAt: -1 });
+donghuaSchema.index({ approvalStatus: 1, featured: -1, createdAt: -1 });
+donghuaSchema.index({ viewsCount: -1 });
+donghuaSchema.index({ genres: 1 });
 
 const donghuaMovieSchema = new mongoose.Schema(
   {
@@ -138,6 +141,9 @@ const donghuaMovieSchema = new mongoose.Schema(
 );
 
 donghuaMovieSchema.index({ featured: -1, createdAt: -1 });
+donghuaMovieSchema.index({ approvalStatus: 1, featured: -1, createdAt: -1 });
+donghuaMovieSchema.index({ viewsCount: -1 });
+donghuaMovieSchema.index({ genres: 1 });
 
 const episodeSchema = new mongoose.Schema(
   {

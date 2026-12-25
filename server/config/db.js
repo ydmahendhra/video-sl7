@@ -24,12 +24,14 @@ function withDbName(uri, dbName) {
 }
 
 async function openConnection(uri, label) {
+  const isVercel = Boolean(process.env.VERCEL);
   const conn = mongoose.createConnection(uri, {
-    serverSelectionTimeoutMS: process.env.VERCEL ? 8000 : 5000,
+    serverSelectionTimeoutMS: isVercel ? 6000 : 5000,
     connectTimeoutMS: 8000,
     socketTimeoutMS: 30000,
-    maxPoolSize: process.env.VERCEL ? 8 : 15,
-    minPoolSize: 1,
+    maxPoolSize: isVercel ? 10 : 50,
+    minPoolSize: isVercel ? 1 : 5,
+    maxIdleTimeMS: 15000,
   });
   await conn.asPromise();
   console.log(`[MongoDB] Connected ${label} database: ${conn.name}`);
@@ -82,10 +84,15 @@ async function connectDatabases() {
     userUri = userUri || 'mongodb://127.0.0.1:27017/donghua_user';
 
     try {
-      [adminDb, userDb] = await Promise.all([
-        openConnection(adminUri, 'Admin'),
-        openConnection(userUri, 'User'),
-      ]);
+      if (adminUri === userUri) {
+        adminDb = await openConnection(adminUri, 'Admin+User');
+        userDb = adminDb;
+      } else {
+        [adminDb, userDb] = await Promise.all([
+          openConnection(adminUri, 'Admin'),
+          openConnection(userUri, 'User'),
+        ]);
+      }
       return { adminDb, userDb };
     } catch (err) {
       const canUseEmbedded =
@@ -123,9 +130,27 @@ function getUserDb() {
   return userDb;
 }
 
+function getDbHealthStats() {
+  const stateLabel = (conn) => {
+    if (!conn) return 'disconnected';
+    const map = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
+    return map[conn.readyState] || 'unknown';
+  };
+  const activeCount =
+    (adminDb?.readyState === 1 ? 1 : 0) + (userDb && userDb !== adminDb && userDb.readyState === 1 ? 1 : 0);
+  return {
+    adminDb: stateLabel(adminDb),
+    userDb: stateLabel(userDb),
+    sharedConnection: Boolean(adminDb && userDb && adminDb === userDb),
+    activeConnections: activeCount,
+    maxPoolSizePerConn: process.env.VERCEL ? 10 : 50,
+  };
+}
+
 async function closeDatabases() {
+  const same = adminDb && userDb && adminDb === userDb;
   if (adminDb) await adminDb.close();
-  if (userDb) await userDb.close();
+  if (userDb && !same) await userDb.close();
   if (embeddedMongod) await embeddedMongod.stop();
   adminDb = null;
   userDb = null;
@@ -137,5 +162,6 @@ module.exports = {
   connectDatabases,
   getAdminDb,
   getUserDb,
+  getDbHealthStats,
   closeDatabases,
 };

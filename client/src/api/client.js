@@ -560,6 +560,10 @@ export const api = {
     return request('/admin/users');
   },
 
+  getAdminPerformance() {
+    return request('/admin/performance');
+  },
+
   getAdminUserDetail(userId) {
     return request(`/admin/users/${encodeURIComponent(userId)}`);
   },

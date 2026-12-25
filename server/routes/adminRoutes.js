@@ -14,6 +14,10 @@ const {
   sanitizeAccount,
 } = require('../middleware/auth');
 const { csrfOriginGuard, escapeRegex, logAdminAudit } = require('../middleware/security');
+const { getDbHealthStats } = require('../config/db');
+const { getPerformanceSnapshot } = require('../utils/metrics');
+const { getRedisStatus } = require('../utils/redisClient');
+const { getQueueStats } = require('../utils/jobQueue');
 const {
   serializeDonghua,
   serializeMovie,
@@ -218,6 +222,20 @@ function normalizeCoinPriceInput(accessType, rawCoinPrice) {
   }
   return { ok: true, coinPrice: Math.floor(num) };
 }
+
+/**
+ * GET /api/admin/performance
+ * Real-time server, database, cache, and background queue telemetry.
+ */
+router.get('/performance', requireAdmin, (req, res) => {
+  const perf = getPerformanceSnapshot();
+  res.json({
+    ...perf,
+    db: getDbHealthStats(),
+    redis: getRedisStatus(),
+    queue: getQueueStats(),
+  });
+});
 
 /**
  * GET /api/admin/stats

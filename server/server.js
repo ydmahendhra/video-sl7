@@ -7,9 +7,12 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 
-const { connectDatabases } = require('./config/db');
+const { connectDatabases, getDbHealthStats } = require('./config/db');
 const { ensureSeedData } = require('./scripts/seed');
 const { securityHeaders, sanitizeNoSqlInput } = require('./middleware/security');
+const { recordRequest, getPerformanceSnapshot } = require('./utils/metrics');
+const { getRedisStatus } = require('./utils/redisClient');
+const { getQueueStats } = require('./utils/jobQueue');
 const authRoutes = require('./routes/authRoutes');
 const { router: publicRoutes } = require('./routes/publicRoutes');
 const watchRoutes = require('./routes/watchRoutes');
@@ -29,10 +32,27 @@ app.use(securityHeaders);
 
 const globalApiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 300,
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path === '/health' || req.path === '/api/health',
   message: { error: 'Too many requests. Please slow down.' },
+});
+
+const authApiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Please wait a minute.' },
+});
+
+const coinApiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many coin requests. Please wait a moment.' },
 });
 
 if (!process.env.VERCEL) {
@@ -60,7 +80,28 @@ app.use(
 );
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(sanitizeNoSqlInput);
+app.use('/api', (req, res, next) => {
+  const startNs = process.hrtime.bigint();
+  res.on('finish', () => {
+    const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+    const tokenKey = req.cookies?.donghua_token
+      ? `tok:${String(req.cookies.donghua_token).slice(-16)}`
+      : `ip:${req.ip || 'unknown'}`;
+    const isWatch = req.path.startsWith('/watch') || req.originalUrl.includes('/api/watch');
+    recordRequest({
+      durationMs,
+      status: res.statusCode,
+      userKey: tokenKey,
+      isWatch,
+      watchTarget: isWatch ? req.path : '',
+    });
+  });
+  next();
+});
 app.use('/api', globalApiLimiter);
+app.use('/api/auth/login', authApiLimiter);
+app.use('/api/auth/register', authApiLimiter);
+app.use('/api/coins', coinApiLimiter);
 if (!process.env.VERCEL) {
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 }
@@ -77,7 +118,18 @@ app.get('/api/auth/me', (req, res, next) => {
 
 // Health check (does not block on DB)
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Donghua Tamil API' });
+  const db = getDbHealthStats();
+  const perf = getPerformanceSnapshot();
+  const healthy = db.adminDb !== 'disconnected' && db.userDb !== 'disconnected';
+  res.status(healthy ? 200 : 200).json({
+    status: 'ok',
+    service: 'Donghua Tamil API',
+    uptimeSec: perf.uptimeSec,
+    db,
+    redis: getRedisStatus(),
+    queue: getQueueStats(),
+    system: perf.system,
+  });
 });
 
 // Lazy DB initialization for both local and Vercel serverless invocations

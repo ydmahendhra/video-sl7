@@ -1,7 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
-const { publicApiCache } = require('../utils/cache');
+const { publicApiCache, getOrSetCatalogCache } = require('../utils/cache');
 const { escapeRegex } = require('../middleware/security');
 
 const router = express.Router();
@@ -168,21 +168,21 @@ async function findMovieByIdentifier(identifier, { lean = false } = {}) {
  */
 router.get('/branding', async (req, res) => {
   try {
-    const cached = publicApiCache.get('branding');
-    if (cached) {
-      setPublicCacheHeaders(res, 60, 300);
-      return res.json(cached);
-    }
-    const { MediaAsset } = getAdminModels();
-    const latestLogo = await MediaAsset.findOne({ kind: 'logo' })
-      .sort({ createdAt: -1 })
-      .select('url')
-      .lean();
-    const payload = {
-      brandName: 'DONGHUA TAMIL',
-      logoUrl: latestLogo?.url || '/logo.png',
-    };
-    publicApiCache.set('branding', payload, 60 * 1000);
+    const payload = await getOrSetCatalogCache(
+      'branding',
+      async () => {
+        const { MediaAsset } = getAdminModels();
+        const latestLogo = await MediaAsset.findOne({ kind: 'logo' })
+          .sort({ createdAt: -1 })
+          .select('url')
+          .lean();
+        return {
+          brandName: 'DONGHUA TAMIL',
+          logoUrl: latestLogo?.url || '/logo.png',
+        };
+      },
+      { ttlMs: 60 * 1000 }
+    );
     setPublicCacheHeaders(res, 60, 300);
     res.json(payload);
   } catch {
@@ -195,17 +195,14 @@ router.get('/branding', async (req, res) => {
 
 /**
  * GET /api/home
- * Fast, single-request homepage payload with field projections & caching.
+ * Fast, single-request homepage payload with field projections & multi-tier caching.
  */
 router.get('/home', async (req, res) => {
   try {
-    const cached = publicApiCache.get('home_payload');
-    if (cached) {
-      setPublicCacheHeaders(res, 30, 300);
-      return res.json(cached);
-    }
-
-    const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+    const payload = await getOrSetCatalogCache(
+      'home_payload',
+      async () => {
+        const { Donghua, DonghuaMovie, Episode } = getAdminModels();
     const donghuaCardFields =
       'slug title altTitle description genres releaseYear rating totalEpisodes episodeCount status subDub poster cover banner thumbnailImage bannerImage duration featured popular createdAt';
     const movieCardFields =
@@ -294,14 +291,16 @@ router.get('/home', async (req, res) => {
       })
       .filter(Boolean);
 
-    const payload = {
-      heroItems,
-      popularDonghua,
-      recentEpisodes,
-      movies,
-    };
+        return {
+          heroItems,
+          popularDonghua,
+          recentEpisodes,
+          movies,
+        };
+      },
+      { ttlMs: 60 * 1000 }
+    );
 
-    publicApiCache.set('home_payload', payload, 60 * 1000);
     setPublicCacheHeaders(res, 60, 300);
     res.json(payload);
   } catch (err) {
