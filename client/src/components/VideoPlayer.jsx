@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize, Minimize } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize, Minimize, RotateCw } from 'lucide-react';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
@@ -61,8 +61,11 @@ export default function VideoPlayer({
   showBrandOverlay = true,
 }) {
   const wrapperRef = useRef(null);
+  const hideTimerRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
+  const [fallbackLandscape, setFallbackLandscape] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const [viewport, setViewport] = useState(() => ({
     w:
       typeof document !== 'undefined'
@@ -170,6 +173,93 @@ export default function VideoPlayer({
     }
   }
 
+  const activeFullscreen = isFullscreen || isFallbackFullscreen;
+  const isPlayable = !resolvedError && hasPlayableTarget;
+
+  const lockOrientationSafe = useCallback(async (mode) => {
+    try {
+      if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock(mode);
+        return true;
+      }
+    } catch {
+      // Browsers like iOS Safari or desktop reject orientation.lock(); handled via CSS fallback
+    }
+    return false;
+  }, []);
+
+  const unlockOrientationSafe = useCallback(() => {
+    try {
+      if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.unlock === 'function') {
+        screen.orientation.unlock();
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  // Automatically lock to landscape on fullscreen entry and restore on exit
+  useEffect(() => {
+    if (activeFullscreen) {
+      document.body.style.overflow = 'hidden';
+      void lockOrientationSafe('landscape');
+    } else {
+      document.body.style.overflow = '';
+      setFallbackLandscape(false);
+      unlockOrientationSafe();
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [activeFullscreen, lockOrientationSafe, unlockOrientationSafe]);
+
+  useEffect(() => {
+    return () => {
+      unlockOrientationSafe();
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [unlockOrientationSafe]);
+
+  const revealControls = useCallback(() => {
+    setControlsVisible(true);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = setTimeout(() => {
+      setControlsVisible(false);
+    }, 3500);
+  }, []);
+
+  useEffect(() => {
+    revealControls();
+  }, [activeFullscreen, fallbackLandscape, revealControls]);
+
+  async function handleManualRotate(e) {
+    e?.stopPropagation();
+    revealControls();
+
+    const currentlyLandscape =
+      viewport.w > viewport.h ||
+      fallbackLandscape ||
+      (typeof screen !== 'undefined' && screen.orientation?.type?.startsWith('landscape'));
+
+    if (!currentlyLandscape) {
+      if (!activeFullscreen) {
+        toggleFullscreen();
+      }
+      const locked = await lockOrientationSafe('landscape');
+      if (!locked) {
+        setFallbackLandscape(true);
+      } else {
+        setFallbackLandscape(false);
+      }
+    } else {
+      setFallbackLandscape(false);
+      const locked = await lockOrientationSafe('portrait');
+      if (!locked) {
+        unlockOrientationSafe();
+      }
+    }
+  }
+
   let playerElement = null;
 
   if (activeProvider === 'youtube') {
@@ -210,27 +300,41 @@ export default function VideoPlayer({
     );
   }
 
-  const activeFullscreen = isFullscreen || isFallbackFullscreen;
-  const isPlayable = !resolvedError && hasPlayableTarget;
-
   // Compute exact 16:9 stage box during fullscreen for both portrait and landscape orientations
   const fullscreenStageStyle = useMemo(() => {
     if (!activeFullscreen) return undefined;
     const vw = viewport.w || 1280;
     const vh = viewport.h || 720;
+    if (fallbackLandscape && vw < vh) {
+      // Rotate 90deg in portrait viewport as a fallback when browser blocks orientation.lock()
+      const maxWByHeight = (vw * 16) / 9;
+      const width = Math.min(vh, maxWByHeight);
+      const height = Math.round((width * 9) / 16);
+      return {
+        width: `${Math.round(width)}px`,
+        height: `${height}px`,
+        transform: 'rotate(90deg)',
+        transformOrigin: 'center center',
+        transition: 'transform 220ms ease, width 220ms ease, height 220ms ease',
+      };
+    }
     const maxWByHeight = (vh * 16) / 9;
     const width = Math.min(vw, maxWByHeight);
     const height = Math.round((width * 9) / 16);
     return {
       width: `${Math.round(width)}px`,
       height: `${height}px`,
+      transition: 'transform 220ms ease, width 220ms ease, height 220ms ease',
     };
-  }, [activeFullscreen, viewport.w, viewport.h]);
+  }, [activeFullscreen, fallbackLandscape, viewport.w, viewport.h]);
 
   return (
     <div
       ref={wrapperRef}
+      onPointerMove={revealControls}
+      onTouchStart={revealControls}
       onClick={(e) => {
+        revealControls();
         if (activeFullscreen) e.stopPropagation();
       }}
       className={
@@ -239,7 +343,7 @@ export default function VideoPlayer({
           : 'relative w-full overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-black shadow-blueGlow'
       }
     >
-      {/* 16:9 Stage ensures overlays and fullscreen button stay pinned to exact video bounds */}
+      {/* 16:9 Stage ensures overlays and controls stay pinned to exact video bounds */}
       <div
         className={
           activeFullscreen
@@ -265,21 +369,40 @@ export default function VideoPlayer({
           </>
         )}
 
-        {/* Single Top Fullscreen Toggle */}
+        {/* Top-Right Rotate Screen & Fullscreen Controls (auto-hide on inactivity, tap to reveal) */}
         {isPlayable && (
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="absolute right-2 top-1 z-[1010] flex h-6 w-6 items-center justify-center rounded-full border border-[#1558C9]/50/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#1558C9] sm:right-3 sm:top-2 sm:h-8 sm:w-8"
+          <div
+            className={`absolute right-2 top-1 z-[1010] flex items-center gap-1.5 transition-opacity duration-300 sm:right-3 sm:top-2 sm:gap-2 ${
+              controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
+            }`}
           >
-            {activeFullscreen ? (
-              <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            ) : (
-              <Maximize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={handleManualRotate}
+              title="Rotate Screen"
+              aria-label="Rotate Screen"
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-[#1558C9]/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-[#D4FF24] hover:bg-[#1558C9] sm:h-8 sm:w-8"
+            >
+              <RotateCw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                revealControls();
+                toggleFullscreen();
+              }}
+              title={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              aria-label={activeFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-[#1558C9]/40 bg-[#030407]/90 text-white shadow-[0_4px_16px_rgba(0,0,0,0.75)] backdrop-blur-md transition hover:border-white hover:bg-[#1558C9] sm:h-8 sm:w-8"
+            >
+              {activeFullscreen ? (
+                <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              ) : (
+                <Maximize className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              )}
+            </button>
+          </div>
         )}
 
         {/* Compact Bottom-Right Donghua Tamil Logo Overlay */}
