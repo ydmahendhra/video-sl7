@@ -433,9 +433,11 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
   const [movieForm, setMovieForm] = useState(EMPTY_MOVIE_FORM);
   const [editingMovieId, setEditingMovieId] = useState(null);
+  const [showPlaylistForm, setShowPlaylistForm] = useState(false);
   const [moviePartsList, setMoviePartsList] = useState([]);
   const [moviePartForm, setMoviePartForm] = useState(EMPTY_MOVIE_PART_FORM);
   const [editingPartId, setEditingPartId] = useState(null);
+  const [showAddPartForm, setShowAddPartForm] = useState(false);
   const [loadingMovieParts, setLoadingMovieParts] = useState(false);
 
   const [episodeForm, setEpisodeForm] = useState(EMPTY_EPISODE_FORM);
@@ -768,6 +770,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       }
       setMovieForm(EMPTY_MOVIE_FORM);
       setEditingMovieId(null);
+      setShowPlaylistForm(false);
       await refreshCoreData();
     } catch (err) {
       showNotice('error', err.message || 'Failed to save Donghua Movie');
@@ -821,6 +824,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         showNotice('success', `Added Part ${String(payload.partNumber).padStart(2, '0')}.`);
       }
       setEditingPartId(null);
+      setShowAddPartForm(false);
       setMoviePartForm({ ...EMPTY_MOVIE_PART_FORM, movieId: moviePartForm.movieId });
       await loadMovieParts(moviePartForm.movieId);
       await refreshCoreData();
@@ -833,6 +837,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
   function startEditMoviePart(part) {
     setEditingPartId(part.id);
+    setShowAddPartForm(true);
     setMoviePartForm({
       movieId: moviePartForm.movieId || part.movieSlug,
       partNumber: part.partNumber,
@@ -876,6 +881,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
   function startEditMovie(movie) {
     setEditingMovieId(movie.slug);
+    setShowPlaylistForm(true);
     setMovieForm({
       title: movie.title || '',
       altTitle: movie.altTitle || '',
@@ -1692,32 +1698,56 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
       {/* TAB: DONGHUA MOVIES */}
       {tab === 'movies' && (
-        <section className="grid gap-8 lg:grid-cols-12">
+        <section className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
+            <div>
+              <h2 className="font-display text-lg font-bold text-white">
+                Donghua Movie Playlists ({moviesList.length})
+              </h2>
+              <p className="text-xs text-[#8496B8]">
+                Create a Movie Playlist first, then click &ldquo;Manage Parts&rdquo; to add multiple video parts.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingMovieId(null);
+                setMovieForm(EMPTY_MOVIE_FORM);
+                setShowPlaylistForm((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4FF24] px-4 py-2.5 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95"
+            >
+              <PlusCircle className="h-4 w-4" />
+              {showPlaylistForm && !editingMovieId ? 'Close Form' : '+ Create Movie Playlist'}
+            </button>
+          </div>
+
+          <div className="grid gap-8 lg:grid-cols-12">
+          {showPlaylistForm && (
           <form
             onSubmit={handleMovieSubmit}
-            className="space-y-4 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-5"
+            className="space-y-4 rounded-2xl border border-[#1558C9]/45 bg-[#0B0E17] p-6 shadow-cardBlue lg:col-span-5"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-white">
-                {editingMovieId ? 'Edit Donghua Movie' : 'Add Donghua Movie'}
+                {editingMovieId ? 'Edit Movie Playlist' : 'Create Movie Playlist'}
               </h2>
-              {editingMovieId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingMovieId(null);
-                    setMovieForm(EMPTY_MOVIE_FORM);
-                  }}
-                  className="text-xs font-semibold text-[#8496B8] hover:text-[#1558C9]"
-                >
-                  Cancel Edit
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMovieId(null);
+                  setMovieForm(EMPTY_MOVIE_FORM);
+                  setShowPlaylistForm(false);
+                }}
+                className="text-xs font-semibold text-[#8496B8] hover:text-[#1558C9]"
+              >
+                Cancel
+              </button>
             </div>
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
-                Movie Title *
+                Movie Name *
               </label>
               <div className="flex gap-2">
                 <input
@@ -1879,26 +1909,18 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               </div>
             )}
 
-            <VideoProviderField
-              provider={movieForm.videoProvider}
-              onProviderChange={(val) => setMovieForm({ ...movieForm, videoProvider: val })}
-              videoUrl={movieForm.videoUrl}
-              onUrlChange={(val) => setMovieForm({ ...movieForm, videoUrl: val })}
-              uploadKind="movie"
-              onUploadVideo={handleDriveVideoUpload}
-            />
-
             <button
               type="submit"
               disabled={submitting}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1045A1] to-[#1558C9] py-3 text-xs font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-50"
             >
-              {editingMovieId ? 'Update Movie Playlist' : 'Create Movie Playlist'}
+              {editingMovieId ? 'Update Playlist' : 'Create Playlist'}
             </button>
           </form>
+          )}
 
           {/* Movies List & Playlist Parts Manager */}
-          <div className="space-y-5 lg:col-span-7">
+          <div className={`space-y-5 ${showPlaylistForm ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
             <h2 className="font-display text-lg font-bold text-white">
               Movie Playlists ({moviesList.length})
             </h2>
@@ -1979,187 +2001,271 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             {moviePartForm.movieId && (
               <div className="space-y-4 rounded-2xl border border-[#1558C9]/45 bg-[#0B0E17] p-5 shadow-cardBlue">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-display text-base font-bold text-white">
-                    Playlist Parts — {moviesList.find((m) => m.slug === moviePartForm.movieId)?.title || moviePartForm.movieId}
-                  </h3>
-                  {editingPartId && (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6DA2FF]">
+                      Donghua Movies →{' '}
+                      {moviesList.find((m) => m.slug === moviePartForm.movieId)?.title ||
+                        moviePartForm.movieId}{' '}
+                      → Manage Parts
+                    </p>
+                    <h3 className="font-display text-base font-bold text-white">
+                      Playlist Parts ({moviePartsList.length})
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {editingPartId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPartId(null);
+                          setShowAddPartForm(false);
+                          setMoviePartForm({
+                            ...EMPTY_MOVIE_PART_FORM,
+                            movieId: moviePartForm.movieId,
+                          });
+                        }}
+                        className="text-xs font-semibold text-[#8496B8] hover:text-white"
+                      >
+                        Cancel Edit
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
                         setEditingPartId(null);
-                        setMoviePartForm({ ...EMPTY_MOVIE_PART_FORM, movieId: moviePartForm.movieId });
+                        const nextNum =
+                          moviePartsList.length > 0
+                            ? Math.max(...moviePartsList.map((p) => p.partNumber || 0)) + 1
+                            : 1;
+                        setMoviePartForm({
+                          ...EMPTY_MOVIE_PART_FORM,
+                          movieId: moviePartForm.movieId,
+                          partNumber: nextNum,
+                          title: `Part ${String(nextNum).padStart(2, '0')}`,
+                        });
+                        setShowAddPartForm((v) => !v);
                       }}
-                      className="text-xs font-semibold text-[#8496B8] hover:text-white"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4FF24] px-3.5 py-2 text-xs font-extrabold text-[#030407] hover:brightness-95"
                     >
-                      Cancel Edit
+                      <PlusCircle className="h-3.5 w-3.5" />
+                      {showAddPartForm && !editingPartId ? 'Close Form' : '+ Add New Part'}
                     </button>
-                  )}
+                  </div>
                 </div>
 
-                <form onSubmit={handleMoviePartSubmit} className="space-y-3 rounded-xl border border-[#1C2640] bg-[#030407] p-4">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Part Number *</label>
-                      <input
-                        type="number"
-                        min={1}
-                        required
-                        value={moviePartForm.partNumber}
-                        onChange={(e) =>
-                          setMoviePartForm({
-                            ...moviePartForm,
-                            partNumber: e.target.value,
-                            title: editingPartId
-                              ? moviePartForm.title
-                              : `Part ${String(e.target.value || 1).padStart(2, '0')}`,
-                          })
-                        }
-                        className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Part Title</label>
-                      <input
-                        type="text"
-                        value={moviePartForm.title}
-                        onChange={(e) => setMoviePartForm({ ...moviePartForm, title: e.target.value })}
-                        placeholder="Part 01"
-                        className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">Duration</label>
-                      <input
-                        type="text"
-                        value={moviePartForm.duration}
-                        onChange={(e) => setMoviePartForm({ ...moviePartForm, duration: e.target.value })}
-                        placeholder="25m"
-                        className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {['free', 'premium'].map((type) => (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() =>
-                          setMoviePartForm((prev) => ({
-                            ...prev,
-                            accessType: type,
-                            coinPrice: type === 'premium' ? prev.coinPrice || 10 : 0,
-                          }))
-                        }
-                        className={`rounded-xl border py-1.5 text-xs font-bold capitalize ${
-                          moviePartForm.accessType === type
-                            ? 'border-[#1558C9] bg-[#1558C9] text-white'
-                            : 'border-[#1C2640] bg-[#0B0E17] text-[#94A3C0]'
-                        }`}
-                      >
-                        {type} Part
-                      </button>
-                    ))}
-                  </div>
-
-                  {moviePartForm.accessType === 'premium' && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={moviePartForm.coinType}
-                        onChange={(e) => setMoviePartForm({ ...moviePartForm, coinType: e.target.value })}
-                        className="rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
-                      >
-                        <option value="gold">Gold Coins</option>
-                        <option value="silver">Silver Coins</option>
-                      </select>
-                      <input
-                        type="number"
-                        min={1}
-                        required
-                        value={moviePartForm.coinPrice}
-                        onChange={(e) => setMoviePartForm({ ...moviePartForm, coinPrice: e.target.value })}
-                        placeholder="Coins"
-                        className="rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                  )}
-
-                  <VideoProviderField
-                    provider={moviePartForm.videoProvider}
-                    onProviderChange={(val) => setMoviePartForm({ ...moviePartForm, videoProvider: val })}
-                    videoUrl={moviePartForm.videoUrl}
-                    onUrlChange={(val) => setMoviePartForm({ ...moviePartForm, videoUrl: val })}
-                    uploadKind="movie"
-                    onUploadVideo={handleDriveVideoUpload}
-                  />
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full rounded-xl bg-[#D4FF24] py-2.5 text-xs font-extrabold text-[#030407] hover:brightness-95 disabled:opacity-50"
+                {showAddPartForm && (
+                  <form
+                    onSubmit={handleMoviePartSubmit}
+                    className="space-y-3 rounded-xl border border-[#1558C9]/40 bg-[#030407] p-4"
                   >
-                    {editingPartId ? 'Update Movie Part' : 'Add Movie Part'}
-                  </button>
-                </form>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                        Movie Playlist
+                      </label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={
+                          moviesList.find((m) => m.slug === moviePartForm.movieId)?.title ||
+                          moviePartForm.movieId
+                        }
+                        className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs font-bold text-[#D4FF24]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                          Part Number *
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          required
+                          value={moviePartForm.partNumber}
+                          onChange={(e) =>
+                            setMoviePartForm({
+                              ...moviePartForm,
+                              partNumber: e.target.value,
+                              title: editingPartId
+                                ? moviePartForm.title
+                                : `Part ${String(e.target.value || 1).padStart(2, '0')}`,
+                            })
+                          }
+                          className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                          Part Title
+                        </label>
+                        <input
+                          type="text"
+                          value={moviePartForm.title}
+                          onChange={(e) =>
+                            setMoviePartForm({ ...moviePartForm, title: e.target.value })
+                          }
+                          placeholder="Part 01"
+                          className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                          Duration
+                        </label>
+                        <input
+                          type="text"
+                          value={moviePartForm.duration}
+                          onChange={(e) =>
+                            setMoviePartForm({ ...moviePartForm, duration: e.target.value })
+                          }
+                          placeholder="25m"
+                          className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {['free', 'premium'].map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() =>
+                            setMoviePartForm((prev) => ({
+                              ...prev,
+                              accessType: type,
+                              coinPrice: type === 'premium' ? prev.coinPrice || 10 : 0,
+                            }))
+                          }
+                          className={`rounded-xl border py-1.5 text-xs font-bold capitalize ${
+                            moviePartForm.accessType === type
+                              ? 'border-[#1558C9] bg-[#1558C9] text-white'
+                              : 'border-[#1C2640] bg-[#0B0E17] text-[#94A3C0]'
+                          }`}
+                        >
+                          {type} Part
+                        </button>
+                      ))}
+                    </div>
+
+                    {moviePartForm.accessType === 'premium' && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={moviePartForm.coinType}
+                          onChange={(e) =>
+                            setMoviePartForm({ ...moviePartForm, coinType: e.target.value })
+                          }
+                          className="rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                        >
+                          <option value="gold">Gold Coins</option>
+                          <option value="silver">Silver Coins</option>
+                        </select>
+                        <input
+                          type="number"
+                          min={1}
+                          required
+                          value={moviePartForm.coinPrice}
+                          onChange={(e) =>
+                            setMoviePartForm({ ...moviePartForm, coinPrice: e.target.value })
+                          }
+                          placeholder="Coins"
+                          className="rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                    )}
+
+                    <VideoProviderField
+                      provider={moviePartForm.videoProvider}
+                      onProviderChange={(val) =>
+                        setMoviePartForm({ ...moviePartForm, videoProvider: val })
+                      }
+                      videoUrl={moviePartForm.videoUrl}
+                      onUrlChange={(val) =>
+                        setMoviePartForm({ ...moviePartForm, videoUrl: val })
+                      }
+                      uploadKind="movie"
+                      onUploadVideo={handleDriveVideoUpload}
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="w-full rounded-xl bg-[#D4FF24] py-2.5 text-xs font-extrabold text-[#030407] hover:brightness-95 disabled:opacity-50"
+                    >
+                      {editingPartId ? 'Update Part' : 'Save Part'}
+                    </button>
+                  </form>
+                )}
 
                 {loadingMovieParts ? (
                   <p className="text-xs text-[#8496B8]">Loading parts...</p>
                 ) : moviePartsList.length === 0 ? (
-                  <p className="text-xs text-[#8496B8]">No parts added yet. Use the form above to add Part 01.</p>
+                  <p className="text-xs text-[#8496B8]">
+                    No parts added yet. Click &ldquo;+ Add New Part&rdquo; above to add Part 01.
+                  </p>
                 ) : (
-                  <div className="space-y-2">
-                    {moviePartsList.map((part, idx) => (
-                      <div
-                        key={part.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2.5 text-xs"
-                      >
-                        <div>
-                          <span className="font-bold text-[#D4FF24]">
-                            Part {String(part.partNumber).padStart(2, '0')}
-                          </span>{' '}
-                          <span className="font-semibold text-white">— {part.title}</span>
-                          <span className="ml-2 text-[#8496B8]">
-                            ({part.videoProvider?.toUpperCase()} • {part.duration})
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => handleReorderMoviePart(part, 'up')}
-                            className="rounded border border-[#1C2640] px-2 py-1 text-[10px] font-bold text-[#CBD5E8] disabled:opacity-30"
-                          >
-                            Up
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === moviePartsList.length - 1}
-                            onClick={() => handleReorderMoviePart(part, 'down')}
-                            className="rounded border border-[#1C2640] px-2 py-1 text-[10px] font-bold text-[#CBD5E8] disabled:opacity-30"
-                          >
-                            Down
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => startEditMoviePart(part)}
-                            className="rounded border border-[#1C2640] p-1.5 text-[#8496B8] hover:text-[#1558C9]"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMoviePart(part)}
-                            className="rounded border border-[#1C2640] p-1.5 text-[#8496B8] hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="overflow-x-auto rounded-xl border border-[#1C2640] bg-[#030407]">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-[#1C2640] text-[11px] uppercase text-[#8496B8]">
+                        <tr>
+                          <th className="px-3 py-2.5">Part Number</th>
+                          <th className="px-3 py-2.5">Part Title</th>
+                          <th className="px-3 py-2.5">Video URL</th>
+                          <th className="px-3 py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1C2640]/60 text-[#CBD5E8]">
+                        {moviePartsList.map((part, idx) => (
+                          <tr key={part.id} className="hover:bg-[#1558C9]/10">
+                            <td className="px-3 py-2.5 font-bold text-[#D4FF24]">
+                              {String(part.partNumber).padStart(2, '0')}
+                            </td>
+                            <td className="px-3 py-2.5 font-semibold text-white">{part.title}</td>
+                            <td className="max-w-[240px] truncate px-3 py-2.5 text-[#8496B8]">
+                              {part.videoUrl || part.embedUrl || '—'}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleReorderMoviePart(part, 'up')}
+                                  className="rounded border border-[#1C2640] px-2 py-1 text-[10px] font-bold text-[#CBD5E8] disabled:opacity-30"
+                                >
+                                  Up
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === moviePartsList.length - 1}
+                                  onClick={() => handleReorderMoviePart(part, 'down')}
+                                  className="rounded border border-[#1C2640] px-2 py-1 text-[10px] font-bold text-[#CBD5E8] disabled:opacity-30"
+                                >
+                                  Down
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditMoviePart(part)}
+                                  className="rounded border border-[#1C2640] p-1.5 text-[#8496B8] hover:text-[#1558C9]"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMoviePart(part)}
+                                  className="rounded border border-[#1C2640] p-1.5 text-[#8496B8] hover:text-rose-400"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>
             )}
+          </div>
           </div>
         </section>
       )}
