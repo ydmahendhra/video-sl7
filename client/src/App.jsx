@@ -6,6 +6,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
 import HomePage from './pages/HomePage';
+import { initControlledAdPopupManager } from './utils/adManager';
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
@@ -18,6 +19,7 @@ const ContinueWatchingPage = lazy(() => import('./pages/ContinueWatchingPage'));
 const CoinWalletPage = lazy(() => import('./pages/CoinWalletPage'));
 const CoinPurchasePage = lazy(() => import('./pages/CoinPurchasePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const InfoPage = lazy(() => import('./pages/InfoPage'));
 
 function RouteLoader() {
@@ -33,6 +35,9 @@ function ScrollToTop() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+  useEffect(() => {
+    return initControlledAdPopupManager();
+  }, []);
   return null;
 }
 
@@ -221,6 +226,8 @@ export default function App() {
             <Route path="/watch/movie/:movieId/:partNumber" element={<WatchPage isMovieMode />} />
             <Route path="/watch/:donghuaId/:episodeNumber?" element={<WatchPage />} />
             <Route path="/watch-ad-complete/:key" element={<WatchAdCompleteHandler />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ForgotPasswordPage />} />
 
             {/* Authenticated User Routes */}
             <Route

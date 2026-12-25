@@ -86,6 +86,27 @@ export const api = {
     return request('/auth/me');
   },
 
+  forgotPassword(payload) {
+    return request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  verifyResetOtp(payload) {
+    return request('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  resetPassword(payload) {
+    return request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   /* -------- Public Branding & Catalog -------- */
   getBranding({ force = false } = {}) {
     return cachedGet('/branding', { ttlMs: 60 * 1000, force });
