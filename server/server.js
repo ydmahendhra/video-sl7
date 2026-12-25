@@ -15,6 +15,7 @@ const { router: publicRoutes } = require('./routes/publicRoutes');
 const watchRoutes = require('./routes/watchRoutes');
 const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const artistRoutes = require('./routes/artistRoutes');
 const commentRoutes = require('./routes/commentRoutes');
 const coinRoutes = require('./routes/coinRoutes');
 const mediaRoutes = require('./routes/mediaRoutes');
@@ -127,6 +128,9 @@ app.use('/api/comments', commentRoutes);
 
 // Protected Admin-only APIs
 app.use('/api/admin', adminRoutes);
+
+// Protected Artist Dashboard APIs
+app.use('/api/artist', artistRoutes);
 
 // Google Drive media & video streaming proxy
 app.use('/api/media', mediaRoutes);

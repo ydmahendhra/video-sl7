@@ -17,8 +17,11 @@ import {
   LogOut,
   Menu,
   PlusCircle,
+  Shield,
   ShieldCheck,
+  Sparkles,
   Trash2,
+  TrendingUp,
   Tv,
   Upload,
   Users,
@@ -32,15 +35,20 @@ import AdminDashboardTab from '../components/AdminDashboardTab';
 import AdminUserDetailView from '../components/AdminUserDetailView';
 import AdminPaymentsTab from '../components/AdminPaymentsTab';
 import AdminSecurityLogsTab from '../components/AdminSecurityLogsTab';
+import AdminAnalyticsTopViewsTab from '../components/AdminAnalyticsTopViewsTab';
+import AdminArtistsRbacTab from '../components/AdminArtistsRbacTab';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3, group: 'Dashboard' },
+  { id: 'analytics', label: 'Top Views & Analytics', icon: TrendingUp, group: 'Dashboard' },
   { id: 'donghua', label: 'Donghua Series', icon: Tv, group: 'Content Management' },
   { id: 'episodes', label: 'Episodes', icon: ListVideo, group: 'Content Management' },
   { id: 'movies', label: 'Donghua Movies', icon: Film, group: 'Content Management' },
   { id: 'media', label: 'Media & Branding', icon: ImagePlus, group: 'Content Management' },
+  { id: 'artists', label: 'Artists & Approval', icon: Sparkles, group: 'Users & Finance' },
   { id: 'users', label: 'Users & Wallets', icon: Users, group: 'Users & Finance' },
   { id: 'payments', label: 'Payments & Ads', icon: CreditCard, group: 'Users & Finance' },
+  { id: 'staff', label: 'Staff & RBAC', icon: Shield, group: 'System & Security' },
   { id: 'security', label: 'Security Logs', icon: ShieldCheck, group: 'System & Security' },
 ];
 
@@ -2152,6 +2160,12 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       )}
 
       {tab === 'payments' && <AdminPaymentsTab onNotice={showNotice} />}
+
+      {tab === 'analytics' && <AdminAnalyticsTopViewsTab />}
+
+      {tab === 'artists' && <AdminArtistsRbacTab mode="artists" />}
+
+      {tab === 'staff' && <AdminArtistsRbacTab mode="staff" />}
 
       {tab === 'security' && <AdminSecurityLogsTab onNotice={showNotice} />}
         </main>

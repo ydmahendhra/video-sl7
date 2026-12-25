@@ -1,7 +1,7 @@
 const express = require('express');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
-const { requireAuth, sanitizeAccount } = require('../middleware/auth');
+const { isAdminRole, requireAuth, sanitizeAccount } = require('../middleware/auth');
 const { serializeDonghua, serializeMovie } = require('./publicRoutes');
 
 const router = express.Router();
@@ -181,10 +181,11 @@ router.get('/watchlist', async (req, res) => {
  */
 router.post('/watchlist/:contentId', async (req, res) => {
   try {
-    if (req.account.role === 'admin') {
+    if (isAdminRole(req.account.role)) {
       return res.json({ saved: false, watchlist: [] });
     }
     const { User } = getUserModels();
+    const { Donghua, DonghuaMovie } = getAdminModels();
     const contentId = req.params.contentId;
     const user = await User.findById(req.account.id);
     const current = Array.isArray(user.watchlist) ? user.watchlist : [];
@@ -193,9 +194,194 @@ router.post('/watchlist/:contentId', async (req, res) => {
     user.watchlist = exists ? current.filter((id) => id !== contentId) : [contentId, ...current];
     await user.save();
 
+    const delta = exists ? -1 : 1;
+    await Promise.all([
+      Donghua.updateOne(
+        { slug: contentId, bookmarksCount: exists ? { $gt: 0 } : { $gte: 0 } },
+        { $inc: { bookmarksCount: delta } }
+      ),
+      DonghuaMovie.updateOne(
+        { slug: contentId, bookmarksCount: exists ? { $gt: 0 } : { $gte: 0 } },
+        { $inc: { bookmarksCount: delta } }
+      ),
+    ]);
+
     res.json({ saved: !exists, watchlist: user.watchlist });
   } catch {
     res.status(500).json({ error: 'Failed to update watchlist' });
+  }
+});
+
+/**
+ * GET /api/user/like/:targetType/:targetId
+ */
+router.get('/like/:targetType/:targetId', async (req, res) => {
+  try {
+    const { targetType, targetId } = req.params;
+    if (!['donghua', 'movie', 'episode'].includes(targetType)) {
+      return res.status(400).json({ error: 'Invalid targetType' });
+    }
+    const { ContentLike } = getUserModels();
+    const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+    const liked = Boolean(
+      await ContentLike.exists({ userId: req.account.id, targetType, targetId: String(targetId) })
+    );
+    let doc = null;
+    if (targetType === 'donghua') {
+      doc = await Donghua.findOne({ $or: [{ slug: targetId }, ...(targetId.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: targetId }] : [])] })
+        .select('likesCount')
+        .lean();
+    } else if (targetType === 'movie') {
+      doc = await DonghuaMovie.findOne({ $or: [{ slug: targetId }, ...(targetId.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: targetId }] : [])] })
+        .select('likesCount')
+        .lean();
+    } else if (targetId.match(/^[0-9a-fA-F]{24}$/)) {
+      doc = await Episode.findById(targetId).select('likesCount').lean();
+    }
+    res.json({ liked, likesCount: Math.max(0, Number(doc?.likesCount) || 0) });
+  } catch {
+    res.status(500).json({ error: 'Failed to load like status' });
+  }
+});
+
+/**
+ * POST /api/user/like/:targetType/:targetId
+ */
+router.post('/like/:targetType/:targetId', async (req, res) => {
+  try {
+    const { targetType, targetId } = req.params;
+    if (!['donghua', 'movie', 'episode'].includes(targetType)) {
+      return res.status(400).json({ error: 'Invalid targetType' });
+    }
+    const { ContentLike } = getUserModels();
+    const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+
+    const existing = await ContentLike.findOne({
+      userId: req.account.id,
+      targetType,
+      targetId: String(targetId),
+    });
+
+    const delta = existing ? -1 : 1;
+    if (existing) {
+      await ContentLike.deleteOne({ _id: existing._id });
+    } else {
+      await ContentLike.create({
+        userId: req.account.id,
+        targetType,
+        targetId: String(targetId),
+      });
+    }
+
+    let updatedDoc = null;
+    const filter = targetId.match(/^[0-9a-fA-F]{24}$/)
+      ? { $or: [{ _id: targetId }, { slug: targetId }] }
+      : { slug: targetId };
+
+    if (targetType === 'donghua') {
+      updatedDoc = await Donghua.findOneAndUpdate(
+        existing ? { ...filter, likesCount: { $gt: 0 } } : filter,
+        { $inc: { likesCount: delta } },
+        { new: true }
+      )
+        .select('likesCount')
+        .lean();
+    } else if (targetType === 'movie') {
+      updatedDoc = await DonghuaMovie.findOneAndUpdate(
+        existing ? { ...filter, likesCount: { $gt: 0 } } : filter,
+        { $inc: { likesCount: delta } },
+        { new: true }
+      )
+        .select('likesCount')
+        .lean();
+    } else if (targetId.match(/^[0-9a-fA-F]{24}$/)) {
+      updatedDoc = await Episode.findOneAndUpdate(
+        existing ? { _id: targetId, likesCount: { $gt: 0 } } : { _id: targetId },
+        { $inc: { likesCount: delta } },
+        { new: true }
+      )
+        .select('likesCount')
+        .lean();
+    }
+
+    res.json({
+      liked: !existing,
+      likesCount: Math.max(0, Number(updatedDoc?.likesCount) || 0),
+    });
+  } catch (err) {
+    console.error('Like toggle error:', err);
+    res.status(500).json({ error: 'Failed to update like' });
+  }
+});
+
+/**
+ * GET /api/user/artist-application
+ */
+router.get('/artist-application', async (req, res) => {
+  try {
+    if (isAdminRole(req.account.role)) {
+      return res.json({ application: null, role: req.account.role });
+    }
+    const { ArtistApplication } = getUserModels();
+    const application = await ArtistApplication.findOne({ userId: req.account.id })
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({
+      application,
+      role: req.account.role,
+      artistSuspended: Boolean(req.account.artistSuspended),
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to load artist application status' });
+  }
+});
+
+/**
+ * POST /api/user/artist-apply
+ */
+router.post('/artist-apply', async (req, res) => {
+  try {
+    if (isAdminRole(req.account.role) || req.account.role === 'artist') {
+      return res.status(400).json({ error: 'Account already has creator or admin privileges.' });
+    }
+    const artistName = String(req.body?.artistName || '').trim().slice(0, 80);
+    const bio = String(req.body?.bio || '').trim().slice(0, 500);
+    const portfolioUrl = String(req.body?.portfolioUrl || '').trim().slice(0, 300);
+    const sampleLinks = Array.isArray(req.body?.sampleLinks)
+      ? req.body.sampleLinks.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 5)
+      : String(req.body?.sampleLinks || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 5);
+
+    if (!artistName) {
+      return res.status(400).json({ error: 'Artist / Studio name is required.' });
+    }
+
+    const { ArtistApplication } = getUserModels();
+    const existingPending = await ArtistApplication.findOne({
+      userId: req.account.id,
+      status: 'pending',
+    });
+    if (existingPending) {
+      return res.status(409).json({ error: 'You already have a pending artist application.' });
+    }
+
+    const created = await ArtistApplication.create({
+      userId: req.account.id,
+      mobileNumber: req.account.mobileNumber || '',
+      artistName,
+      bio,
+      portfolioUrl,
+      sampleLinks,
+      status: 'pending',
+    });
+
+    res.status(201).json({ application: created });
+  } catch (err) {
+    console.error('Artist apply error:', err);
+    res.status(500).json({ error: 'Failed to submit artist application' });
   }
 });
 

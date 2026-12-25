@@ -3,9 +3,16 @@ const express = require('express');
 const mongoose = require('mongoose');
 const multer = require('multer');
 const rateLimit = require('express-rate-limit');
+const bcrypt = require('bcryptjs');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
-const { requireAdmin, sanitizeAccount } = require('../middleware/auth');
+const {
+  ADMIN_ROLES,
+  ALL_ADMIN_PERMISSIONS,
+  requireAdmin,
+  requirePermission,
+  sanitizeAccount,
+} = require('../middleware/auth');
 const { csrfOriginGuard, escapeRegex, logAdminAudit } = require('../middleware/security');
 const {
   serializeDonghua,
@@ -2419,6 +2426,692 @@ router.get('/audit-logs', async (req, res) => {
   } catch (err) {
     console.error('Get admin audit logs error:', err);
     res.status(500).json({ error: 'Failed to load admin activity logs' });
+  }
+});
+
+function resolveAnalyticsWindow(period, fromStr, toStr) {
+  const now = new Date();
+  if (period === 'custom' && fromStr) {
+    const start = new Date(fromStr);
+    const end = toStr ? new Date(toStr) : now;
+    if (!Number.isNaN(start.getTime())) {
+      end.setHours(23, 59, 59, 999);
+      return { start, end };
+    }
+  }
+  if (period === 'today') {
+    return { start: new Date(now.getFullYear(), now.getMonth(), now.getDate()), end: now };
+  }
+  if (period === '7d') {
+    return { start: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000), end: now };
+  }
+  if (period === '30d') {
+    return { start: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000), end: now };
+  }
+  if (period === 'month') {
+    return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: now };
+  }
+  if (period === 'year') {
+    return { start: new Date(now.getFullYear(), 0, 1), end: now };
+  }
+  return { start: null, end: now };
+}
+
+/**
+ * GET /api/admin/content-analytics/:contentType/:id
+ * Detailed per-title and per-episode analytics from real WatchAnalyticsSession & Comment records.
+ */
+router.get(
+  '/content-analytics/:contentType/:id',
+  requirePermission('analytics'),
+  async (req, res) => {
+    try {
+      const { contentType, id } = req.params;
+      if (!['donghua', 'movie'].includes(contentType)) {
+        return res.status(400).json({ error: 'contentType must be donghua or movie' });
+      }
+
+      const period = String(req.query.period || 'all');
+      const { start, end } = resolveAnalyticsWindow(period, req.query.from, req.query.to);
+
+      const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+      const { WatchAnalyticsSession, Comment } = getUserModels();
+
+      const isObjId = mongoose.Types.ObjectId.isValid(id);
+      const doc =
+        contentType === 'movie'
+          ? await DonghuaMovie.findOne(isObjId ? { $or: [{ _id: id }, { slug: id }] } : { slug: id }).lean()
+          : await Donghua.findOne(isObjId ? { $or: [{ _id: id }, { slug: id }] } : { slug: id }).lean();
+
+      if (!doc) return res.status(404).json({ error: 'Content not found' });
+
+      const contentIdStr = String(doc._id);
+      const sessionFilter = { contentType, contentId: contentIdStr };
+      if (start) sessionFilter.startedAt = { $gte: start, $lte: end };
+
+      const fifteenMinAgo = new Date(Date.now() - 15 * 60 * 1000);
+      const now = new Date();
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+      const [
+        sessions,
+        activeViewersCount,
+        totalComments,
+        episodes,
+        dailyViewsCount,
+        weeklyViewsCount,
+        monthlyViewsCount,
+      ] = await Promise.all([
+        WatchAnalyticsSession.find(sessionFilter).lean(),
+        WatchAnalyticsSession.distinct('viewerKey', {
+          contentType,
+          contentId: contentIdStr,
+          lastPingAt: { $gte: fifteenMinAgo },
+        }).then((arr) => arr.length),
+        Comment.countDocuments({ targetId: doc.slug }),
+        contentType === 'donghua'
+          ? Episode.find({ donghuaId: doc._id }).sort({ episodeNumber: 1 }).lean()
+          : Promise.resolve([]),
+        WatchAnalyticsSession.countDocuments({
+          contentType,
+          contentId: contentIdStr,
+          startedAt: { $gte: todayStart },
+        }),
+        WatchAnalyticsSession.countDocuments({
+          contentType,
+          contentId: contentIdStr,
+          startedAt: { $gte: weekStart },
+        }),
+        WatchAnalyticsSession.countDocuments({
+          contentType,
+          contentId: contentIdStr,
+          startedAt: { $gte: monthStart },
+        }),
+      ]);
+
+      const uniqueViewerSet = new Set();
+      let periodViews = 0;
+      let periodWatchSeconds = 0;
+      let completedWatches = 0;
+      let partialWatches = 0;
+      const dailyMap = new Map();
+      const epStatsMap = new Map();
+
+      for (const s of sessions) {
+        uniqueViewerSet.add(s.viewerKey);
+        const viewsForSession = 1 + (Number(s.replayCount) || 0);
+        periodViews += viewsForSession;
+        periodWatchSeconds += Number(s.watchSeconds) || 0;
+        if (s.completed) completedWatches += 1;
+        else partialWatches += 1;
+
+        const dayKey = new Date(s.startedAt).toISOString().slice(0, 10);
+        const dayEntry = dailyMap.get(dayKey) || { date: dayKey, views: 0, watchMinutes: 0, completions: 0 };
+        dayEntry.views += viewsForSession;
+        dayEntry.watchMinutes += Math.round((Number(s.watchSeconds) || 0) / 60);
+        if (s.completed) dayEntry.completions += 1;
+        dailyMap.set(dayKey, dayEntry);
+
+        if (s.episodeId) {
+          const epEntry = epStatsMap.get(s.episodeId) || {
+            views: 0,
+            viewers: new Set(),
+            completions: 0,
+            watchSeconds: 0,
+            sessions: 0,
+          };
+          epEntry.views += viewsForSession;
+          epEntry.viewers.add(s.viewerKey);
+          if (s.completed) epEntry.completions += 1;
+          epEntry.watchSeconds += Number(s.watchSeconds) || 0;
+          epEntry.sessions += 1;
+          epStatsMap.set(s.episodeId, epEntry);
+        }
+      }
+
+      const totalSessions = sessions.length;
+      const avgWatchDuration =
+        totalSessions > 0 ? Math.round(periodWatchSeconds / totalSessions) : 0;
+      const completionRate =
+        totalSessions > 0 ? Math.round((completedWatches / totalSessions) * 100) : 0;
+
+      const episodeAnalytics = await Promise.all(
+        episodes.map(async (ep) => {
+          const epIdStr = String(ep._id);
+          const stat = epStatsMap.get(epIdStr);
+          const epComments = await Comment.countDocuments({
+            targetType: 'episode',
+            targetId: epIdStr,
+          });
+          const views = period === 'all' ? Math.max(ep.viewsCount || 0, stat?.views || 0) : stat?.views || 0;
+          const uniqueViewers =
+            period === 'all'
+              ? Math.max(ep.uniqueViewersCount || 0, stat?.viewers.size || 0)
+              : stat?.viewers.size || 0;
+          const completions =
+            period === 'all'
+              ? Math.max(ep.completedCount || 0, stat?.completions || 0)
+              : stat?.completions || 0;
+          const watchSec =
+            period === 'all'
+              ? Math.max(ep.watchTimeSeconds || 0, stat?.watchSeconds || 0)
+              : stat?.watchSeconds || 0;
+          const sessCount = stat?.sessions || views || 0;
+
+          return {
+            id: epIdStr,
+            episodeNumber: ep.episodeNumber,
+            title: ep.title,
+            views,
+            uniqueViewers,
+            completions,
+            avgWatchDuration: sessCount > 0 ? Math.round(watchSec / sessCount) : 0,
+            retentionPercent: views > 0 ? Math.min(100, Math.round((completions / views) * 100)) : 0,
+            comments: epComments,
+            likes: ep.likesCount || 0,
+          };
+        })
+      );
+
+      const totalEpisodeViews = episodeAnalytics.reduce((sum, e) => sum + e.views, 0);
+
+      res.json({
+        content: {
+          id: contentIdStr,
+          slug: doc.slug,
+          title: doc.title,
+          poster: doc.poster,
+          contentType,
+          artistName: doc.artistName || '',
+          approvalStatus: doc.approvalStatus || 'approved',
+        },
+        period,
+        summary: {
+          totalViews: period === 'all' ? Math.max(doc.viewsCount || 0, periodViews) : periodViews,
+          uniqueViewers:
+            period === 'all'
+              ? Math.max(doc.uniqueViewersCount || 0, uniqueViewerSet.size)
+              : uniqueViewerSet.size,
+          totalEpisodeViews,
+          totalWatchTimeSeconds:
+            period === 'all'
+              ? Math.max(doc.watchTimeSeconds || 0, periodWatchSeconds)
+              : periodWatchSeconds,
+          completedWatches:
+            period === 'all'
+              ? Math.max(doc.completedCount || 0, completedWatches)
+              : completedWatches,
+          partialWatches,
+          totalComments,
+          totalLikes: doc.likesCount || 0,
+          totalBookmarks: doc.bookmarksCount || 0,
+          activeViewers: activeViewersCount,
+          avgWatchDuration,
+          completionRate,
+        },
+        periodBreakdown: {
+          today: dailyViewsCount,
+          weekly: weeklyViewsCount,
+          monthly: monthlyViewsCount,
+          allTime: Math.max(doc.viewsCount || 0, periodViews),
+        },
+        dailyTrend: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+        episodes: episodeAnalytics,
+      });
+    } catch (err) {
+      console.error('Admin content analytics error:', err);
+      res.status(500).json({ error: 'Failed to load content analytics' });
+    }
+  }
+);
+
+/**
+ * GET /api/admin/top-views
+ */
+router.get('/top-views', requirePermission('analytics'), async (req, res) => {
+  try {
+    const period = String(req.query.period || 'all');
+    const type = ['all', 'donghua', 'movie'].includes(req.query.type) ? req.query.type : 'all';
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const { start, end } = resolveAnalyticsWindow(period, req.query.from, req.query.to);
+
+    const { Donghua, DonghuaMovie } = getAdminModels();
+    const { WatchAnalyticsSession } = getUserModels();
+
+    const match = {};
+    if (start) match.startedAt = { $gte: start, $lte: end };
+    if (type !== 'all') match.contentType = type;
+
+    const [agg, allD, allM] = await Promise.all([
+      WatchAnalyticsSession.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: { contentType: '$contentType', contentId: '$contentId' },
+            views: { $sum: { $add: [1, { $ifNull: ['$replayCount', 0] }] } },
+            watchSeconds: { $sum: '$watchSeconds' },
+            completions: { $sum: { $cond: ['$completed', 1, 0] } },
+            viewers: { $addToSet: '$viewerKey' },
+          },
+        },
+      ]),
+      type === 'movie' ? [] : Donghua.find().lean(),
+      type === 'donghua' ? [] : DonghuaMovie.find().lean(),
+    ]);
+
+    const aggMap = new Map(
+      agg.map((r) => [`${r._id.contentType}:${r._id.contentId}`, r])
+    );
+
+    const combined = [
+      ...allD.map((d) => {
+        const id = String(d._id);
+        const stat = aggMap.get(`donghua:${id}`);
+        const views = period === 'all' ? Math.max(d.viewsCount || 0, stat?.views || 0) : stat?.views || 0;
+        const uniqueViewers =
+          period === 'all'
+            ? Math.max(d.uniqueViewersCount || 0, stat?.viewers?.length || 0)
+            : stat?.viewers?.length || 0;
+        const watchTimeSeconds =
+          period === 'all'
+            ? Math.max(d.watchTimeSeconds || 0, stat?.watchSeconds || 0)
+            : stat?.watchSeconds || 0;
+        const completedCount =
+          period === 'all'
+            ? Math.max(d.completedCount || 0, stat?.completions || 0)
+            : stat?.completions || 0;
+        return {
+          id,
+          slug: d.slug,
+          title: d.title,
+          poster: d.poster,
+          contentType: 'donghua',
+          artistName: d.artistName || 'Admin',
+          approvalStatus: d.approvalStatus || 'approved',
+          views,
+          uniqueViewers,
+          watchTimeSeconds,
+          completedCount,
+          likesCount: d.likesCount || 0,
+          bookmarksCount: d.bookmarksCount || 0,
+        };
+      }),
+      ...allM.map((m) => {
+        const id = String(m._id);
+        const stat = aggMap.get(`movie:${id}`);
+        const views = period === 'all' ? Math.max(m.viewsCount || 0, stat?.views || 0) : stat?.views || 0;
+        const uniqueViewers =
+          period === 'all'
+            ? Math.max(m.uniqueViewersCount || 0, stat?.viewers?.length || 0)
+            : stat?.viewers?.length || 0;
+        const watchTimeSeconds =
+          period === 'all'
+            ? Math.max(m.watchTimeSeconds || 0, stat?.watchSeconds || 0)
+            : stat?.watchSeconds || 0;
+        const completedCount =
+          period === 'all'
+            ? Math.max(m.completedCount || 0, stat?.completions || 0)
+            : stat?.completions || 0;
+        return {
+          id,
+          slug: m.slug,
+          title: m.title,
+          poster: m.poster,
+          contentType: 'movie',
+          artistName: m.artistName || 'Admin',
+          approvalStatus: m.approvalStatus || 'approved',
+          views,
+          uniqueViewers,
+          watchTimeSeconds,
+          completedCount,
+          likesCount: m.likesCount || 0,
+          bookmarksCount: m.bookmarksCount || 0,
+        };
+      }),
+    ]
+      .sort((a, b) => b.views - a.views || b.watchTimeSeconds - a.watchTimeSeconds)
+      .slice(0, limit);
+
+    res.json({ period, type, items: combined });
+  } catch (err) {
+    console.error('Admin top-views error:', err);
+    res.status(500).json({ error: 'Failed to load top views' });
+  }
+});
+
+/**
+ * GET /api/admin/artists
+ * Lists artist applications, approved/suspended artists, and pending artist content submissions.
+ */
+router.get('/artists', requirePermission('artists'), async (req, res) => {
+  try {
+    const { User, ArtistApplication } = getUserModels();
+    const { Donghua, DonghuaMovie } = getAdminModels();
+
+    const [applications, artistUsers, pendingDonghuas, pendingMovies, allArtistDonghuas, allArtistMovies] =
+      await Promise.all([
+        ArtistApplication.find().sort({ createdAt: -1 }).lean(),
+        User.find({ role: 'artist' }).select('-passwordHash').sort({ createdAt: -1 }).lean(),
+        Donghua.find({ approvalStatus: 'pending' }).sort({ createdAt: -1 }).lean(),
+        DonghuaMovie.find({ approvalStatus: 'pending' }).sort({ createdAt: -1 }).lean(),
+        Donghua.find({ artistId: { $ne: '' } }).select('artistId viewsCount').lean(),
+        DonghuaMovie.find({ artistId: { $ne: '' } }).select('artistId viewsCount').lean(),
+      ]);
+
+    const artistStats = new Map();
+    for (const item of [...allArtistDonghuas, ...allArtistMovies]) {
+      const s = artistStats.get(item.artistId) || { contentCount: 0, totalViews: 0 };
+      s.contentCount += 1;
+      s.totalViews += Number(item.viewsCount) || 0;
+      artistStats.set(item.artistId, s);
+    }
+
+    const artists = artistUsers.map((u) => {
+      const id = String(u._id);
+      const stat = artistStats.get(id) || { contentCount: 0, totalViews: 0 };
+      return {
+        id,
+        mobileNumber: u.mobileNumber,
+        displayName: u.displayName,
+        artistProfile: u.artistProfile || {},
+        artistSuspended: Boolean(u.artistSuspended),
+        createdAt: u.createdAt,
+        contentCount: stat.contentCount,
+        totalViews: stat.totalViews,
+      };
+    });
+
+    const pendingContent = [
+      ...pendingDonghuas.map((d) => ({ ...d, id: String(d._id), contentType: 'donghua' })),
+      ...pendingMovies.map((m) => ({ ...m, id: String(m._id), contentType: 'movie' })),
+    ];
+
+    res.json({ applications, artists, pendingContent });
+  } catch (err) {
+    console.error('Admin artists error:', err);
+    res.status(500).json({ error: 'Failed to load artists data' });
+  }
+});
+
+/**
+ * POST /api/admin/artists/applications/:id/review
+ */
+router.post('/artists/applications/:id/review', requirePermission('artists'), async (req, res) => {
+  try {
+    const { action, reviewNote = '' } = req.body || {};
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({ error: 'action must be approve or reject' });
+    }
+    const { ArtistApplication, User } = getUserModels();
+    const appDoc = await ArtistApplication.findById(req.params.id);
+    if (!appDoc) return res.status(404).json({ error: 'Application not found' });
+
+    appDoc.status = action === 'approve' ? 'approved' : 'rejected';
+    appDoc.reviewNote = String(reviewNote).trim().slice(0, 300);
+    appDoc.reviewedBy = req.account.displayName || req.account.mobileNumber;
+    appDoc.reviewedAt = new Date();
+    await appDoc.save();
+
+    if (action === 'approve') {
+      await User.updateOne(
+        { _id: appDoc.userId },
+        {
+          $set: {
+            role: 'artist',
+            artistSuspended: false,
+            artistProfile: {
+              artistName: appDoc.artistName,
+              bio: appDoc.bio,
+              portfolioUrl: appDoc.portfolioUrl,
+              approvedAt: new Date(),
+            },
+          },
+        }
+      );
+    }
+
+    await logAdminAudit({
+      action: `artist_application_${appDoc.status}`,
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'artist_application',
+      targetId: String(appDoc._id),
+      details: `${appDoc.status} artist application for ${appDoc.artistName}`,
+    });
+
+    res.json({ application: appDoc });
+  } catch (err) {
+    console.error('Review artist application error:', err);
+    res.status(500).json({ error: 'Failed to review application' });
+  }
+});
+
+/**
+ * PUT /api/admin/artists/:userId/status
+ */
+router.put('/artists/:userId/status', requirePermission('artists'), async (req, res) => {
+  try {
+    const suspended = Boolean(req.body?.suspended);
+    const { User } = getUserModels();
+    const updated = await User.findOneAndUpdate(
+      { _id: req.params.userId, role: 'artist' },
+      { $set: { artistSuspended: suspended } },
+      { new: true }
+    ).select('-passwordHash');
+    if (!updated) return res.status(404).json({ error: 'Artist not found' });
+
+    await logAdminAudit({
+      action: suspended ? 'artist_suspended' : 'artist_reactivated',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'artist',
+      targetId: String(updated._id),
+      details: `${suspended ? 'Suspended' : 'Reactivated'} artist ${updated.displayName}`,
+    });
+
+    res.json({ artist: sanitizeAccount(updated) });
+  } catch {
+    res.status(500).json({ error: 'Failed to update artist status' });
+  }
+});
+
+/**
+ * POST /api/admin/content-approval/:contentType/:id
+ */
+router.post(
+  '/content-approval/:contentType/:id',
+  requirePermission('content_approval'),
+  async (req, res) => {
+    try {
+      const { contentType, id } = req.params;
+      const { approvalStatus, approvalNote = '' } = req.body || {};
+      if (!['donghua', 'movie'].includes(contentType)) {
+        return res.status(400).json({ error: 'Invalid contentType' });
+      }
+      if (!['approved', 'rejected'].includes(approvalStatus)) {
+        return res.status(400).json({ error: 'approvalStatus must be approved or rejected' });
+      }
+      const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+      const Model = contentType === 'movie' ? DonghuaMovie : Donghua;
+      const updated = await Model.findByIdAndUpdate(
+        id,
+        { $set: { approvalStatus, approvalNote: String(approvalNote).trim() } },
+        { new: true }
+      );
+      if (!updated) return res.status(404).json({ error: 'Content not found' });
+
+      if (contentType === 'donghua') {
+        await Episode.updateMany({ donghuaId: updated._id }, { $set: { approvalStatus } });
+      }
+      publicApiCache.clear();
+
+      await logAdminAudit({
+        action: `content_${approvalStatus}`,
+        status: 'success',
+        req,
+        account: req.account,
+        targetType: contentType,
+        targetId: String(updated._id),
+        details: `${approvalStatus} ${contentType}: ${updated.title}`,
+      });
+
+      res.json(updated);
+    } catch {
+      res.status(500).json({ error: 'Failed to update content approval status' });
+    }
+  }
+);
+
+/**
+ * GET /api/admin/staff
+ * Lists all Admin / Sub-Admin / Staff accounts and RBAC definitions.
+ */
+router.get('/staff', requirePermission('staff'), async (req, res) => {
+  try {
+    const { Admin } = getAdminModels();
+    const staff = await Admin.find().select('-passwordHash').sort({ createdAt: -1 }).lean();
+    res.json({
+      staff: staff.map((s) => sanitizeAccount(s)),
+      roles: ADMIN_ROLES,
+      allPermissions: ALL_ADMIN_PERMISSIONS,
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to load staff list' });
+  }
+});
+
+/**
+ * POST /api/admin/staff
+ */
+router.post('/staff', requirePermission('staff'), async (req, res) => {
+  try {
+    const mobileNumber = String(req.body?.mobileNumber || '').trim();
+    const displayName = String(req.body?.displayName || '').trim();
+    const password = String(req.body?.password || '');
+    const role = ADMIN_ROLES.includes(req.body?.role) ? req.body.role : 'sub_admin';
+    const permissions = Array.isArray(req.body?.permissions)
+      ? req.body.permissions.filter((p) => ALL_ADMIN_PERMISSIONS.includes(p))
+      : [];
+
+    if (!mobileNumber || password.length < 6) {
+      return res.status(400).json({ error: 'Mobile/Login ID and password (min 6 chars) required.' });
+    }
+    if (role === 'super_admin' && req.account.role !== 'super_admin' && req.account.role !== 'admin') {
+      return res.status(403).json({ error: 'Only Super Admin can create another Super Admin.' });
+    }
+
+    const { Admin } = getAdminModels();
+    const { User } = getUserModels();
+    const [existsAdmin, existsUser] = await Promise.all([
+      Admin.exists({ mobileNumber }),
+      User.exists({ mobileNumber }),
+    ]);
+    if (existsAdmin || existsUser) {
+      return res.status(409).json({ error: 'An account with this login ID already exists.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const created = await Admin.create({
+      mobileNumber,
+      displayName: displayName || `Staff (${role})`,
+      passwordHash,
+      role,
+      permissions,
+      active: true,
+      createdBy: req.account.displayName || req.account.mobileNumber,
+    });
+
+    await logAdminAudit({
+      action: 'staff_created',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'admin',
+      targetId: String(created._id),
+      details: `Created ${role} account ${created.displayName} (${mobileNumber})`,
+    });
+
+    res.status(201).json({ staff: sanitizeAccount(created) });
+  } catch (err) {
+    console.error('Create staff error:', err);
+    res.status(500).json({ error: 'Failed to create staff account' });
+  }
+});
+
+/**
+ * PUT /api/admin/staff/:id
+ */
+router.put('/staff/:id', requirePermission('staff'), async (req, res) => {
+  try {
+    const { Admin } = getAdminModels();
+    const target = await Admin.findById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Staff account not found' });
+
+    if (String(target._id) === String(req.account.id) && req.body?.active === false) {
+      return res.status(400).json({ error: 'You cannot deactivate your own active session.' });
+    }
+
+    if (req.body?.displayName) target.displayName = String(req.body.displayName).trim();
+    if (req.body?.role && ADMIN_ROLES.includes(req.body.role)) target.role = req.body.role;
+    if (Array.isArray(req.body?.permissions)) {
+      target.permissions = req.body.permissions.filter((p) => ALL_ADMIN_PERMISSIONS.includes(p));
+    }
+    if (req.body?.active !== undefined) target.active = Boolean(req.body.active);
+    if (req.body?.password && String(req.body.password).length >= 6) {
+      target.passwordHash = await bcrypt.hash(String(req.body.password), 12);
+    }
+    target.tokenVersion = (target.tokenVersion || 0) + 1;
+    await target.save();
+
+    await logAdminAudit({
+      action: 'staff_updated',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'admin',
+      targetId: String(target._id),
+      details: `Updated ${target.displayName} (${target.role}, active=${target.active})`,
+    });
+
+    res.json({ staff: sanitizeAccount(target) });
+  } catch {
+    res.status(500).json({ error: 'Failed to update staff account' });
+  }
+});
+
+/**
+ * DELETE /api/admin/staff/:id
+ */
+router.delete('/staff/:id', requirePermission('staff'), async (req, res) => {
+  try {
+    if (String(req.params.id) === String(req.account.id)) {
+      return res.status(400).json({ error: 'You cannot delete your own account.' });
+    }
+    const { Admin } = getAdminModels();
+    const target = await Admin.findById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Staff account not found' });
+    if (target.role === 'super_admin') {
+      return res.status(403).json({ error: 'Super Admin accounts cannot be deleted directly.' });
+    }
+    await Admin.deleteOne({ _id: target._id });
+
+    await logAdminAudit({
+      action: 'staff_deleted',
+      status: 'success',
+      req,
+      account: req.account,
+      targetType: 'admin',
+      targetId: String(target._id),
+      details: `Deleted staff account ${target.displayName}`,
+    });
+
+    res.json({ deleted: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete staff account' });
   }
 });
 

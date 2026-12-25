@@ -13,6 +13,46 @@ function getJwtSecret() {
   return process.env.JWT_SECRET || 'donghua-tamil-dev-secret-change-in-production';
 }
 
+const ADMIN_ROLES = [
+  'super_admin',
+  'admin',
+  'sub_admin',
+  'content_manager',
+  'moderator',
+  'support_staff',
+];
+
+const ALL_ADMIN_PERMISSIONS = [
+  'dashboard',
+  'users',
+  'artists',
+  'donghua',
+  'episodes',
+  'movies',
+  'content_approval',
+  'comments',
+  'reports',
+  'coins',
+  'payments',
+  'analytics',
+  'notifications',
+  'settings',
+  'staff',
+];
+
+function isAdminRole(role) {
+  return ADMIN_ROLES.includes(String(role || ''));
+}
+
+function hasAdminPermission(account, permission) {
+  if (!account || !isAdminRole(account.role)) return false;
+  if (account.role === 'super_admin') return true;
+  if (account.role === 'admin' && (!Array.isArray(account.permissions) || account.permissions.length === 0)) {
+    return true;
+  }
+  return Array.isArray(account.permissions) && account.permissions.includes(permission);
+}
+
 function sanitizeAccount(doc) {
   if (!doc) return null;
   const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
@@ -29,7 +69,12 @@ function sanitizeAccount(doc) {
     mobileNumber: obj.mobileNumber,
     email: obj.email || '',
     role: obj.role,
-    displayName: obj.displayName || (obj.role === 'admin' ? 'Administrator' : 'Donghua Fan'),
+    isAdmin: isAdminRole(obj.role),
+    permissions: Array.isArray(obj.permissions) ? obj.permissions : [],
+    active: obj.active !== false,
+    artistProfile: obj.artistProfile || null,
+    artistSuspended: Boolean(obj.artistSuspended),
+    displayName: obj.displayName || (isAdminRole(obj.role) ? 'Administrator' : 'Donghua Fan'),
     bio: obj.bio || '',
     preferredLanguage: obj.preferredLanguage || 'Tamil',
     avatarColor: obj.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]',
@@ -55,7 +100,7 @@ function sanitizeAccount(doc) {
 }
 
 function signAuthToken(account) {
-  const isAdmin = account.role === 'admin';
+  const isAdmin = isAdminRole(account.role);
   return jwt.sign(
     {
       sub: String(account._id),
@@ -71,10 +116,10 @@ function signAuthToken(account) {
 async function revokeAccountTokens(account) {
   if (!account?.id || !account?.role) return;
   try {
-    if (account.role === 'admin') {
+    if (isAdminRole(account.role)) {
       const { Admin } = getAdminModels();
       await Admin.updateOne({ _id: account.id }, { $inc: { tokenVersion: 1 } });
-    } else if (account.role === 'user') {
+    } else if (account.role === 'user' || account.role === 'artist') {
       const { User } = getUserModels();
       await User.updateOne({ _id: account.id }, { $inc: { tokenVersion: 1 } });
     }
@@ -122,16 +167,16 @@ async function resolveAccountFromReq(req) {
     const decoded = jwt.verify(token, getJwtSecret());
     if (!decoded?.sub || !decoded?.role) return null;
 
-    if (decoded.role === 'admin') {
+    if (isAdminRole(decoded.role)) {
       const { Admin } = getAdminModels();
       const admin = await Admin.findById(decoded.sub).select('-passwordHash').lean();
-      if (!admin || Number(decoded.tv || 0) !== Number(admin.tokenVersion || 0)) {
+      if (!admin || admin.active === false || Number(decoded.tv || 0) !== Number(admin.tokenVersion || 0)) {
         return null;
       }
       return sanitizeAccount(admin);
     }
 
-    if (decoded.role === 'user') {
+    if (decoded.role === 'user' || decoded.role === 'artist') {
       const { User } = getUserModels();
       const user = await User.findById(decoded.sub).select('-passwordHash').lean();
       if (!user || Number(decoded.tv || 0) !== Number(user.tokenVersion || 0)) {
@@ -167,14 +212,52 @@ async function requireAdmin(req, res, next) {
   if (!req.account) {
     return res.status(401).json({ error: 'Authentication required.' });
   }
-  if (req.account.role !== 'admin') {
+  if (!isAdminRole(req.account.role)) {
     return res.status(403).json({ error: '403 Forbidden: Access Denied' });
+  }
+  next();
+}
+
+function requirePermission(permission) {
+  return async (req, res, next) => {
+    if (!req.account) {
+      req.account = await resolveAccountFromReq(req);
+    }
+    if (!req.account) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+    if (!isAdminRole(req.account.role)) {
+      return res.status(403).json({ error: '403 Forbidden: Access Denied' });
+    }
+    if (!hasAdminPermission(req.account, permission)) {
+      return res.status(403).json({ error: `Permission denied: requires ${permission}` });
+    }
+    next();
+  };
+}
+
+async function requireArtist(req, res, next) {
+  if (!req.account) {
+    req.account = await resolveAccountFromReq(req);
+  }
+  if (!req.account) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  if (req.account.role !== 'artist' && !isAdminRole(req.account.role)) {
+    return res.status(403).json({ error: 'Artist account required.' });
+  }
+  if (req.account.role === 'artist' && req.account.artistSuspended) {
+    return res.status(403).json({ error: 'Your Artist account is currently suspended.' });
   }
   next();
 }
 
 module.exports = {
   COOKIE_NAME,
+  ADMIN_ROLES,
+  ALL_ADMIN_PERMISSIONS,
+  isAdminRole,
+  hasAdminPermission,
   sanitizeAccount,
   signAuthToken,
   revokeAccountTokens,
@@ -184,4 +267,6 @@ module.exports = {
   optionalAuth,
   requireAuth,
   requireAdmin,
+  requirePermission,
+  requireArtist,
 };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Coins,
@@ -22,6 +22,99 @@ const AVATAR_THEMES = [
   'from-[#1558C9] to-[#3B7BE8]',
   'from-[#0284C7] to-[#D4FF24]',
 ];
+
+function ArtistApplyBox() {
+  const [open, setOpen] = useState(false);
+  const [appStatus, setAppStatus] = useState(null);
+  const [artistName, setArtistName] = useState('');
+  const [bio, setBio] = useState('');
+  const [portfolioUrl, setPortfolioUrl] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    api
+      .getArtistApplication()
+      .then((res) => setAppStatus(res?.application || null))
+      .catch(() => {});
+  }, []);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSubmitting(true);
+    setMsg('');
+    try {
+      const res = await api.applyForArtist({ artistName, bio, portfolioUrl });
+      setAppStatus(res?.application || null);
+      setOpen(false);
+      setMsg('Application submitted! Admin will review your request.');
+    } catch (err) {
+      setMsg(err.message || 'Failed to submit application');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-[#1558C9]/35 bg-[#0B1633]/65 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold text-white">Creator / Artist Program</p>
+          <p className="text-[11px] text-[#94A3C0]">
+            {appStatus?.status === 'pending'
+              ? `Application pending review (${appStatus.artistName})`
+              : appStatus?.status === 'rejected'
+                ? `Previous request rejected${appStatus.reviewNote ? `: ${appStatus.reviewNote}` : ''}`
+                : 'Apply to upload your own Donghua & Movies'}
+          </p>
+        </div>
+        {appStatus?.status !== 'pending' && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="rounded-lg border border-[#1558C9]/60 bg-[#1558C9]/20 px-3 py-1.5 text-xs font-bold text-[#6DA2FF] hover:bg-[#1558C9] hover:text-white"
+          >
+            {open ? 'Close' : 'Apply as Artist'}
+          </button>
+        )}
+      </div>
+      {msg && <p className="mt-2 text-xs font-semibold text-[#D4FF24]">{msg}</p>}
+      {open && (
+        <form onSubmit={handleSubmit} className="mt-3 space-y-2 border-t border-white/10 pt-3">
+          <input
+            type="text"
+            required
+            placeholder="Artist / Studio Name"
+            value={artistName}
+            onChange={(e) => setArtistName(e.target.value)}
+            className="w-full rounded-lg border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <input
+            type="url"
+            placeholder="Portfolio / Channel URL (optional)"
+            value={portfolioUrl}
+            onChange={(e) => setPortfolioUrl(e.target.value)}
+            className="w-full rounded-lg border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <textarea
+            rows={2}
+            placeholder="Tell us about your Donghua / Anime content..."
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            className="w-full rounded-lg border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+          />
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-lg bg-[#1558C9] py-2 text-xs font-extrabold text-white hover:bg-[#1045A1] disabled:opacity-50"
+          >
+            {submitting ? 'Submitting...' : 'Submit Artist Application'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
 
 export default function UserPage() {
   const { account, setAccount, logout } = useAuth();
@@ -216,7 +309,7 @@ export default function UserPage() {
                   : account?.email || `@${account?.username || 'user'}`}
             </p>
 
-            {account?.role === 'user' && (
+            {(account?.role === 'user' || account?.role === 'artist') && (
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
@@ -249,7 +342,7 @@ export default function UserPage() {
 
         {/* Inner Wallet & Primary Actions Container */}
         <div className="mt-6 space-y-3 rounded-2xl border border-white/10 bg-[#050B1A]/55 p-4 backdrop-blur-sm">
-          {account?.role === 'user' && (
+          {(account?.role === 'user' || account?.role === 'artist') && (
             <>
               <div className="flex items-center gap-3.5 rounded-xl border border-white/10 bg-[#1B3363]/55 px-4 py-3">
                 <div className="relative flex h-9 w-9 shrink-0 items-center justify-center">
@@ -279,6 +372,20 @@ export default function UserPage() {
                 <span>Buy Coins</span>
               </button>
             </>
+          )}
+
+          {account?.role === 'artist' && (
+            <Link
+              to="/artist"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#D4FF24]/50 bg-[#D4FF24]/15 py-3 text-sm font-extrabold text-[#D4FF24] transition hover:bg-[#D4FF24]/25"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>Open Artist Studio Dashboard</span>
+            </Link>
+          )}
+
+          {account?.role === 'user' && (
+            <ArtistApplyBox />
           )}
 
           <button

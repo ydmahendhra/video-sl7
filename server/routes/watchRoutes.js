@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
@@ -275,6 +276,186 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
   } catch (err) {
     console.error('Watch episode error:', err);
     res.status(500).json({ error: 'Failed to verify playback access' });
+  }
+});
+
+/**
+ * POST /api/watch/track
+ * Tracks actual playback start, watch duration, completion threshold (>=80%), and replays.
+ * Deduplicates refreshes and separates unique viewers from total views.
+ */
+router.post('/track', optionalAuth, async (req, res) => {
+  try {
+    const {
+      playbackSessionId,
+      guestId = '',
+      eventType = 'progress',
+      contentType = 'donghua',
+      contentId,
+      episodeId = '',
+      episodeNumber = 1,
+      currentTime = 0,
+      duration = 0,
+      deltaSeconds = 0,
+    } = req.body || {};
+
+    if (!playbackSessionId || !contentId) {
+      return res.status(400).json({ error: 'playbackSessionId and contentId are required' });
+    }
+
+    const safeSessionId = String(playbackSessionId).trim().slice(0, 120);
+    const normalizedType = contentType === 'movie' ? 'movie' : 'donghua';
+    const { Donghua, DonghuaMovie, Episode } = getAdminModels();
+    const { WatchAnalyticsSession } = getUserModels();
+
+    let parentDoc = null;
+    if (normalizedType === 'movie') {
+      parentDoc = isValidObjectId(contentId)
+        ? await DonghuaMovie.findById(contentId).select('_id slug viewsCount').lean()
+        : await DonghuaMovie.findOne({ slug: String(contentId) }).select('_id slug viewsCount').lean();
+    } else {
+      parentDoc = isValidObjectId(contentId)
+        ? await Donghua.findById(contentId).select('_id slug viewsCount').lean()
+        : await Donghua.findOne({ slug: String(contentId) }).select('_id slug viewsCount').lean();
+    }
+
+    if (!parentDoc) {
+      return res.status(404).json({ error: 'Content not found' });
+    }
+
+    const resolvedContentId = String(parentDoc._id);
+    const resolvedSlug = parentDoc.slug || String(contentId);
+    const resolvedEpisodeId = isValidObjectId(episodeId) ? String(episodeId) : '';
+
+    // Privacy-conscious viewer key: authenticated userId OR hashed guestId/IP+UA
+    let viewerKey = '';
+    if (req.account?.id) {
+      viewerKey = `user:${req.account.id}`;
+    } else if (guestId && String(guestId).trim()) {
+      const hash = crypto.createHash('sha256').update(String(guestId).trim()).digest('hex').slice(0, 24);
+      viewerKey = `guest:${hash}`;
+    } else {
+      const ipRaw = `${req.ip || ''}|${req.headers['user-agent'] || ''}`;
+      const hash = crypto.createHash('sha256').update(ipRaw).digest('hex').slice(0, 24);
+      viewerKey = `anon:${hash}`;
+    }
+
+    const safeDuration = Math.max(0, Number(duration) || 0);
+    const safeCurrentTime = Math.max(0, Number(currentTime) || 0);
+    const safeDelta = Math.min(60, Math.max(0, Math.round(Number(deltaSeconds) || 0)));
+    const pct =
+      safeDuration > 0
+        ? Math.min(100, Math.round((safeCurrentTime / safeDuration) * 100))
+        : 0;
+
+    let session = await WatchAnalyticsSession.findOne({ playbackSessionId: safeSessionId });
+    const ParentModel = normalizedType === 'movie' ? DonghuaMovie : Donghua;
+
+    if (!session) {
+      const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
+      const [hasPriorContentView, recentRefreshSession, hasPriorEpisodeView] = await Promise.all([
+        WatchAnalyticsSession.exists({ contentId: resolvedContentId, viewerKey }),
+        WatchAnalyticsSession.exists({
+          contentId: resolvedContentId,
+          episodeId: resolvedEpisodeId,
+          viewerKey,
+          startedAt: { $gte: fiveMinAgo },
+        }),
+        resolvedEpisodeId
+          ? WatchAnalyticsSession.exists({ episodeId: resolvedEpisodeId, viewerKey })
+          : Promise.resolve(true),
+      ]);
+
+      session = await WatchAnalyticsSession.create({
+        playbackSessionId: safeSessionId,
+        viewerKey,
+        userId: req.account?.id ? String(req.account.id) : '',
+        contentType: normalizedType,
+        contentId: resolvedContentId,
+        contentSlug: resolvedSlug,
+        episodeId: resolvedEpisodeId,
+        episodeNumber: Number(episodeNumber) || 1,
+        watchSeconds: safeDelta,
+        durationSeconds: Math.round(safeDuration),
+        maxProgressPercent: pct,
+        completed: false,
+        startedAt: new Date(),
+        lastPingAt: new Date(),
+      });
+
+      const parentInc = {};
+      if (!recentRefreshSession) parentInc.viewsCount = 1;
+      if (!hasPriorContentView) parentInc.uniqueViewersCount = 1;
+      if (safeDelta > 0) parentInc.watchTimeSeconds = safeDelta;
+
+      if (Object.keys(parentInc).length > 0) {
+        await ParentModel.updateOne({ _id: parentDoc._id }, { $inc: parentInc });
+      }
+
+      if (resolvedEpisodeId) {
+        const epInc = {};
+        if (!recentRefreshSession) epInc.viewsCount = 1;
+        if (!hasPriorEpisodeView) epInc.uniqueViewersCount = 1;
+        if (safeDelta > 0) epInc.watchTimeSeconds = safeDelta;
+        if (Object.keys(epInc).length > 0) {
+          await Episode.updateOne({ _id: resolvedEpisodeId }, { $inc: epInc });
+        }
+      }
+    } else {
+      const parentInc = {};
+      const epInc = {};
+
+      if (safeDelta > 0) {
+        session.watchSeconds += safeDelta;
+        parentInc.watchTimeSeconds = safeDelta;
+        epInc.watchTimeSeconds = safeDelta;
+      }
+
+      if (safeDuration > 0) {
+        session.durationSeconds = Math.max(session.durationSeconds || 0, Math.round(safeDuration));
+      }
+      if (pct > (session.maxProgressPercent || 0)) {
+        session.maxProgressPercent = pct;
+      }
+
+      if (eventType === 'replay') {
+        session.replayCount = (session.replayCount || 0) + 1;
+        parentInc.viewsCount = (parentInc.viewsCount || 0) + 1;
+        epInc.viewsCount = (epInc.viewsCount || 0) + 1;
+      }
+
+      const meetsCompletion =
+        !session.completed &&
+        ((pct >= 80 && safeDuration >= 10) ||
+          (eventType === 'complete' && (pct >= 75 || session.watchSeconds >= 30)));
+
+      if (meetsCompletion) {
+        session.completed = true;
+        session.completedAt = new Date();
+        parentInc.completedCount = 1;
+        epInc.completedCount = 1;
+      }
+
+      session.lastPingAt = new Date();
+      await session.save();
+
+      if (Object.keys(parentInc).length > 0) {
+        await ParentModel.updateOne({ _id: parentDoc._id }, { $inc: parentInc });
+      }
+      if (resolvedEpisodeId && Object.keys(epInc).length > 0) {
+        await Episode.updateOne({ _id: resolvedEpisodeId }, { $inc: epInc });
+      }
+    }
+
+    res.json({
+      ok: true,
+      completed: Boolean(session.completed),
+      watchSeconds: session.watchSeconds,
+      maxProgressPercent: session.maxProgressPercent,
+    });
+  } catch (err) {
+    console.error('Watch track error:', err);
+    res.status(500).json({ error: 'Failed to track watch session' });
   }
 });
 

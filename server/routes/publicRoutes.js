@@ -45,6 +45,14 @@ function serializeDonghua(doc) {
     duration: obj.duration || '24m',
     featured: Boolean(obj.featured),
     popular: Boolean(obj.popular),
+    artistId: obj.artistId || '',
+    artistName: obj.artistName || '',
+    approvalStatus: obj.approvalStatus || 'approved',
+    viewsCount: Math.max(0, Number(obj.viewsCount) || 0),
+    uniqueViewersCount: Math.max(0, Number(obj.uniqueViewersCount) || 0),
+    completedCount: Math.max(0, Number(obj.completedCount) || 0),
+    likesCount: Math.max(0, Number(obj.likesCount) || 0),
+    bookmarksCount: Math.max(0, Number(obj.bookmarksCount) || 0),
     createdAt: obj.createdAt,
   };
 }
@@ -85,6 +93,14 @@ function serializeMovie(doc) {
     videoId: obj.videoId || '',
     hasVideo: Boolean(obj.videoUrl || obj.embedUrl || obj.videoId),
     featured: Boolean(obj.featured),
+    artistId: obj.artistId || '',
+    artistName: obj.artistName || '',
+    approvalStatus: obj.approvalStatus || 'approved',
+    viewsCount: Math.max(0, Number(obj.viewsCount) || 0),
+    uniqueViewersCount: Math.max(0, Number(obj.uniqueViewersCount) || 0),
+    completedCount: Math.max(0, Number(obj.completedCount) || 0),
+    likesCount: Math.max(0, Number(obj.likesCount) || 0),
+    bookmarksCount: Math.max(0, Number(obj.bookmarksCount) || 0),
     createdAt: obj.createdAt,
   };
 }
@@ -106,6 +122,10 @@ function serializeEpisodeMeta(ep) {
     coinPrice:
       obj.accessType === 'premium' ? Math.max(1, Math.floor(Number(obj.coinPrice) || 10)) : 0,
     videoProvider: obj.videoProvider || 'youtube',
+    viewsCount: Math.max(0, Number(obj.viewsCount) || 0),
+    uniqueViewersCount: Math.max(0, Number(obj.uniqueViewersCount) || 0),
+    completedCount: Math.max(0, Number(obj.completedCount) || 0),
+    likesCount: Math.max(0, Number(obj.likesCount) || 0),
     createdAt: obj.createdAt,
   };
 }
@@ -281,7 +301,7 @@ router.get('/donghua', async (req, res) => {
   try {
     const { Donghua } = getAdminModels();
     const { status, featured, popular, search, page, limit } = req.query;
-    const query = {};
+    const query = { approvalStatus: { $nin: ['pending', 'rejected'] } };
 
     if (status && ['Ongoing', 'Completed'].includes(status)) {
       query.status = status;
@@ -374,7 +394,7 @@ router.get('/movies', async (req, res) => {
   try {
     const { DonghuaMovie } = getAdminModels();
     const { featured, search } = req.query;
-    const query = {};
+    const query = { approvalStatus: { $nin: ['pending', 'rejected'] } };
 
     if (featured === 'true') query.featured = true;
     if (search) {
@@ -509,6 +529,144 @@ router.get('/episodes/:donghuaId', async (req, res) => {
 });
 
 /**
+ * GET /api/top-views?period=today|7d|30d|all&type=all|donghua|movie&limit=10
+ * Returns dynamically ranked top-viewed Donghua & Movies from real watch analytics.
+ */
+router.get('/top-views', async (req, res) => {
+  try {
+    const period = ['today', '7d', '30d', 'all'].includes(req.query.period)
+      ? req.query.period
+      : 'all';
+    const type = ['all', 'donghua', 'movie'].includes(req.query.type) ? req.query.type : 'all';
+    const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 10));
+
+    const cacheKey = `top_views:${period}:${type}:${limit}`;
+    const cached = publicApiCache.get(cacheKey);
+    if (cached) {
+      setPublicCacheHeaders(res);
+      return res.json(cached);
+    }
+
+    const { Donghua, DonghuaMovie } = getAdminModels();
+    const { getUserModels } = require('../models/userModels');
+    const { WatchAnalyticsSession } = getUserModels();
+    const approvedFilter = { approvalStatus: { $nin: ['pending', 'rejected'] } };
+
+    let results = [];
+
+    if (period === 'all') {
+      const [donghuas, movies] = await Promise.all([
+        type === 'movie'
+          ? Promise.resolve([])
+          : Donghua.find(approvedFilter)
+              .sort({ viewsCount: -1, uniqueViewersCount: -1, likesCount: -1, createdAt: -1 })
+              .limit(limit)
+              .lean(),
+        type === 'donghua'
+          ? Promise.resolve([])
+          : DonghuaMovie.find(approvedFilter)
+              .sort({ viewsCount: -1, uniqueViewersCount: -1, likesCount: -1, createdAt: -1 })
+              .limit(limit)
+              .lean(),
+      ]);
+
+      results = [
+        ...donghuas.map((d) => ({
+          ...serializeDonghua(d),
+          contentType: 'donghua',
+          periodViews: Math.max(0, Number(d.viewsCount) || 0),
+        })),
+        ...movies.map((m) => ({
+          ...serializeMovie(m),
+          contentType: 'movie',
+          periodViews: Math.max(0, Number(m.viewsCount) || 0),
+        })),
+      ]
+        .sort((a, b) => b.periodViews - a.periodViews || (b.likesCount || 0) - (a.likesCount || 0))
+        .slice(0, limit);
+    } else {
+      const now = new Date();
+      const since =
+        period === 'today'
+          ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
+          : period === '7d'
+            ? new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+            : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+      const match = { startedAt: { $gte: since } };
+      if (type !== 'all') match.contentType = type;
+
+      const agg = await WatchAnalyticsSession.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: { contentType: '$contentType', contentId: '$contentId' },
+            periodViews: { $sum: { $add: [1, { $ifNull: ['$replayCount', 0] }] } },
+            periodWatchSeconds: { $sum: '$watchSeconds' },
+            uniqueViewers: { $addToSet: '$viewerKey' },
+          },
+        },
+        { $sort: { periodViews: -1, periodWatchSeconds: -1 } },
+        { $limit: limit * 2 },
+      ]);
+
+      const dIds = agg.filter((r) => r._id.contentType === 'donghua').map((r) => r._id.contentId);
+      const mIds = agg.filter((r) => r._id.contentType === 'movie').map((r) => r._id.contentId);
+
+      const [dDocs, mDocs] = await Promise.all([
+        dIds.length ? Donghua.find({ _id: { $in: dIds }, ...approvedFilter }).lean() : [],
+        mIds.length ? DonghuaMovie.find({ _id: { $in: mIds }, ...approvedFilter }).lean() : [],
+      ]);
+
+      const dMap = new Map(dDocs.map((d) => [String(d._id), serializeDonghua(d)]));
+      const mMap = new Map(mDocs.map((m) => [String(m._id), serializeMovie(m)]));
+
+      for (const row of agg) {
+        const doc =
+          row._id.contentType === 'movie'
+            ? mMap.get(String(row._id.contentId))
+            : dMap.get(String(row._id.contentId));
+        if (!doc) continue;
+        results.push({
+          ...doc,
+          contentType: row._id.contentType,
+          periodViews: row.periodViews || 0,
+          periodUniqueViewers: Array.isArray(row.uniqueViewers) ? row.uniqueViewers.length : 0,
+          periodWatchSeconds: row.periodWatchSeconds || 0,
+        });
+        if (results.length >= limit) break;
+      }
+
+      // If no period views yet (e.g., fresh window), backfill with overall top-viewed so UI stays populated
+      if (results.length === 0) {
+        const [fallbackD, fallbackM] = await Promise.all([
+          type === 'movie'
+            ? []
+            : Donghua.find(approvedFilter).sort({ viewsCount: -1, createdAt: -1 }).limit(limit).lean(),
+          type === 'donghua'
+            ? []
+            : DonghuaMovie.find(approvedFilter).sort({ viewsCount: -1, createdAt: -1 }).limit(limit).lean(),
+        ]);
+        results = [
+          ...fallbackD.map((d) => ({ ...serializeDonghua(d), contentType: 'donghua', periodViews: 0 })),
+          ...fallbackM.map((m) => ({ ...serializeMovie(m), contentType: 'movie', periodViews: 0 })),
+        ]
+          .sort((a, b) => (b.viewsCount || 0) - (a.viewsCount || 0))
+          .slice(0, limit);
+      }
+    }
+
+    const payload = { period, type, items: results };
+    publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
+    setPublicCacheHeaders(res);
+    res.json(payload);
+  } catch (err) {
+    console.error('Top views error:', err);
+    res.status(500).json({ error: 'Failed to load top views' });
+  }
+});
+
+/**
  * GET /api/search?q=
  */
 router.get('/search', async (req, res) => {
@@ -529,8 +687,12 @@ router.get('/search', async (req, res) => {
     };
 
     const [donghuas, movies] = await Promise.all([
-      Donghua.find(query).sort({ featured: -1, createdAt: -1 }).lean(),
-      DonghuaMovie.find(query).sort({ featured: -1, createdAt: -1 }).lean(),
+      Donghua.find({ ...query, approvalStatus: { $nin: ['pending', 'rejected'] } })
+        .sort({ featured: -1, createdAt: -1 })
+        .lean(),
+      DonghuaMovie.find({ ...query, approvalStatus: { $nin: ['pending', 'rejected'] } })
+        .sort({ featured: -1, createdAt: -1 })
+        .lean(),
     ]);
 
     const serializedDonghua = donghuas.map(serializeDonghua);

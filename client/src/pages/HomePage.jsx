@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Clock, Coins, Flame, Film, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, Coins, Eye, Flame, Film, Sparkles, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
@@ -49,6 +49,8 @@ export default function HomePage() {
   const [displayMovies, setDisplayMovies] = useState([]);
   const [recentEpisodes, setRecentEpisodes] = useState([]);
   const [continueWatching, setContinueWatching] = useState([]);
+  const [topViews, setTopViews] = useState([]);
+  const [topPeriod, setTopPeriod] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -76,6 +78,21 @@ export default function HomePage() {
       ignore = true;
     };
   }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    api
+      .getTopViews({ period: topPeriod, limit: 6 })
+      .then((res) => {
+        if (!ignore && Array.isArray(res?.items)) {
+          setTopViews(res.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [topPeriod]);
 
   useEffect(() => {
     let ignore = false;
@@ -225,6 +242,92 @@ export default function HomePage() {
 
       {/* Responsive Mid-Page Ad Banner */}
       <ResponsiveAdBanner />
+
+      {/* Dynamic Top Views */}
+      {topViews.length > 0 && (
+        <section>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1558C9]/45 bg-[#1558C9]/20 text-[#D4FF24] shadow-sm">
+                <TrendingUp className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
+                  Top Views
+                </h2>
+                <p className="text-xs text-[#8496B8] sm:text-sm">
+                  Automatically ranked by real viewer playback
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-[#1C2640] bg-[#0B0E17] p-1">
+              {[
+                { id: 'all', label: 'All Time' },
+                { id: 'today', label: 'Today' },
+                { id: '7d', label: 'This Week' },
+                { id: '30d', label: 'This Month' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTopPeriod(tab.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                    topPeriod === tab.id
+                      ? 'bg-[#1558C9] text-white'
+                      : 'text-[#8496B8] hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {topViews.map((entry, idx) => {
+              const targetUrl =
+                entry.contentType === 'movie'
+                  ? `/movie/${entry.id || entry.slug}`
+                  : `/donghua/${entry.id || entry.slug}`;
+              const viewsLabel =
+                topPeriod === 'all' ? entry.viewsCount || 0 : entry.periodViews || 0;
+              return (
+                <Link
+                  key={`${entry.contentType}-${entry.id || entry.slug}`}
+                  to={targetUrl}
+                  className="group relative overflow-hidden rounded-2xl border border-[#1C2640] bg-[#0B0E17] shadow-cardBlue transition hover:border-[#1558C9]"
+                >
+                  <div className="relative aspect-[3/4] w-full overflow-hidden">
+                    <img
+                      src={getOptimizedImageUrl(entry.poster || entry.cover, 360)}
+                      alt={entry.title}
+                      loading="lazy"
+                      decoding="async"
+                      onError={handleImageFallback}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                    <span className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg bg-[#030407]/90 font-display text-xs font-extrabold text-[#D4FF24] border border-[#1558C9]/50">
+                      #{idx + 1}
+                    </span>
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-[#030407]/85 px-2 py-0.5 text-[10px] font-bold text-white">
+                      <Eye className="h-3 w-3 text-[#6DA2FF]" />
+                      {viewsLabel}
+                    </span>
+                  </div>
+                  <div className="p-2.5">
+                    <h3 className="truncate font-display text-xs font-bold text-white group-hover:text-[#D4FF24] sm:text-sm">
+                      {entry.title}
+                    </h3>
+                    <p className="mt-0.5 text-[11px] uppercase text-[#8496B8]">
+                      {entry.contentType === 'movie' ? 'Movie' : 'Donghua'}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Popular Donghua */}
       <section>

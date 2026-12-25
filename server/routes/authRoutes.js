@@ -5,6 +5,7 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const {
   clearAuthCookie,
+  isAdminRole,
   requireAuth,
   resolveAccountFromReq,
   revokeAccountTokens,
@@ -100,6 +101,10 @@ router.post('/login', csrfOriginGuard, loginLimiter, async (req, res) => {
         { upsert: true }
       );
       return res.status(401).json({ error: 'Invalid mobile number or password.' });
+    }
+
+    if (isAdminAccount && account.active === false) {
+      return res.status(403).json({ error: 'This staff/admin account has been deactivated.' });
     }
 
     const passwordMatches = await bcrypt.compare(password, account.passwordHash);
@@ -223,7 +228,7 @@ router.post('/logout', csrfOriginGuard, async (req, res) => {
     const account = await resolveAccountFromReq(req);
     if (account) {
       await revokeAccountTokens(account);
-      if (account.role === 'admin') {
+      if (isAdminRole(account.role)) {
         await logAdminAudit({
           action: 'admin_logout',
           status: 'success',

@@ -15,7 +15,14 @@ const userSchema = new mongoose.Schema(
     },
     avatarColor: { type: String, default: 'from-[#1D4ED8] to-[#38BDF8]' },
     avatarUrl: { type: String, default: '', trim: true },
-    role: { type: String, default: 'user', enum: ['user'], immutable: true },
+    role: { type: String, default: 'user', enum: ['user', 'artist'] },
+    artistProfile: {
+      artistName: { type: String, default: '', trim: true },
+      bio: { type: String, default: '', trim: true },
+      portfolioUrl: { type: String, default: '', trim: true },
+      approvedAt: { type: Date, default: null },
+    },
+    artistSuspended: { type: Boolean, default: false },
     tokenVersion: { type: Number, default: 0 },
     silverBalance: { type: Number, default: 0, min: 0 },
     totalSilverEarned: { type: Number, default: 0, min: 0 },
@@ -239,6 +246,66 @@ const commentSchema = new mongoose.Schema(
 
 commentSchema.index({ targetType: 1, targetId: 1, createdAt: -1 });
 
+const artistApplicationSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    mobileNumber: { type: String, default: '', trim: true },
+    artistName: { type: String, required: true, trim: true, maxlength: 80 },
+    bio: { type: String, default: '', trim: true, maxlength: 500 },
+    portfolioUrl: { type: String, default: '', trim: true, maxlength: 300 },
+    sampleLinks: { type: [String], default: [] },
+    status: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending',
+      index: true,
+    },
+    reviewedBy: { type: String, default: '', trim: true },
+    reviewNote: { type: String, default: '', trim: true, maxlength: 300 },
+    reviewedAt: { type: Date, default: null },
+  },
+  { timestamps: true, collection: 'artistApplications' }
+);
+
+artistApplicationSchema.index({ userId: 1, status: 1 });
+
+const watchAnalyticsSessionSchema = new mongoose.Schema(
+  {
+    playbackSessionId: { type: String, required: true, unique: true, trim: true, index: true },
+    viewerKey: { type: String, required: true, trim: true, index: true },
+    userId: { type: String, default: '', trim: true, index: true },
+    contentType: { type: String, enum: ['donghua', 'movie'], required: true, index: true },
+    contentId: { type: String, required: true, trim: true, index: true },
+    contentSlug: { type: String, default: '', trim: true, index: true },
+    episodeId: { type: String, default: '', trim: true, index: true },
+    episodeNumber: { type: Number, default: 1 },
+    watchSeconds: { type: Number, default: 0, min: 0 },
+    durationSeconds: { type: Number, default: 0, min: 0 },
+    maxProgressPercent: { type: Number, default: 0, min: 0, max: 100 },
+    completed: { type: Boolean, default: false, index: true },
+    completedAt: { type: Date, default: null },
+    replayCount: { type: Number, default: 0, min: 0 },
+    startedAt: { type: Date, default: Date.now, index: true },
+    lastPingAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true, collection: 'watchAnalyticsSessions' }
+);
+
+watchAnalyticsSessionSchema.index({ contentType: 1, contentId: 1, startedAt: -1 });
+watchAnalyticsSessionSchema.index({ episodeId: 1, startedAt: -1 });
+watchAnalyticsSessionSchema.index({ contentId: 1, viewerKey: 1 });
+
+const contentLikeSchema = new mongoose.Schema(
+  {
+    userId: { type: String, required: true, trim: true, index: true },
+    targetType: { type: String, enum: ['donghua', 'movie', 'episode'], required: true },
+    targetId: { type: String, required: true, trim: true, index: true },
+  },
+  { timestamps: true, collection: 'contentLikes' }
+);
+
+contentLikeSchema.index({ userId: 1, targetType: 1, targetId: 1 }, { unique: true });
+
 function getUserModels() {
   const db = getUserDb();
   return {
@@ -251,6 +318,12 @@ function getUserModels() {
     AdLinkCooldown: db.models.AdLinkCooldown || db.model('AdLinkCooldown', adLinkCooldownSchema),
     LoginAttempt: db.models.LoginAttempt || db.model('LoginAttempt', loginAttemptSchema),
     Comment: db.models.Comment || db.model('Comment', commentSchema),
+    ArtistApplication:
+      db.models.ArtistApplication || db.model('ArtistApplication', artistApplicationSchema),
+    WatchAnalyticsSession:
+      db.models.WatchAnalyticsSession ||
+      db.model('WatchAnalyticsSession', watchAnalyticsSessionSchema),
+    ContentLike: db.models.ContentLike || db.model('ContentLike', contentLikeSchema),
   };
 }
 

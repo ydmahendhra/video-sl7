@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
-import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
+import { AdminRoute, ArtistRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
@@ -11,6 +11,7 @@ const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+const ArtistDashboardPage = lazy(() => import('./pages/ArtistDashboardPage'));
 const UserPage = lazy(() => import('./pages/UserPage'));
 const FavouritesPage = lazy(() => import('./pages/FavouritesPage'));
 const ContinueWatchingPage = lazy(() => import('./pages/ContinueWatchingPage'));
@@ -272,6 +273,38 @@ export default function App() {
                 <AdminRoute>
                   <AdminPage activeTab="security" />
                 </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/analytics"
+              element={
+                <AdminRoute>
+                  <AdminPage activeTab="analytics" />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/artists"
+              element={
+                <AdminRoute>
+                  <AdminPage activeTab="artists" />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/staff"
+              element={
+                <AdminRoute>
+                  <AdminPage activeTab="staff" />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/artist"
+              element={
+                <ArtistRoute>
+                  <ArtistDashboardPage />
+                </ArtistRoute>
               }
             />
 

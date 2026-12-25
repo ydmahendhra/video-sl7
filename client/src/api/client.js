@@ -593,4 +593,148 @@ export const api = {
     if (action) query.set('action', action);
     return request(`/admin/audit-logs?${query.toString()}`);
   },
+
+  /* -------- Watch Tracking, Likes & Dynamic Top Views -------- */
+  getTopViews({ period = 'all', type = 'all', limit = 10, force = false } = {}) {
+    const query = new URLSearchParams({ period, type, limit: String(limit) });
+    return cachedGet(`/top-views?${query.toString()}`, { ttlMs: 30 * 1000, force });
+  },
+
+  trackWatchSession(payload) {
+    return request('/watch/track', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getLikeStatus(targetType, targetId) {
+    return request(`/user/like/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`);
+  },
+
+  toggleLike(targetType, targetId) {
+    return request(`/user/like/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`, {
+      method: 'POST',
+    });
+  },
+
+  /* -------- Artist Application & Artist Dashboard -------- */
+  getArtistApplication() {
+    return request('/user/artist-application');
+  },
+
+  applyForArtist(payload) {
+    return request('/user/artist-apply', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getArtistDashboard() {
+    return request('/artist/dashboard');
+  },
+
+  createArtistDonghua(payload) {
+    return request('/artist/donghua', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateArtistDonghua(id, payload) {
+    return request(`/artist/donghua/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteArtistDonghua(id) {
+    return request(`/artist/donghua/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  createArtistEpisode(payload) {
+    return request('/artist/episodes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteArtistEpisode(id) {
+    return request(`/artist/episodes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  createArtistMovie(payload) {
+    return request('/artist/movies', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteArtistMovie(id) {
+    return request(`/artist/movies/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  /* -------- Admin Analytics, Artists, Content Approval & Staff RBAC -------- */
+  getAdminContentAnalytics(contentType, id, { period = 'all', from = '', to = '' } = {}) {
+    const query = new URLSearchParams({ period });
+    if (from) query.set('from', from);
+    if (to) query.set('to', to);
+    return request(
+      `/admin/content-analytics/${encodeURIComponent(contentType)}/${encodeURIComponent(id)}?${query.toString()}`
+    );
+  },
+
+  getAdminTopViews({ period = 'all', type = 'all', limit = 20, from = '', to = '' } = {}) {
+    const query = new URLSearchParams({ period, type, limit: String(limit) });
+    if (from) query.set('from', from);
+    if (to) query.set('to', to);
+    return request(`/admin/top-views?${query.toString()}`);
+  },
+
+  getAdminArtists() {
+    return request('/admin/artists');
+  },
+
+  reviewArtistApplication(id, payload) {
+    return request(`/admin/artists/applications/${encodeURIComponent(id)}/review`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateArtistStatus(userId, suspended) {
+    return request(`/admin/artists/${encodeURIComponent(userId)}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ suspended }),
+    });
+  },
+
+  reviewContentApproval(contentType, id, payload) {
+    invalidatePublicCache();
+    return request(`/admin/content-approval/${encodeURIComponent(contentType)}/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getAdminStaff() {
+    return request('/admin/staff');
+  },
+
+  createAdminStaff(payload) {
+    return request('/admin/staff', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminStaff(id, payload) {
+    return request(`/admin/staff/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminStaff(id) {
+    return request(`/admin/staff/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
 };

@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Coins,
   Film,
+  Heart,
   ListVideo,
   Lock,
   Tv,
@@ -41,11 +42,32 @@ export default function WatchPage({ isMovieMode = false }) {
   const [unlockError, setUnlockError] = useState('');
   const [savedInWatchlist, setSavedInWatchlist] = useState(false);
   const [preRollCompleted, setPreRollCompleted] = useState(false);
+  const [liked, setLiked] = useState(false);
+  const [likesCount, setLikesCount] = useState(0);
 
   const lastSavedRef = useRef(0);
+  const lastTrackPingRef = useRef(0);
+  const trackStartedRef = useRef('');
+  const playbackSessionIdRef = useRef('');
+
+  const getGuestId = useCallback(() => {
+    try {
+      let gid = localStorage.getItem('dt_guest_id');
+      if (!gid) {
+        gid = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem('dt_guest_id', gid);
+      }
+      return gid;
+    } catch {
+      return '';
+    }
+  }, []);
 
   useEffect(() => {
     setPreRollCompleted(false);
+    playbackSessionIdRef.current = `ps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    trackStartedRef.current = '';
+    lastTrackPingRef.current = 0;
   }, [isMovieMode, donghuaId, movieId, episodeNumber]);
 
   const currentEpNum = isMovieMode ? 1 : Number(episodeNumber) || episodes[0]?.episodeNumber || 1;
@@ -198,10 +220,82 @@ export default function WatchPage({ isMovieMode = false }) {
       .catch(() => {});
   }, [account?.id, item?.slug, item?.title, item?.poster, playablePayload, isMovieMode, currentEpNum]);
 
+  useEffect(() => {
+    if (!item?.slug) return;
+    setLikesCount(Number(item.likesCount) || 0);
+    if (!account?.id) {
+      setLiked(false);
+      return;
+    }
+    api
+      .getLikeStatus(isMovieMode ? 'movie' : 'donghua', item.slug)
+      .then((res) => {
+        setLiked(Boolean(res?.liked));
+        if (typeof res?.likesCount === 'number') setLikesCount(res.likesCount);
+      })
+      .catch(() => {});
+  }, [account?.id, item?.slug, item?.likesCount, isMovieMode]);
+
+  useEffect(() => {
+    if (!item?.slug || !playablePayload || playablePayload.playbackError || !preRollCompleted) return;
+    const sessionId = playbackSessionIdRef.current;
+    if (!sessionId || trackStartedRef.current === sessionId) return;
+    trackStartedRef.current = sessionId;
+    lastTrackPingRef.current = Date.now();
+
+    api
+      .trackWatchSession({
+        playbackSessionId: sessionId,
+        guestId: getGuestId(),
+        eventType: 'start',
+        contentType: isMovieMode ? 'movie' : 'donghua',
+        contentId: item.id || item.slug,
+        episodeId: isMovieMode ? '' : activeEpisodeMeta?.id || '',
+        episodeNumber: isMovieMode ? 1 : currentEpNum,
+        currentTime: 0,
+        duration: 0,
+        deltaSeconds: 0,
+      })
+      .catch(() => {});
+  }, [
+    item?.id,
+    item?.slug,
+    playablePayload,
+    preRollCompleted,
+    isMovieMode,
+    activeEpisodeMeta?.id,
+    currentEpNum,
+    getGuestId,
+  ]);
+
   const handleProgressUpdate = useCallback(
     (currentTime, duration) => {
-      if (!account?.id || !item?.slug) return;
       const now = Date.now();
+      if (item?.slug && preRollCompleted && playbackSessionIdRef.current) {
+        const elapsedSec = lastTrackPingRef.current
+          ? Math.round((now - lastTrackPingRef.current) / 1000)
+          : 0;
+        if (elapsedSec >= 10) {
+          lastTrackPingRef.current = now;
+          const pct = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
+          api
+            .trackWatchSession({
+              playbackSessionId: playbackSessionIdRef.current,
+              guestId: getGuestId(),
+              eventType: pct >= 80 ? 'complete' : 'progress',
+              contentType: isMovieMode ? 'movie' : 'donghua',
+              contentId: item.id || item.slug,
+              episodeId: isMovieMode ? '' : activeEpisodeMeta?.id || '',
+              episodeNumber: isMovieMode ? 1 : currentEpNum,
+              currentTime,
+              duration,
+              deltaSeconds: Math.min(30, elapsedSec),
+            })
+            .catch(() => {});
+        }
+      }
+
+      if (!account?.id || !item?.slug) return;
       if (now - lastSavedRef.current < 8000) return;
       lastSavedRef.current = now;
 
@@ -262,6 +356,21 @@ export default function WatchPage({ isMovieMode = false }) {
       }
     } finally {
       setUnlocking(false);
+    }
+  }
+
+  async function handleToggleLike() {
+    if (!item?.slug) return;
+    if (!account?.id) {
+      navigate('/login');
+      return;
+    }
+    try {
+      const res = await api.toggleLike(isMovieMode ? 'movie' : 'donghua', item.slug);
+      setLiked(Boolean(res?.liked));
+      if (typeof res?.likesCount === 'number') setLikesCount(res.likesCount);
+    } catch {
+      // Ignore
     }
   }
 
@@ -561,6 +670,20 @@ export default function WatchPage({ isMovieMode = false }) {
               </h1>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleToggleLike}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
+                  liked
+                    ? 'border-rose-500/60 bg-rose-500/15 text-rose-300'
+                    : 'border-[#1C2640] bg-[#030407] text-[#CBD5E8] hover:border-[#1558C9]/60'
+                }`}
+              >
+                <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-rose-400 text-rose-400' : ''}`} />
+                <span>{likesCount}</span>
+              </button>
+
             {!isMovieMode && (
               <div className="flex items-center gap-2">
                 <button
@@ -583,6 +706,7 @@ export default function WatchPage({ isMovieMode = false }) {
                 </button>
               </div>
             )}
+            </div>
           </div>
 
           {/* Comments Section directly below the video player */}

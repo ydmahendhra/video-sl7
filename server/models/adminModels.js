@@ -14,7 +14,14 @@ const adminSchema = new mongoose.Schema(
     mobileNumber: { type: String, required: true, unique: true, trim: true },
     passwordHash: { type: String, required: true },
     displayName: { type: String, default: 'Administrator', trim: true },
-    role: { type: String, default: 'admin', enum: ['admin'], immutable: true },
+    role: {
+      type: String,
+      default: 'admin',
+      enum: ['super_admin', 'admin', 'sub_admin', 'content_manager', 'moderator', 'support_staff'],
+    },
+    permissions: { type: [String], default: [] },
+    active: { type: Boolean, default: true },
+    createdBy: { type: String, default: '', trim: true },
     tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true, collection: 'admins' }
@@ -59,6 +66,21 @@ const donghuaSchema = new mongoose.Schema(
     duration: { type: String, default: '21m', trim: true },
     featured: { type: Boolean, default: false },
     popular: { type: Boolean, default: true },
+    artistId: { type: String, default: '', trim: true, index: true },
+    artistName: { type: String, default: '', trim: true },
+    approvalStatus: {
+      type: String,
+      enum: ['approved', 'pending', 'rejected'],
+      default: 'approved',
+      index: true,
+    },
+    approvalNote: { type: String, default: '', trim: true },
+    viewsCount: { type: Number, default: 0, min: 0 },
+    uniqueViewersCount: { type: Number, default: 0, min: 0 },
+    completedCount: { type: Number, default: 0, min: 0 },
+    watchTimeSeconds: { type: Number, default: 0, min: 0 },
+    likesCount: { type: Number, default: 0, min: 0 },
+    bookmarksCount: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true, collection: 'donghuas' }
 );
@@ -91,6 +113,21 @@ const donghuaMovieSchema = new mongoose.Schema(
     videoUrl: { type: String, required: true, trim: true },
     embedUrl: { type: String, default: '', trim: true },
     featured: { type: Boolean, default: false },
+    artistId: { type: String, default: '', trim: true, index: true },
+    artistName: { type: String, default: '', trim: true },
+    approvalStatus: {
+      type: String,
+      enum: ['approved', 'pending', 'rejected'],
+      default: 'approved',
+      index: true,
+    },
+    approvalNote: { type: String, default: '', trim: true },
+    viewsCount: { type: Number, default: 0, min: 0 },
+    uniqueViewersCount: { type: Number, default: 0, min: 0 },
+    completedCount: { type: Number, default: 0, min: 0 },
+    watchTimeSeconds: { type: Number, default: 0, min: 0 },
+    likesCount: { type: Number, default: 0, min: 0 },
+    bookmarksCount: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true, collection: 'donghuamovies' }
 );
@@ -118,6 +155,18 @@ const episodeSchema = new mongoose.Schema(
     videoUrl: { type: String, default: '', trim: true },
     embedUrl: { type: String, default: '', trim: true },
     sources: { type: [sourceSchema], default: [] },
+    artistId: { type: String, default: '', trim: true, index: true },
+    approvalStatus: {
+      type: String,
+      enum: ['approved', 'pending', 'rejected'],
+      default: 'approved',
+      index: true,
+    },
+    viewsCount: { type: Number, default: 0, min: 0 },
+    uniqueViewersCount: { type: Number, default: 0, min: 0 },
+    completedCount: { type: Number, default: 0, min: 0 },
+    watchTimeSeconds: { type: Number, default: 0, min: 0 },
+    likesCount: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true, collection: 'episodes' }
 );
