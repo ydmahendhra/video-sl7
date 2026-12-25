@@ -4,6 +4,8 @@ import {
   BarChart3,
   Bell,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Coins,
   Copy,
@@ -103,6 +105,31 @@ const EMPTY_MOVIE_PART_FORM = {
   videoProvider: 'rumble',
   videoUrl: '',
 };
+
+function createEmptyBulkPart(partNumber) {
+  const num = Math.max(1, Math.floor(Number(partNumber) || 1));
+  return {
+    key: `${Date.now()}-${num}-${Math.random().toString(36).slice(2, 7)}`,
+    partNumber: num,
+    title: `Part ${String(num).padStart(2, '0')}`,
+    duration: '',
+    accessType: 'free',
+    coinType: 'gold',
+    coinPrice: 10,
+    videoProvider: 'rumble',
+    videoUrl: '',
+    collapsed: false,
+  };
+}
+
+function hasUnsavedBulkPartData(part) {
+  if (!part) return false;
+  return Boolean(
+    String(part.videoUrl || '').trim() ||
+      String(part.duration || '').trim() ||
+      part.accessType === 'premium'
+  );
+}
 
 const EMPTY_EPISODE_FORM = {
   donghuaId: '',
@@ -438,6 +465,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   const [moviePartForm, setMoviePartForm] = useState(EMPTY_MOVIE_PART_FORM);
   const [editingPartId, setEditingPartId] = useState(null);
   const [showAddPartForm, setShowAddPartForm] = useState(false);
+  const [totalPartsCount, setTotalPartsCount] = useState(1);
+  const [bulkMovieParts, setBulkMovieParts] = useState(() => [createEmptyBulkPart(1)]);
   const [loadingMovieParts, setLoadingMovieParts] = useState(false);
 
   const [episodeForm, setEpisodeForm] = useState(EMPTY_EPISODE_FORM);
@@ -796,10 +825,150 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         partNumber: nextNum,
         title: `Part ${String(nextNum).padStart(2, '0')}`,
       }));
+      setTotalPartsCount(1);
+      setBulkMovieParts([createEmptyBulkPart(nextNum)]);
     } catch (err) {
       showNotice('error', err.message || 'Failed to load movie parts');
     } finally {
       setLoadingMovieParts(false);
+    }
+  }
+
+  function handleTotalPartsCountChange(rawValue) {
+    const parsed = Math.floor(Number(rawValue));
+    const nextCount = Math.max(1, Math.min(100, Number.isFinite(parsed) && parsed > 0 ? parsed : 1));
+    if (nextCount === bulkMovieParts.length) {
+      setTotalPartsCount(nextCount);
+      return;
+    }
+    if (nextCount > bulkMovieParts.length) {
+      const savedMax =
+        moviePartsList.length > 0 ? Math.max(...moviePartsList.map((p) => p.partNumber || 0)) : 0;
+      const bulkMax =
+        bulkMovieParts.length > 0
+          ? Math.max(...bulkMovieParts.map((p) => Number(p.partNumber) || 0))
+          : 0;
+      let nextNum = Math.max(savedMax, bulkMax) + 1;
+      const additions = [];
+      for (let i = bulkMovieParts.length; i < nextCount; i++) {
+        additions.push(createEmptyBulkPart(nextNum));
+        nextNum += 1;
+      }
+      setBulkMovieParts((prev) => [...prev, ...additions]);
+      setTotalPartsCount(nextCount);
+      return;
+    }
+    const removed = bulkMovieParts.slice(nextCount);
+    if (
+      removed.some(hasUnsavedBulkPartData) &&
+      !window.confirm(
+        `Removing ${removed.length} part section(s) will discard unsaved inputs. Continue?`
+      )
+    ) {
+      return;
+    }
+    setBulkMovieParts((prev) => prev.slice(0, nextCount));
+    setTotalPartsCount(nextCount);
+  }
+
+  function handleAddAnotherBulkPart() {
+    const savedMax =
+      moviePartsList.length > 0 ? Math.max(...moviePartsList.map((p) => p.partNumber || 0)) : 0;
+    const bulkMax =
+      bulkMovieParts.length > 0
+        ? Math.max(...bulkMovieParts.map((p) => Number(p.partNumber) || 0))
+        : 0;
+    const nextNum = Math.max(savedMax, bulkMax) + 1;
+    setBulkMovieParts((prev) => {
+      const next = [...prev, createEmptyBulkPart(nextNum)];
+      setTotalPartsCount(next.length);
+      return next;
+    });
+  }
+
+  function handleRemoveBulkPart(index) {
+    if (bulkMovieParts.length <= 1) return;
+    const target = bulkMovieParts[index];
+    if (
+      hasUnsavedBulkPartData(target) &&
+      !window.confirm(
+        `Remove ${target.title || `Part ${String(target.partNumber).padStart(2, '0')}`} with unsaved data?`
+      )
+    ) {
+      return;
+    }
+    setBulkMovieParts((prev) => {
+      const next = prev.filter((_, idx) => idx !== index);
+      setTotalPartsCount(next.length);
+      return next;
+    });
+  }
+
+  function updateBulkPart(index, patch) {
+    setBulkMovieParts((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
+    );
+  }
+
+  async function handleBulkMoviePartsSubmit(e) {
+    e.preventDefault();
+    if (!moviePartForm.movieId) return;
+
+    const existingNums = new Set(moviePartsList.map((p) => Number(p.partNumber)));
+    const batchNums = new Set();
+    const prepared = [];
+
+    for (let i = 0; i < bulkMovieParts.length; i++) {
+      const item = bulkMovieParts[i];
+      const partNumber = Math.floor(Number(item.partNumber));
+      if (!Number.isFinite(partNumber) || partNumber < 1) {
+        showNotice('error', `Part section #${i + 1}: Part number must be at least 1.`);
+        return;
+      }
+      const partLabel = `Part ${String(partNumber).padStart(2, '0')}`;
+      if (batchNums.has(partNumber)) {
+        showNotice('error', `Duplicate ${partLabel}. Each part must have a unique part number.`);
+        return;
+      }
+      if (existingNums.has(partNumber)) {
+        showNotice('error', `${partLabel} already exists in this movie playlist.`);
+        return;
+      }
+      if (!String(item.videoUrl || '').trim()) {
+        showNotice('error', `${partLabel}: Please enter a Video URL.`);
+        return;
+      }
+      batchNums.add(partNumber);
+      prepared.push({
+        partNumber,
+        title: String(item.title || partLabel).trim() || partLabel,
+        duration: String(item.duration || '25m').trim() || '25m',
+        accessType: item.accessType === 'premium' ? 'premium' : 'free',
+        coinType: item.coinType === 'silver' ? 'silver' : 'gold',
+        coinPrice:
+          item.accessType === 'premium'
+            ? Math.max(1, Math.floor(Number(item.coinPrice) || 10))
+            : 0,
+        videoProvider: item.videoProvider || 'rumble',
+        videoUrl: String(item.videoUrl).trim(),
+      });
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await api.createAdminMoviePartsBulk({
+        movieId: moviePartForm.movieId,
+        parts: prepared,
+      });
+      const count = res?.createdCount || prepared.length;
+      showNotice('success', `Saved ${count} movie part${count === 1 ? '' : 's'}.`);
+      setShowAddPartForm(false);
+      await loadMovieParts(moviePartForm.movieId);
+      await refreshCoreData();
+    } catch (err) {
+      showNotice('error', err.message || 'Failed to save movie parts');
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -2043,6 +2212,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                           partNumber: nextNum,
                           title: `Part ${String(nextNum).padStart(2, '0')}`,
                         });
+                        setTotalPartsCount(1);
+                        setBulkMovieParts([createEmptyBulkPart(nextNum)]);
                         setShowAddPartForm((v) => !v);
                       }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4FF24] px-3.5 py-2 text-xs font-extrabold text-[#030407] hover:brightness-95"
@@ -2053,7 +2224,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                   </div>
                 </div>
 
-                {showAddPartForm && (
+                {showAddPartForm && editingPartId && (
                   <form
                     onSubmit={handleMoviePartSubmit}
                     className="space-y-3 rounded-xl border border-[#1558C9]/40 bg-[#030407] p-4"
@@ -2086,9 +2257,6 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                             setMoviePartForm({
                               ...moviePartForm,
                               partNumber: e.target.value,
-                              title: editingPartId
-                                ? moviePartForm.title
-                                : `Part ${String(e.target.value || 1).padStart(2, '0')}`,
                             })
                           }
                           className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
@@ -2118,7 +2286,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                           onChange={(e) =>
                             setMoviePartForm({ ...moviePartForm, duration: e.target.value })
                           }
-                          placeholder="25m"
+                          placeholder="Enter Duration"
                           className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white"
                         />
                       </div>
@@ -2191,8 +2359,278 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       disabled={submitting}
                       className="w-full rounded-xl bg-[#D4FF24] py-2.5 text-xs font-extrabold text-[#030407] hover:brightness-95 disabled:opacity-50"
                     >
-                      {editingPartId ? 'Update Part' : 'Save Part'}
+                      Update Part
                     </button>
+                  </form>
+                )}
+
+                {showAddPartForm && !editingPartId && (
+                  <form
+                    onSubmit={handleBulkMoviePartsSubmit}
+                    className="space-y-4 rounded-xl border border-[#1558C9]/40 bg-[#030407] p-4"
+                  >
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                          Movie Playlist
+                        </label>
+                        <input
+                          type="text"
+                          readOnly
+                          value={
+                            moviesList.find((m) => m.slug === moviePartForm.movieId)?.title ||
+                            moviePartForm.movieId
+                          }
+                          className="w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs font-bold text-[#D4FF24]"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                          Total Number of Parts *
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            required
+                            value={totalPartsCount}
+                            onChange={(e) => handleTotalPartsCountChange(e.target.value)}
+                            className="w-24 rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs font-bold text-white"
+                          />
+                          {[1, 2, 5, 10, 20].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => handleTotalPartsCountChange(preset)}
+                              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                totalPartsCount === preset
+                                  ? 'border-[#D4FF24] bg-[#D4FF24] text-[#030407]'
+                                  : 'border-[#1C2640] bg-[#0B0E17] text-[#94A3C0] hover:border-[#1558C9] hover:text-white'
+                              }`}
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      {bulkMovieParts.map((part, idx) => {
+                        const partLabel = `Part ${String(part.partNumber || idx + 1).padStart(2, '0')}`;
+                        const hasUrl = Boolean(String(part.videoUrl || '').trim());
+                        return (
+                          <div
+                            key={part.key}
+                            className="overflow-hidden rounded-xl border border-[#1C2640] bg-[#0B0E17]"
+                          >
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              onClick={() =>
+                                updateBulkPart(idx, { collapsed: !part.collapsed })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  updateBulkPart(idx, { collapsed: !part.collapsed });
+                                }
+                              }}
+                              className="flex cursor-pointer flex-wrap items-center justify-between gap-2 border-b border-[#1C2640]/80 bg-[#111624] px-3.5 py-2.5"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`h-2 w-2 rounded-full ${
+                                    hasUrl ? 'bg-[#D4FF24]' : 'bg-amber-400'
+                                  }`}
+                                />
+                                <span className="text-xs font-extrabold text-white">
+                                  {part.title || partLabel}
+                                </span>
+                                <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] font-bold uppercase text-[#7AB1FF]">
+                                  {part.videoProvider === 'direct'
+                                    ? 'Google Drive'
+                                    : part.videoProvider}
+                                </span>
+                                <span
+                                  className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                    part.accessType === 'premium'
+                                      ? 'bg-amber-500/20 text-amber-300'
+                                      : 'bg-emerald-500/20 text-emerald-300'
+                                  }`}
+                                >
+                                  {part.accessType}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {bulkMovieParts.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoveBulkPart(idx);
+                                    }}
+                                    className="rounded border border-[#1C2640] p-1 text-[#8496B8] hover:text-rose-400"
+                                    title={`Remove ${partLabel}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                                {part.collapsed ? (
+                                  <ChevronDown className="h-4 w-4 text-[#8496B8]" />
+                                ) : (
+                                  <ChevronUp className="h-4 w-4 text-[#8496B8]" />
+                                )}
+                              </div>
+                            </div>
+
+                            {!part.collapsed && (
+                              <div className="space-y-3 p-3.5">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                  <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                                      Part Number *
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      required
+                                      value={part.partNumber}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        const expectedDefault = `Part ${String(part.partNumber || 1).padStart(2, '0')}`;
+                                        const shouldUpdateTitle =
+                                          !part.title || part.title === expectedDefault;
+                                        updateBulkPart(idx, {
+                                          partNumber: val,
+                                          ...(shouldUpdateTitle
+                                            ? {
+                                                title: `Part ${String(val || 1).padStart(2, '0')}`,
+                                              }
+                                            : {}),
+                                        });
+                                      }}
+                                      className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                                      Part Title
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={part.title}
+                                      onChange={(e) =>
+                                        updateBulkPart(idx, { title: e.target.value })
+                                      }
+                                      placeholder={partLabel}
+                                      className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-[#94A3C0]">
+                                      Duration
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={part.duration}
+                                      onChange={(e) =>
+                                        updateBulkPart(idx, { duration: e.target.value })
+                                      }
+                                      placeholder="Enter Duration"
+                                      className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                  {['free', 'premium'].map((type) => (
+                                    <button
+                                      key={type}
+                                      type="button"
+                                      onClick={() =>
+                                        updateBulkPart(idx, {
+                                          accessType: type,
+                                          coinPrice:
+                                            type === 'premium' ? part.coinPrice || 10 : 0,
+                                        })
+                                      }
+                                      className={`rounded-xl border py-1.5 text-xs font-bold capitalize ${
+                                        part.accessType === type
+                                          ? 'border-[#1558C9] bg-[#1558C9] text-white'
+                                          : 'border-[#1C2640] bg-[#030407] text-[#94A3C0]'
+                                      }`}
+                                    >
+                                      {type}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                {part.accessType === 'premium' && (
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <select
+                                      value={part.coinType}
+                                      onChange={(e) =>
+                                        updateBulkPart(idx, { coinType: e.target.value })
+                                      }
+                                      className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+                                    >
+                                      <option value="gold">Gold Coins</option>
+                                      <option value="silver">Silver Coins</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      required
+                                      value={part.coinPrice}
+                                      onChange={(e) =>
+                                        updateBulkPart(idx, { coinPrice: e.target.value })
+                                      }
+                                      placeholder="Coins"
+                                      className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+                                    />
+                                  </div>
+                                )}
+
+                                <VideoProviderField
+                                  provider={part.videoProvider}
+                                  onProviderChange={(val) =>
+                                    updateBulkPart(idx, { videoProvider: val })
+                                  }
+                                  videoUrl={part.videoUrl}
+                                  onUrlChange={(val) =>
+                                    updateBulkPart(idx, { videoUrl: val })
+                                  }
+                                  uploadKind="movie"
+                                  onUploadVideo={handleDriveVideoUpload}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={handleAddAnotherBulkPart}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#1558C9] bg-[#0B0E17] py-2.5 text-xs font-extrabold text-white transition hover:bg-[#1558C9]/20"
+                      >
+                        <PlusCircle className="h-3.5 w-3.5 text-[#D4FF24]" />
+                        + Add Another Part
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="flex-1 rounded-xl bg-[#D4FF24] py-2.5 text-xs font-extrabold text-[#030407] hover:brightness-95 disabled:opacity-50"
+                      >
+                        {submitting
+                          ? 'Saving Parts...'
+                          : `Save All Parts (${bulkMovieParts.length})`}
+                      </button>
+                    </div>
                   </form>
                 )}
 

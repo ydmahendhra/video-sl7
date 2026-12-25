@@ -380,6 +380,14 @@ export const api = {
     });
   },
 
+  createAdminMoviePartsBulk(payload) {
+    invalidatePublicCache();
+    return request('/admin/movie-parts/bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   updateAdminMoviePart(id, payload) {
     invalidatePublicCache();
     return request(`/admin/movie-parts/${encodeURIComponent(id)}`, {

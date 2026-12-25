@@ -1279,6 +1279,94 @@ router.post('/movie-parts', requirePermission('movies'), async (req, res) => {
   }
 });
 
+router.post('/movie-parts/bulk', requirePermission('movies'), async (req, res) => {
+  try {
+    const { MoviePart, DonghuaMovie } = getAdminModels();
+    const body = req.body || {};
+    const movie = await findMovieByIdentifier(body.movieId);
+    if (!movie) return res.status(404).json({ error: 'Movie playlist not found' });
+
+    const rawParts = Array.isArray(body.parts) ? body.parts : [];
+    if (rawParts.length === 0) {
+      return res.status(400).json({ error: 'Please provide at least one movie part.' });
+    }
+    if (rawParts.length > 100) {
+      return res.status(400).json({ error: 'Cannot add more than 100 parts in a single batch.' });
+    }
+
+    const existingParts = await MoviePart.find({ movieId: movie._id })
+      .select('partNumber')
+      .lean();
+    const existingSet = new Set(existingParts.map((p) => p.partNumber));
+    const batchSet = new Set();
+    const docsToInsert = [];
+
+    for (let i = 0; i < rawParts.length; i++) {
+      const item = rawParts[i] || {};
+      const partNumber = Math.floor(Number(item.partNumber));
+      if (!Number.isFinite(partNumber) || partNumber < 1) {
+        return res.status(400).json({
+          error: `Part #${i + 1}: Part number must be at least 1.`,
+        });
+      }
+      const partLabel = `Part ${String(partNumber).padStart(2, '0')}`;
+
+      if (batchSet.has(partNumber)) {
+        return res.status(400).json({
+          error: `Duplicate ${partLabel} in the submission. Each part must have a unique part number.`,
+        });
+      }
+      if (existingSet.has(partNumber)) {
+        return res.status(409).json({
+          error: `${partLabel} already exists in this movie playlist.`,
+        });
+      }
+      batchSet.add(partNumber);
+
+      const videoResult = await processVideoInput({
+        videoProvider: item.videoProvider,
+        videoUrl: item.videoUrl,
+      });
+      if (!videoResult.ok) {
+        return res.status(400).json({ error: `${partLabel}: ${videoResult.error}` });
+      }
+
+      const accessType = item.accessType === 'premium' ? 'premium' : 'free';
+      const coinPriceCheck = normalizeCoinPriceInput(accessType, item.coinPrice ?? 10);
+      if (!coinPriceCheck.ok) {
+        return res.status(400).json({ error: `${partLabel}: ${coinPriceCheck.error}` });
+      }
+
+      docsToInsert.push({
+        movieId: movie._id,
+        movieSlug: movie.slug,
+        partNumber,
+        title: String(item.title || partLabel).trim() || partLabel,
+        duration: String(item.duration || '25m').trim() || '25m',
+        accessType,
+        coinType: item.coinType === 'silver' ? 'silver' : 'gold',
+        coinPrice: coinPriceCheck.coinPrice,
+        videoProvider: videoResult.videoProvider,
+        videoId: videoResult.videoId,
+        videoUrl: videoResult.videoUrl,
+        embedUrl: videoResult.embedUrl,
+      });
+    }
+
+    const created = await MoviePart.insertMany(docsToInsert);
+    const count = await MoviePart.countDocuments({ movieId: movie._id });
+    await DonghuaMovie.updateOne({ _id: movie._id }, { $set: { partCount: count } });
+    invalidateCatalogCache();
+    res.status(201).json({
+      createdCount: created.length,
+      parts: created.map((doc) => ({ ...doc.toObject(), id: String(doc._id) })),
+    });
+  } catch (err) {
+    console.error('Bulk create movie parts error:', err);
+    res.status(500).json({ error: 'Failed to save movie parts' });
+  }
+});
+
 router.put('/movie-parts/:id', requirePermission('movies'), async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) {
