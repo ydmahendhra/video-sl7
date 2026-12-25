@@ -235,7 +235,9 @@ router.get('/home', async (req, res) => {
 
     const movies = latestMoviesRaw.slice(0, 6).map(serializeMovie);
 
-    const donghuaIds = [...new Set(recentEpisodesRaw.map((e) => String(e.donghuaId)))];
+    const donghuaIds = [
+      ...new Set(recentEpisodesRaw.map((e) => String(e?.donghuaId || '')).filter(isValidObjectId)),
+    ];
     const epDonghuas = donghuaIds.length
       ? await Donghua.find({ _id: { $in: donghuaIds } })
           .select('slug title poster cover')
