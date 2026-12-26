@@ -78,6 +78,20 @@ export const api = {
     });
   },
 
+  googleLogin(idToken) {
+    return request('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+  },
+
+  linkGoogleAccount(idToken) {
+    return request('/auth/google/link', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+  },
+
   logout() {
     return request('/auth/logout', { method: 'POST' });
   },

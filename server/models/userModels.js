@@ -7,6 +7,8 @@ const userSchema = new mongoose.Schema(
     countryCode: { type: String, default: '+91', trim: true },
     username: { type: String, default: '', trim: true, lowercase: true, index: true },
     email: { type: String, default: '', trim: true, lowercase: true, index: true },
+    googleSub: { type: String, default: undefined, trim: true },
+    authProviders: { type: [String], default: ['password'] },
     passwordHash: { type: String, required: true },
     resetOtpHash: { type: String, default: '' },
     resetOtpExpiresAt: { type: Date, default: null },
@@ -48,6 +50,8 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true, collection: 'users' }
 );
+
+userSchema.index({ googleSub: 1 }, { unique: true, sparse: true });
 
 const watchHistorySchema = new mongoose.Schema(
   {
@@ -203,6 +207,13 @@ const adRewardSessionSchema = new mongoose.Schema(
 adRewardSessionSchema.index({ userId: 1, startedAt: -1 });
 adRewardSessionSchema.index({ userId: 1, providerIndex: 1, status: 1 });
 adRewardSessionSchema.index({ status: 1, createdAt: -1 });
+adRewardSessionSchema.index(
+  { expiresAt: 1 },
+  {
+    expireAfterSeconds: 72 * 3600,
+    partialFilterExpression: { status: { $in: ['started', 'expired', 'rejected'] } },
+  }
+);
 
 const adLinkCooldownSchema = new mongoose.Schema(
   {
@@ -216,7 +227,7 @@ const adLinkCooldownSchema = new mongoose.Schema(
 );
 
 adLinkCooldownSchema.index({ userId: 1, providerIndex: 1 }, { unique: true });
-adLinkCooldownSchema.index({ cooldownUntil: 1 });
+adLinkCooldownSchema.index({ cooldownUntil: 1 }, { expireAfterSeconds: 0 });
 
 const loginAttemptSchema = new mongoose.Schema(
   {
@@ -227,6 +238,8 @@ const loginAttemptSchema = new mongoose.Schema(
   },
   { timestamps: true, collection: 'loginAttempts' }
 );
+
+loginAttemptSchema.index({ lastFailedAt: 1 }, { expireAfterSeconds: 14 * 24 * 3600 });
 
 const commentSchema = new mongoose.Schema(
   {
@@ -305,6 +318,7 @@ const watchAnalyticsSessionSchema = new mongoose.Schema(
 watchAnalyticsSessionSchema.index({ contentType: 1, contentId: 1, startedAt: -1 });
 watchAnalyticsSessionSchema.index({ episodeId: 1, startedAt: -1 });
 watchAnalyticsSessionSchema.index({ contentId: 1, viewerKey: 1 });
+watchAnalyticsSessionSchema.index({ startedAt: 1 }, { expireAfterSeconds: 30 * 24 * 3600 });
 
 const contentLikeSchema = new mongoose.Schema(
   {

@@ -287,32 +287,50 @@ export default function WatchPage({ isMovieMode = false }) {
   const handleProgressUpdate = useCallback(
     (currentTime, duration) => {
       const now = Date.now();
+      const pct = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
+      const isCompleted = pct >= 80;
+
+      // 1. Lightweight local progress update every 5s (zero DB writes)
+      if (item?.slug) {
+        try {
+          localStorage.setItem(
+            `donghua_progress_${item.slug}_${isMovieMode ? 'm' : currentEpNum}`,
+            JSON.stringify({ currentTime, duration, updatedAt: now })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+
+      // 2. Randomized 120-180s interval for analytics tracking (or immediate on >=80% completion)
+      const trackIntervalMs = 120000 + Math.floor(Math.random() * 60000);
       if (item?.slug && preRollCompleted && playbackSessionIdRef.current) {
-        const elapsedSec = lastTrackPingRef.current
-          ? Math.round((now - lastTrackPingRef.current) / 1000)
-          : 0;
-        if (elapsedSec >= 10) {
+        const elapsedMs = lastTrackPingRef.current ? now - lastTrackPingRef.current : 0;
+        if (elapsedMs >= trackIntervalMs || (isCompleted && elapsedMs >= 15000)) {
           lastTrackPingRef.current = now;
-          const pct = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
           api
             .trackWatchSession({
               playbackSessionId: playbackSessionIdRef.current,
               guestId: getGuestId(),
-              eventType: pct >= 80 ? 'complete' : 'progress',
+              eventType: isCompleted ? 'complete' : 'progress',
               contentType: isMovieMode ? 'movie' : 'donghua',
               contentId: item.id || item.slug,
               episodeId: isMovieMode ? '' : activeEpisodeMeta?.id || '',
               episodeNumber: isMovieMode ? 1 : currentEpNum,
               currentTime,
               duration,
-              deltaSeconds: Math.min(30, elapsedSec),
+              deltaSeconds: Math.min(180, Math.round(elapsedMs / 1000)),
             })
             .catch(() => {});
         }
       }
 
+      // 3. Continue Watching DB sync every 120-180s (or on completion)
       if (!account?.id || !item?.slug) return;
-      if (now - lastSavedRef.current < 8000) return;
+      const syncIntervalMs = 120000 + Math.floor(Math.random() * 60000);
+      if (now - lastSavedRef.current < syncIntervalMs && !(isCompleted && now - lastSavedRef.current >= 15000)) {
+        return;
+      }
       lastSavedRef.current = now;
 
       api
@@ -330,7 +348,7 @@ export default function WatchPage({ isMovieMode = false }) {
         })
         .catch(() => {});
     },
-    [account?.id, item?.slug, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.title]
+    [account?.id, item?.slug, item?.id, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.id, activeEpisodeMeta?.title, preRollCompleted, getGuestId]
   );
 
   async function handleUnlockWithCoins() {

@@ -63,6 +63,12 @@ export function AuthProvider({ children }) {
     return res.user;
   }, []);
 
+  const googleLogin = useCallback(async (idToken) => {
+    const res = await api.googleLogin(idToken);
+    setAccount(res.user || null);
+    return res.user;
+  }, []);
+
   const logout = useCallback(async () => {
     await api.logout().catch(() => {});
     setAccount(null);
@@ -78,9 +84,10 @@ export function AuthProvider({ children }) {
       refreshAuth,
       login,
       register,
+      googleLogin,
       logout,
     }),
-    [account, authLoading, brandLogo, refreshBranding, refreshAuth, login, register, logout]
+    [account, authLoading, brandLogo, refreshBranding, refreshAuth, login, register, googleLogin, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

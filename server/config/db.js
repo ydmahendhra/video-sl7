@@ -23,15 +23,43 @@ function withDbName(uri, dbName) {
   }
 }
 
+function sameMongoClusterCredentials(uriA, uriB) {
+  try {
+    const a = new URL(uriA);
+    const b = new URL(uriB);
+    return (
+      a.protocol === b.protocol &&
+      a.host === b.host &&
+      a.username === b.username &&
+      a.password === b.password
+    );
+  } catch {
+    return uriA === uriB;
+  }
+}
+
+function extractDbName(uri, fallback) {
+  try {
+    const parsed = new URL(uri);
+    const name = parsed.pathname.replace(/^\/+/, '');
+    return name || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 async function openConnection(uri, label) {
   const isVercel = Boolean(process.env.VERCEL);
   const conn = mongoose.createConnection(uri, {
-    serverSelectionTimeoutMS: isVercel ? 6000 : 5000,
-    connectTimeoutMS: 8000,
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 10000,
     socketTimeoutMS: 30000,
-    maxPoolSize: isVercel ? 10 : 50,
-    minPoolSize: isVercel ? 1 : 5,
-    maxIdleTimeMS: 15000,
+    waitQueueTimeoutMS: 5000,
+    maxPoolSize: isVercel ? 8 : 25,
+    minPoolSize: 0,
+    maxIdleTimeMS: 60000,
+    retryWrites: true,
+    retryReads: true,
   });
   await conn.asPromise();
   console.log(`[MongoDB] Connected ${label} database: ${conn.name}`);
@@ -87,6 +115,11 @@ async function connectDatabases() {
       if (adminUri === userUri) {
         adminDb = await openConnection(adminUri, 'Admin+User');
         userDb = adminDb;
+      } else if (sameMongoClusterCredentials(adminUri, userUri)) {
+        adminDb = await openConnection(adminUri, 'Admin (Shared Client)');
+        const userDbName = extractDbName(userUri, 'aniverse_user');
+        userDb = adminDb.useDb(userDbName, { useCache: true });
+        console.log(`[MongoDB] Reusing client for User database: ${userDbName}`);
       } else {
         [adminDb, userDb] = await Promise.all([
           openConnection(adminUri, 'Admin'),

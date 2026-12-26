@@ -16,7 +16,7 @@ const {
 const { csrfOriginGuard, escapeRegex, logAdminAudit } = require('../middleware/security');
 const { getDbHealthStats } = require('../config/db');
 const { getPerformanceSnapshot } = require('../utils/metrics');
-const { getRedisStatus } = require('../utils/redisClient');
+const { getTrafficStats } = require('../middleware/priorityTraffic');
 const { getQueueStats } = require('../utils/jobQueue');
 const {
   serializeDonghua,
@@ -232,7 +232,7 @@ router.get('/performance', requireAdmin, (req, res) => {
   res.json({
     ...perf,
     db: getDbHealthStats(),
-    redis: getRedisStatus(),
+    traffic: getTrafficStats(),
     queue: getQueueStats(),
   });
 });

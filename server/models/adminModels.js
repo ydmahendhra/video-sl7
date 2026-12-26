@@ -43,7 +43,7 @@ const adminAuditLogSchema = new mongoose.Schema(
   { timestamps: true, collection: 'adminAuditLogs' }
 );
 
-adminAuditLogSchema.index({ createdAt: -1 });
+adminAuditLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 3600 });
 adminAuditLogSchema.index({ action: 1, createdAt: -1 });
 
 const donghuaSchema = new mongoose.Schema(

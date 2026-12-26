@@ -5,9 +5,9 @@ const { publicApiCache, getOrSetCatalogCache } = require('../utils/cache');
 const { escapeRegex } = require('../middleware/security');
 
 const router = express.Router();
-const PUBLIC_CACHE_TTL_MS = 30 * 1000;
+const PUBLIC_CACHE_TTL_MS = 5 * 60 * 1000;
 
-function setPublicCacheHeaders(res, maxAgeSec = 15, swrSec = 60) {
+function setPublicCacheHeaders(res, maxAgeSec = 300, swrSec = 600) {
   res.set('Cache-Control', `public, max-age=${maxAgeSec}, s-maxage=${maxAgeSec}, stale-while-revalidate=${swrSec}`);
 }
 
@@ -183,7 +183,7 @@ router.get('/branding', async (req, res) => {
       },
       { ttlMs: 60 * 1000 }
     );
-    setPublicCacheHeaders(res, 60, 300);
+    setPublicCacheHeaders(res, 3600, 7200);
     res.json(payload);
   } catch {
     res.json({
@@ -301,7 +301,7 @@ router.get('/home', async (req, res) => {
       { ttlMs: 60 * 1000 }
     );
 
-    setPublicCacheHeaders(res, 60, 300);
+    setPublicCacheHeaders(res, 3600, 7200);
     res.json(payload);
   } catch (err) {
     console.error('Get home payload error:', err);

@@ -10,8 +10,8 @@ const rateLimit = require('express-rate-limit');
 const { connectDatabases, getDbHealthStats } = require('./config/db');
 const { ensureSeedData } = require('./scripts/seed');
 const { securityHeaders, sanitizeNoSqlInput } = require('./middleware/security');
+const { priorityTrafficMiddleware } = require('./middleware/priorityTraffic');
 const { recordRequest, getPerformanceSnapshot } = require('./utils/metrics');
-const { getRedisStatus } = require('./utils/redisClient');
 const { getQueueStats } = require('./utils/jobQueue');
 const authRoutes = require('./routes/authRoutes');
 const { router: publicRoutes } = require('./routes/publicRoutes');
@@ -99,6 +99,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use('/api', globalApiLimiter);
+app.use('/api', priorityTrafficMiddleware);
 app.use('/api/auth/login', authApiLimiter);
 app.use('/api/auth/register', authApiLimiter);
 app.use('/api/coins', coinApiLimiter);
@@ -126,7 +127,6 @@ app.get('/api/health', (req, res) => {
     service: 'Donghua Tamil API',
     uptimeSec: perf.uptimeSec,
     db,
-    redis: getRedisStatus(),
     queue: getQueueStats(),
     system: perf.system,
   });

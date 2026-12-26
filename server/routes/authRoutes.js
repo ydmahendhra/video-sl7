@@ -495,4 +495,141 @@ router.post('/reset-password', csrfOriginGuard, forgotPasswordLimiter, async (re
   }
 });
 
+async function verifyGoogleIdToken(idToken) {
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  if (!clientId) {
+    return { ok: false, status: 503, error: 'Google Sign-In is not configured on the server yet (GOOGLE_CLIENT_ID missing).' };
+  }
+  const token = String(idToken || '').trim();
+  if (!token) {
+    return { ok: false, status: 400, error: 'Google ID token is required.' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, status: 401, error: 'Invalid or expired Google credential.' };
+    }
+    const payload = await res.json();
+    if (payload.aud !== clientId) {
+      return { ok: false, status: 401, error: 'Google token audience mismatch.' };
+    }
+    if (payload.email_verified !== 'true' && payload.email_verified !== true) {
+      return { ok: false, status: 401, error: 'Google email is not verified.' };
+    }
+    if (!payload.sub) {
+      return { ok: false, status: 401, error: 'Missing Google subject identifier.' };
+    }
+    return {
+      ok: true,
+      sub: String(payload.sub),
+      email: String(payload.email || '').trim().toLowerCase(),
+      name: String(payload.name || '').trim(),
+      picture: String(payload.picture || '').trim(),
+    };
+  } catch {
+    return { ok: false, status: 502, error: 'Unable to verify Google credential right now.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * POST /api/auth/google
+ * Verifies Google ID token, matches by googleSub, or creates a new User account.
+ * Never auto-merges accounts solely by email.
+ */
+router.post('/google', csrfOriginGuard, authLimiter, async (req, res) => {
+  try {
+    const verified = await verifyGoogleIdToken(req.body?.idToken);
+    if (!verified.ok) {
+      return res.status(verified.status).json({ error: verified.error });
+    }
+
+    const { User } = getUserModels();
+    let user = await User.findOne({ googleSub: verified.sub });
+
+    if (!user) {
+      // Do NOT auto-merge existing mobile/password accounts based solely on email
+      if (verified.email) {
+        const emailOwner = await User.findOne({ email: verified.email }).select('_id').lean();
+        if (emailOwner) {
+          return res.status(409).json({
+            error:
+              'An account with this email already exists. Please sign in with your mobile number & password first, then link your Google account.',
+          });
+        }
+      }
+
+      const unguessableHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      const placeholderMobile = `g_${verified.sub.slice(-12)}`;
+      user = await User.create({
+        mobileNumber: placeholderMobile,
+        email: verified.email,
+        googleSub: verified.sub,
+        authProviders: ['google'],
+        passwordHash: unguessableHash,
+        displayName: verified.name || 'Donghua Fan',
+        avatarUrl: verified.picture || '',
+        role: 'user',
+        coinBalance: 0,
+        goldBalance: 0,
+        silverBalance: 0,
+      });
+    }
+
+    if (user.blocked) {
+      return res.status(403).json({ error: 'This account has been suspended.' });
+    }
+
+    const token = signAuthToken(user);
+    setAuthCookie(res, token, req);
+    res.json({ user: sanitizeAccount(user) });
+  } catch (err) {
+    console.error('Google auth error:', err);
+    res.status(500).json({ error: 'Unable to complete Google sign-in right now.' });
+  }
+});
+
+/**
+ * POST /api/auth/google/link
+ * Allows an authenticated user to link their Google account (verified by sub).
+ */
+router.post('/google/link', csrfOriginGuard, requireAuth, async (req, res) => {
+  try {
+    if (isAdminRole(req.account.role)) {
+      return res.status(403).json({ error: 'Admin accounts cannot be linked to Google Sign-In.' });
+    }
+    const verified = await verifyGoogleIdToken(req.body?.idToken);
+    if (!verified.ok) {
+      return res.status(verified.status).json({ error: verified.error });
+    }
+
+    const { User } = getUserModels();
+    const existingOwner = await User.findOne({ googleSub: verified.sub }).select('_id').lean();
+    if (existingOwner && String(existingOwner._id) !== String(req.account.id)) {
+      return res.status(409).json({ error: 'This Google account is already linked to another user.' });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.account.id,
+      {
+        $set: {
+          googleSub: verified.sub,
+          ...(verified.email ? { email: verified.email } : {}),
+        },
+        $addToSet: { authProviders: 'google' },
+      },
+      { new: true }
+    );
+    res.json({ user: sanitizeAccount(updated), linked: true });
+  } catch (err) {
+    console.error('Google link error:', err);
+    res.status(500).json({ error: 'Unable to link Google account right now.' });
+  }
+});
+
 module.exports = router;
