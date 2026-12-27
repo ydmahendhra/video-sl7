@@ -110,14 +110,17 @@ export default function LoginPage() {
       <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-7 shadow-blueGlow sm:p-8">
         {/* Custom Logo framed cleanly for Blue + White card */}
         <div className="mb-6 text-center">
-          <div className="mx-auto inline-flex items-center rounded-xl bg-[#030407] px-4 py-2 shadow-sm">
+          <div
+            style={{ backgroundColor: '#05070D' }}
+            className="mx-auto inline-flex items-center rounded-xl px-4 py-2 shadow-sm"
+          >
             <img
               src={brandLogo || '/logo.png'}
               alt="DONGHUA TAMIL"
               onError={(e) => {
                 e.currentTarget.src = '/logo.png';
               }}
-              className="h-8 w-auto object-contain mix-blend-screen"
+              className="h-8 w-auto object-contain"
             />
           </div>
           <h1 className="mt-4 font-display text-2xl font-extrabold text-white">

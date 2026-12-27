@@ -329,9 +329,13 @@ export default function UserPage() {
                       .getElementById('silver-coins-section')
                       ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/60 bg-gradient-to-r from-slate-600/45 via-slate-300/35 to-slate-500/45 px-3.5 py-1 text-xs font-bold text-white shadow-[0_0_14px_rgba(226,232,240,0.25)] transition hover:brightness-110"
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-bold transition hover:brightness-95 ${
+                    isLight
+                      ? 'border-[#CBD5E1] bg-[#F1F5F9] text-[#0F172A]'
+                      : 'border-slate-200/60 bg-gradient-to-r from-slate-600/45 via-slate-300/35 to-slate-500/45 text-white shadow-[0_0_14px_rgba(226,232,240,0.25)]'
+                  }`}
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-slate-100" />
+                  <Sparkles className={`h-3.5 w-3.5 ${isLight ? 'text-[#475569]' : 'text-slate-100'}`} />
                   <span>{silverBalance} Silver Coins</span>
                 </button>
                 <button
@@ -341,9 +345,13 @@ export default function UserPage() {
                       .getElementById('gold-coins-section')
                       ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/70 bg-gradient-to-r from-amber-700/45 via-amber-500/35 to-amber-700/45 px-3.5 py-1 text-xs font-bold text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.3)] transition hover:brightness-110"
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-bold transition hover:brightness-95 ${
+                    isLight
+                      ? 'border-amber-400 bg-amber-50 text-[#92400E]'
+                      : 'border-amber-400/70 bg-gradient-to-r from-amber-700/45 via-amber-500/35 to-amber-700/45 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.3)]'
+                  }`}
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                  <Sparkles className={`h-3.5 w-3.5 ${isLight ? 'text-[#92400E]' : 'text-amber-300'}`} />
                   <span>{goldBalance} Gold Coins</span>
                 </button>
               </div>
@@ -501,7 +509,11 @@ export default function UserPage() {
                   .getElementById('gold-coins-section')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-              className="mt-3.5 w-full rounded-xl bg-gradient-to-r from-[#5a4210] via-[#7b5b16] to-[#5a4210] py-2.5 text-xs font-extrabold text-amber-200 border border-amber-400/35 shadow transition hover:brightness-110"
+              className={`mt-3.5 w-full rounded-xl py-2.5 text-xs font-extrabold border shadow transition hover:brightness-95 ${
+                isLight
+                  ? 'bg-amber-400 text-[#0F172A] border-amber-500'
+                  : 'bg-gradient-to-r from-[#5a4210] via-[#7b5b16] to-[#5a4210] text-amber-200 border-amber-400/35'
+              }`}
             >
               Buy Coins
             </button>

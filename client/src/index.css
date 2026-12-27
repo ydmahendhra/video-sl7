@@ -163,6 +163,7 @@ html.light .text-amber-200 {
   color: #365a00 !important;
 }
 
+html.light .text-emerald-200,
 html.light .text-emerald-300,
 html.light .text-emerald-400 {
   color: #047857 !important;
@@ -252,9 +253,27 @@ html.light .profile-card-light {
 }
 
 html.light .profile-inner-light,
-html.light .artist-apply-light {
+html.light .artist-apply-light,
+html.light .bg-\[\#1c2433\],
+html.light .bg-\[\#070B14\]\/75,
+html.light .bg-\[\#050811\]\/80,
+html.light .bg-\[\#050811\]\/90 {
   background: #f1f5f9 !important;
   border-color: #cbd5e1 !important;
+}
+
+html.light .bg-\[\#1558C9\].text-white,
+html.light .bg-\[\#1558C9\] .text-white,
+html.light .bg-\[\#1045A1\].text-white,
+html.light .bg-\[\#1D4ED8\].text-white,
+html.light .bg-\[\#1D4ED8\] .text-white,
+html.light .bg-\[\#2563EB\].text-white,
+html.light .bg-\[\#DC2626\].text-white,
+html.light .bg-\[\#DC2626\] .text-white,
+html.light .bg-emerald-600.text-white,
+html.light .bg-rose-600.text-white,
+html.light .bg-gradient-to-r.text-white {
+  color: #ffffff !important;
 }
 
 html.light .silver-card-light,
