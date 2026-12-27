@@ -95,11 +95,21 @@ html.light .bg-\[\#030407\]\/80 {
 html.light footer,
 html.light footer > div,
 html.light footer .bg-\[\#030407\],
+html.light footer .bg-\[\#07090F\],
 html.light footer .bg-\[\#080D17\],
 html.light footer .bg-\[\#0B0E17\] {
   background-color: #e8eef5 !important;
   color: #334155 !important;
   border-color: #cbd5e1 !important;
+}
+
+html.light .bg-black\/75.text-white,
+html.light .bg-black\/75 .text-white {
+  color: #ffffff !important;
+}
+
+html.light .bg-black\/75.text-\[\#D4FF24\] {
+  color: #d4ff24 !important;
 }
 
 html.light footer p,

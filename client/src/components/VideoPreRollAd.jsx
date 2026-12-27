@@ -47,7 +47,7 @@ export default function VideoPreRollAd({ title, onComplete }) {
 
   return (
     <div
-      className="ad-container relative flex aspect-video min-h-[320px] w-full max-w-full flex-col justify-between overflow-hidden rounded-2xl border border-[#1558C9]/45 bg-[#030407] p-3 shadow-cardBlue sm:min-h-0 sm:p-5"
+      className="ad-container relative flex aspect-video min-h-[360px] w-full max-w-full flex-col justify-between overflow-hidden rounded-2xl border border-[#1558C9]/45 bg-[#030407] p-3 shadow-cardBlue sm:min-h-0 sm:p-5"
       role="region"
       aria-label="Pre-roll Advertisement"
     >
