@@ -11,7 +11,7 @@ const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProvi
  * only the user's own uploaded test content (Renegade Immortal) when empty.
  */
 async function ensureSeedData() {
-  const { Admin, Donghua, DonghuaMovie, Episode, CoinPackage, PaymentConfig } = getAdminModels();
+  const { Admin, Donghua, DonghuaMovie, Episode, CoinPackage, RewardProvider, PaymentConfig } = getAdminModels();
 
   const adminMobile = String(process.env.ADMIN_MOBILE || '').trim();
   const adminPassword = String(process.env.ADMIN_PASSWORD || '');
@@ -37,31 +37,90 @@ async function ensureSeedData() {
   ]);
 
   const officialPackages = [
-    { name: 'Starter Pack', baseCoins: 65, bonusCoins: 0, coins: 65, priceInr: 39, currency: 'INR', badge: '', sortOrder: 1, active: true },
-    { name: 'Mid Pack', baseCoins: 131, bonusCoins: 10, coins: 141, priceInr: 79, currency: 'INR', badge: '+10 Bonus', sortOrder: 2, active: true },
-    { name: 'Value Pack', baseCoins: 198, bonusCoins: 20, coins: 218, priceInr: 119, currency: 'INR', badge: 'Best Value', sortOrder: 3, active: true },
+    {
+      planKey: 'gold_pack',
+      name: 'Gold Coin Pack',
+      description: 'Instant Gold Coin top-up for unlocking premium episodes & movies.',
+      baseCoins: 48,
+      bonusCoins: 2,
+      coins: 50,
+      baseSilverCoins: 0,
+      bonusSilverCoins: 0,
+      silverCoins: 0,
+      adFree: false,
+      adFreeDays: 0,
+      priceInr: 29,
+      currency: 'INR',
+      badge: 'INSTANT TOP-UP',
+      sortOrder: 1,
+      active: true,
+    },
+    {
+      planKey: 'base_combo',
+      name: 'Base Combo',
+      description: '65 Gold Coins + 150 Silver Coins + 30 Days Complete Website-Wide Ad-Free Access.',
+      baseCoins: 65,
+      bonusCoins: 0,
+      coins: 65,
+      baseSilverCoins: 150,
+      bonusSilverCoins: 0,
+      silverCoins: 150,
+      adFree: true,
+      adFreeDays: 30,
+      priceInr: 69,
+      currency: 'INR',
+      badge: 'TOP PICK',
+      sortOrder: 2,
+      active: true,
+    },
+    {
+      planKey: 'plus_combo',
+      name: 'Plus Combo',
+      description: '100 Gold Coins (95+5) + 220 Silver Coins (210+10) + 30 Days Complete Ad-Free Access.',
+      baseCoins: 95,
+      bonusCoins: 5,
+      coins: 100,
+      baseSilverCoins: 210,
+      bonusSilverCoins: 10,
+      silverCoins: 220,
+      adFree: true,
+      adFreeDays: 30,
+      priceInr: 99,
+      currency: 'INR',
+      badge: '30-DAY AD-FREE',
+      sortOrder: 3,
+      active: true,
+    },
   ];
 
-  await CoinPackage.deleteMany({
-    $or: [
-      { coins: { $in: [30, 60, 100, 200, 500] } },
-      { name: { $nin: officialPackages.map((p) => p.name) } },
-    ],
-  });
-
-  for (const pkg of officialPackages) {
-    const canonical = await CoinPackage.findOneAndUpdate(
-      { name: pkg.name },
-      { $set: pkg },
-      { upsert: true, new: true }
-    );
+  // Clean up legacy Starter/Mid/Value packs once if new plans are not yet present
+  const hasNewPlans = await CoinPackage.exists({ planKey: { $in: ['gold_pack', 'base_combo', 'plus_combo'] } });
+  if (!hasNewPlans) {
     await CoinPackage.deleteMany({
-      _id: { $ne: canonical._id },
-      $or: [{ name: pkg.name }, { priceInr: pkg.priceInr }],
+      name: { $in: ['Starter Pack', 'Mid Pack', 'Value Pack'] },
     });
+    for (const pkg of officialPackages) {
+      await CoinPackage.findOneAndUpdate(
+        { planKey: pkg.planKey },
+        { $setOnInsert: pkg },
+        { upsert: true, new: true }
+      );
+    }
+    console.log('[Seed] Seeded official Gold/Combo Subscription Plans (₹29, ₹69, ₹99)');
   }
-  if (coinPackageCount === 0) {
-    console.log('[Seed] Seeded official Gold coin packages');
+
+  // Seed 6 default URL Shortener Reward Providers (inactive until configured by Admin)
+  const rewardProviderCount = await RewardProvider.estimatedDocumentCount();
+  if (rewardProviderCount === 0) {
+    await RewardProvider.insertMany([
+      { name: 'VPLink', slug: 'vplink', silverReward: 5, displayOrder: 1, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
+      { name: 'Arolinks', slug: 'arolinks', silverReward: 5, displayOrder: 2, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
+      { name: 'GPLinks', slug: 'gplinks', silverReward: 5, displayOrder: 3, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
+      { name: 'InShortURL', slug: 'inshorturl', silverReward: 5, displayOrder: 4, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
+      { name: 'EarnSip', slug: 'earnsip', silverReward: 3.5, displayOrder: 5, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
+      { name: 'NowShort', slug: 'nowshort', silverReward: 1.5, displayOrder: 6, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
+    ]);
+    console.log('[Seed] Seeded 6 default URL Shortener Reward Providers (inactive by default)');
   }
 
   // Only migrate legacy records or restore sample test content if explicitly enabled

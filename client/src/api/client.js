@@ -599,6 +599,71 @@ export const api = {
     return request('/admin/performance');
   },
 
+  getAdminPlans() {
+    return request('/admin/plans');
+  },
+
+  createAdminPlan(payload) {
+    invalidatePublicCache('/coins/packages');
+    return request('/admin/plans', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminPlan(id, payload) {
+    invalidatePublicCache('/coins/packages');
+    return request(`/admin/plans/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminPlan(id) {
+    invalidatePublicCache('/coins/packages');
+    return request(`/admin/plans/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getAdminRewardProviders() {
+    return request('/admin/reward-providers');
+  },
+
+  createAdminRewardProvider(payload) {
+    return request('/admin/reward-providers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminRewardProvider(id, payload) {
+    return request(`/admin/reward-providers/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminRewardProvider(id) {
+    return request(`/admin/reward-providers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  testAdminRewardProvider(id) {
+    return request(`/admin/reward-providers/${encodeURIComponent(id)}/test`, {
+      method: 'POST',
+    });
+  },
+
+  updateAdminAdSettings(payload) {
+    invalidatePublicCache('/coins/payment-config');
+    return request('/admin/ad-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getAdminUserDetail(userId) {
     return request(`/admin/users/${encodeURIComponent(userId)}`);
   },

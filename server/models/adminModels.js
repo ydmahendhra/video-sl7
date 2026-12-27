@@ -210,10 +210,17 @@ mediaAssetSchema.index({ driveFileId: 1 });
 
 const coinPackageSchema = new mongoose.Schema(
   {
+    planKey: { type: String, default: '', trim: true, index: true },
     name: { type: String, required: true, trim: true },
+    description: { type: String, default: '', trim: true },
     baseCoins: { type: Number, default: 0, min: 0 },
     bonusCoins: { type: Number, default: 0, min: 0 },
-    coins: { type: Number, required: true, min: 1 },
+    coins: { type: Number, default: 0, min: 0 },
+    baseSilverCoins: { type: Number, default: 0, min: 0 },
+    bonusSilverCoins: { type: Number, default: 0, min: 0 },
+    silverCoins: { type: Number, default: 0, min: 0 },
+    adFree: { type: Boolean, default: false },
+    adFreeDays: { type: Number, default: 0, min: 0 },
     priceInr: { type: Number, required: true, min: 1 },
     priceLkr: { type: Number, default: 0, min: 0 },
     priceUsd: { type: Number, default: 0, min: 0 },
@@ -226,6 +233,32 @@ const coinPackageSchema = new mongoose.Schema(
 );
 
 coinPackageSchema.index({ active: 1, sortOrder: 1 });
+
+const rewardProviderSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+    shortUrl: { type: String, default: '', trim: true },
+    apiEndpoint: { type: String, default: '', trim: true },
+    apiKey: { type: String, default: '', trim: true },
+    silverReward: { type: Number, required: true, min: 0.01, max: 1000, default: 5 },
+    verificationMethod: {
+      type: String,
+      enum: ['redirect_return', 'api_callback', 'postback'],
+      default: 'redirect_return',
+    },
+    verificationDurationSec: { type: Number, default: 15, min: 5, max: 180 },
+    cooldownMinutes: { type: Number, default: 720, min: 0, max: 10080 },
+    dailyClaimLimit: { type: Number, default: 1, min: 1, max: 100 },
+    displayOrder: { type: Number, default: 0 },
+    active: { type: Boolean, default: false },
+    totalSuccessClaims: { type: Number, default: 0, min: 0 },
+    totalFailedClaims: { type: Number, default: 0, min: 0 },
+  },
+  { timestamps: true, collection: 'rewardProviders' }
+);
+
+rewardProviderSchema.index({ active: 1, displayOrder: 1 });
 
 const paymentConfigSchema = new mongoose.Schema(
   {
@@ -266,6 +299,11 @@ const paymentConfigSchema = new mongoose.Schema(
     adCooldownMinutes3: { type: Number, default: 720, min: 0, max: 10080 },
     adDailyLimit: { type: Number, default: 6, min: 1, max: 500 },
     adConfigVersion: { type: Number, default: 3 },
+    bannersDisabled: { type: Boolean, default: true },
+    socialBarEnabled: { type: Boolean, default: false },
+    popunderEnabled: { type: Boolean, default: true },
+    popunderIntervalHours: { type: Number, default: 24, min: 1, max: 168 },
+    nativeBannerBelowPlayer: { type: Boolean, default: true },
     analyticsResetAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'paymentConfig' }
@@ -326,6 +364,7 @@ function getAdminModels() {
     Episode: db.models.Episode || db.model('Episode', episodeSchema),
     MediaAsset: db.models.MediaAsset || db.model('MediaAsset', mediaAssetSchema),
     CoinPackage: db.models.CoinPackage || db.model('CoinPackage', coinPackageSchema),
+    RewardProvider: db.models.RewardProvider || db.model('RewardProvider', rewardProviderSchema),
     PaymentConfig: db.models.PaymentConfig || db.model('PaymentConfig', paymentConfigSchema),
   };
 }

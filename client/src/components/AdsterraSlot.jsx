@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 
 export const ADSTERRA_UNITS = {
   rect300x250: {
@@ -73,12 +74,25 @@ function buildAdSrcDoc(unit) {
 </html>`;
 }
 
-export function AdsterraUnit({ unitKey, className = '', label = 'Sponsored', immediate = false }) {
+export function AdsterraUnit({
+  unitKey,
+  className = '',
+  label = 'Sponsored',
+  immediate = false,
+  placement = 'banner',
+}) {
+  const { adEligibility } = useAuth();
+  const isAllowed =
+    placement === 'native-player'
+      ? adEligibility?.canShowNativeBelowPlayer
+      : adEligibility?.canShowBannerUnits;
+
   const unit = ADSTERRA_UNITS[unitKey];
   const containerRef = useRef(null);
   const [visible, setVisible] = useState(immediate);
 
   useEffect(() => {
+    if (!isAllowed) return undefined;
     if (immediate) {
       setVisible(true);
       return undefined;
@@ -104,9 +118,9 @@ export function AdsterraUnit({ unitKey, className = '', label = 'Sponsored', imm
     return () => observer.disconnect();
   }, [visible]);
 
-  const srcDoc = useMemo(() => (unit && visible ? buildAdSrcDoc(unit) : ''), [unit, visible]);
+  const srcDoc = useMemo(() => (unit && visible && isAllowed ? buildAdSrcDoc(unit) : ''), [unit, visible, isAllowed]);
 
-  if (!unit) return null;
+  if (!unit || !isAllowed) return null;
 
   return (
     <div
@@ -151,6 +165,7 @@ export function AdsterraUnit({ unitKey, className = '', label = 'Sponsored', imm
  * - Mobile (< 640px): 320x50 Mobile Banner
  */
 export function ResponsiveAdBanner({ className = '' }) {
+  const { adEligibility } = useAuth();
   const [unitKey, setUnitKey] = useState(() => {
     if (typeof window === 'undefined') return 'leaderboard728x90';
     if (window.innerWidth >= 1024) return 'leaderboard728x90';
@@ -167,6 +182,8 @@ export function ResponsiveAdBanner({ className = '' }) {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  if (!adEligibility?.canShowBannerUnits) return null;
 
   return (
     <div className={`my-6 flex w-full justify-center overflow-hidden ${className}`}>

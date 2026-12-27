@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { DEFAULT_LOGO_URL } from '../config/branding';
+import { computeAdEligibility } from '../utils/adEligibility';
 
 const BRAND_LOGO_CACHE_KEY = 'donghuatamil_brand_logo';
 const AuthContext = createContext(null);
@@ -17,6 +18,7 @@ export function AuthProvider({ children }) {
   const [account, setAccount] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [brandLogo, setBrandLogo] = useState(getInitialBrandLogo);
+  const [adConfig, setAdConfig] = useState(null);
 
   const refreshBranding = useCallback(async ({ force = false } = {}) => {
     try {
@@ -49,6 +51,12 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refreshAuth();
     refreshBranding();
+    api
+      .getPaymentConfig()
+      .then((cfg) => {
+        if (cfg) setAdConfig(cfg);
+      })
+      .catch(() => {});
   }, [refreshAuth, refreshBranding]);
 
   const login = useCallback(async (credentials) => {
@@ -74,12 +82,21 @@ export function AuthProvider({ children }) {
     setAccount(null);
   }, []);
 
+  const adEligibility = useMemo(
+    () => computeAdEligibility({ account, authLoading, adConfig }),
+    [account, authLoading, adConfig]
+  );
+
   const value = useMemo(
     () => ({
       account,
       setAccount,
       authLoading,
       brandLogo,
+      adConfig,
+      adEligibility,
+      hasAdFreeAccess: adEligibility.hasAdFreeAccess,
+      canShowGeneralAds: adEligibility.canShowGeneralAds,
       refreshBranding,
       refreshAuth,
       login,
@@ -87,7 +104,7 @@ export function AuthProvider({ children }) {
       googleLogin,
       logout,
     }),
-    [account, authLoading, brandLogo, refreshBranding, refreshAuth, login, register, googleLogin, logout]
+    [account, authLoading, brandLogo, adConfig, adEligibility, refreshBranding, refreshAuth, login, register, googleLogin, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

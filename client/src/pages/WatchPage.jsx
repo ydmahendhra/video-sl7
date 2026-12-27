@@ -27,7 +27,7 @@ import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 export default function WatchPage({ isMovieMode = false }) {
   const { donghuaId, episodeNumber, movieId, partNumber } = useParams();
   const navigate = useNavigate();
-  const { account, setAccount, refreshAuth } = useAuth();
+  const { account, setAccount, refreshAuth, adEligibility } = useAuth();
 
   const [item, setItem] = useState(null);
   const [episodes, setEpisodes] = useState([]);
@@ -42,6 +42,11 @@ export default function WatchPage({ isMovieMode = false }) {
   const [unlockError, setUnlockError] = useState('');
   const [savedInWatchlist, setSavedInWatchlist] = useState(false);
   const [preRollCompleted, setPreRollCompleted] = useState(false);
+  useEffect(() => {
+    if (!adEligibility?.canShowBannerUnits) {
+      setPreRollCompleted(true);
+    }
+  }, [adEligibility?.canShowBannerUnits]);
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(0);
 
@@ -644,7 +649,7 @@ export default function WatchPage({ isMovieMode = false }) {
               </div>
             </div>
           ) : activePlaybackDoc ? (
-            !preRollCompleted ? (
+            !preRollCompleted && adEligibility?.canShowBannerUnits ? (
               <VideoPreRollAd
                 title={
                   isMovieMode
@@ -680,6 +685,13 @@ export default function WatchPage({ isMovieMode = false }) {
               <p className="mt-1 text-xs text-[#8496B8]">
                 Add a Rumble or YouTube episode in the Admin Panel to start streaming.
               </p>
+            </div>
+          )}
+
+          {/* Single clean Native Banner below video player for eligible non-subscribed users only */}
+          {adEligibility?.canShowNativeBelowPlayer && (
+            <div className="mt-4 flex justify-center">
+              <AdsterraUnit unitKey="rect300x250" placement="native-player" />
             </div>
           )}
 

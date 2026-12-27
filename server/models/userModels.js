@@ -46,6 +46,13 @@ const userSchema = new mongoose.Schema(
     coinBalance: { type: Number, default: 0, min: 0 },
     totalCoinsPurchased: { type: Number, default: 0, min: 0 },
     totalCoinsSpent: { type: Number, default: 0, min: 0 },
+    adFreeSubscription: {
+      status: { type: String, enum: ['none', 'active', 'expired'], default: 'none' },
+      planId: { type: String, default: '' },
+      planName: { type: String, default: '' },
+      activatedAt: { type: Date, default: null },
+      expiresAt: { type: Date, default: null },
+    },
     watchlist: { type: [String], default: [] },
   },
   { timestamps: true, collection: 'users' }
@@ -98,7 +105,13 @@ const coinPurchaseSchema = new mongoose.Schema(
     transactionRef: { type: String, required: true, unique: true, trim: true, index: true },
     packageId: { type: mongoose.Schema.Types.ObjectId, default: null },
     packageName: { type: String, required: true, trim: true },
-    coins: { type: Number, required: true, min: 1 },
+    coins: { type: Number, default: 0, min: 0 },
+    goldCoins: { type: Number, default: 0, min: 0 },
+    silverCoins: { type: Number, default: 0, min: 0 },
+    bonusGold: { type: Number, default: 0, min: 0 },
+    bonusSilver: { type: Number, default: 0, min: 0 },
+    adFree: { type: Boolean, default: false },
+    adFreeDays: { type: Number, default: 0, min: 0 },
     amount: { type: Number, required: true, min: 0.01 },
     currency: { type: String, enum: ['INR', 'LKR', 'USD'], default: 'INR', trim: true },
     currencyCode: { type: String, default: '356', trim: true },
@@ -137,7 +150,7 @@ const coinTransactionSchema = new mongoose.Schema(
       enum: ['purchase', 'ad_reward', 'spend', 'admin_grant', 'refund'],
       required: true,
     },
-    coins: { type: Number, required: true, min: 1 },
+    coins: { type: Number, required: true, min: 0.01 },
     direction: { type: String, enum: ['credit', 'debit'], required: true },
     description: { type: String, required: true, trim: true },
     episodeName: { type: String, default: '', trim: true },
@@ -157,11 +170,11 @@ coinTransactionSchema.index({ type: 1, createdAt: -1 });
 const adRewardSessionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    providerIndex: { type: Number, default: 1, min: 1, max: 3, index: true },
+    providerId: { type: String, default: '', trim: true, index: true },
+    providerIndex: { type: Number, default: 1, min: 1, index: true },
     sessionId: { type: String, required: true, unique: true, trim: true, index: true },
-    providerIndex: { type: Number, default: 1, min: 1, max: 3, index: true },
     tokenHash: { type: String, required: true, trim: true },
-    rewardCoins: { type: Number, required: true, min: 1 },
+    rewardCoins: { type: Number, required: true, min: 0.01 },
     minWatchSeconds: { type: Number, required: true, min: 1 },
     totalSteps: { type: Number, default: 1, min: 1, max: 3 },
     currentStep: { type: Number, default: 1, min: 1, max: 3 },
@@ -218,7 +231,8 @@ adRewardSessionSchema.index(
 const adLinkCooldownSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    providerIndex: { type: Number, required: true, min: 1, max: 3 },
+    providerKey: { type: String, default: '', trim: true },
+    providerIndex: { type: Number, required: true, min: 1 },
     lastClaimedAt: { type: Date, required: true },
     cooldownUntil: { type: Date, required: true },
     lastSessionId: { type: String, default: '', trim: true },
@@ -227,6 +241,7 @@ const adLinkCooldownSchema = new mongoose.Schema(
 );
 
 adLinkCooldownSchema.index({ userId: 1, providerIndex: 1 }, { unique: true });
+adLinkCooldownSchema.index({ userId: 1, providerKey: 1 });
 adLinkCooldownSchema.index({ cooldownUntil: 1 }, { expireAfterSeconds: 0 });
 
 const loginAttemptSchema = new mongoose.Schema(
@@ -331,6 +346,28 @@ const contentLikeSchema = new mongoose.Schema(
 
 contentLikeSchema.index({ userId: 1, targetType: 1, targetId: 1 }, { unique: true });
 
+const subscriptionSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    planId: { type: String, required: true, trim: true },
+    planName: { type: String, required: true, trim: true },
+    amount: { type: Number, required: true, min: 0 },
+    goldCoins: { type: Number, default: 0, min: 0 },
+    silverCoins: { type: Number, default: 0, min: 0 },
+    bonusGold: { type: Number, default: 0, min: 0 },
+    bonusSilver: { type: Number, default: 0, min: 0 },
+    adFree: { type: Boolean, default: true },
+    adFreeDays: { type: Number, default: 30, min: 1 },
+    activatedAt: { type: Date, required: true },
+    expiresAt: { type: Date, required: true, index: true },
+    paymentStatus: { type: String, default: 'verified', trim: true },
+    purchaseId: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
+  },
+  { timestamps: true, collection: 'subscriptions' }
+);
+
+subscriptionSchema.index({ userId: 1, expiresAt: -1 });
+
 function getUserModels() {
   const db = getUserDb();
   return {
@@ -349,6 +386,7 @@ function getUserModels() {
       db.models.WatchAnalyticsSession ||
       db.model('WatchAnalyticsSession', watchAnalyticsSessionSchema),
     ContentLike: db.models.ContentLike || db.model('ContentLike', contentLikeSchema),
+    Subscription: db.models.Subscription || db.model('Subscription', subscriptionSchema),
   };
 }
 

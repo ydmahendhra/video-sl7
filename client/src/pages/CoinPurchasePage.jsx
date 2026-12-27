@@ -26,7 +26,7 @@ function detectDefaultCountry() {
 }
 
 export default function CoinPurchasePage() {
-  const { account, setAccount } = useAuth();
+  const { account, setAccount, refreshAuth, hasAdFreeAccess } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -127,20 +127,32 @@ export default function CoinPurchasePage() {
         prev
           ? {
               ...prev,
-              coinBalance: newBalance ?? (prev.coinBalance || 0) + completedOrder.coins,
-              totalCoinsPurchased: (prev.totalCoinsPurchased || 0) + completedOrder.coins,
+              coinBalance: newBalance ?? (prev.coinBalance || 0) + (completedOrder.goldCoins ?? completedOrder.coins ?? 0),
+              goldBalance: newBalance ?? (prev.goldBalance || 0) + (completedOrder.goldCoins ?? completedOrder.coins ?? 0),
+              silverBalance: (prev.silverBalance || 0) + (completedOrder.silverCoins || 0),
+              totalCoinsPurchased: (prev.totalCoinsPurchased || 0) + (completedOrder.goldCoins ?? completedOrder.coins ?? 0),
+              ...(completedOrder.adFree ? { hasAdFreeAccess: true } : {}),
             }
           : prev
       );
-      setSuccessBanner(
-        `Payment Successful! +${completedOrder.coins} Gold Coins credited to your wallet.`
-      );
+      void refreshAuth();
+      const parts = [];
+      if ((completedOrder.goldCoins ?? completedOrder.coins) > 0) {
+        parts.push(`+${completedOrder.goldCoins ?? completedOrder.coins} Gold Coins`);
+      }
+      if ((completedOrder.silverCoins || 0) > 0) {
+        parts.push(`+${completedOrder.silverCoins} Silver Coins`);
+      }
+      if (completedOrder.adFree) {
+        parts.push(`${completedOrder.adFreeDays || 30} Days Ad-Free Access`);
+      }
+      setSuccessBanner(`Payment Successful! ${parts.join(' • ')} activated.`);
       setTimeout(() => {
         setCheckoutData(null);
         navigate('/wallet');
       }, 1600);
     },
-    [navigate, setAccount]
+    [navigate, refreshAuth, setAccount]
   );
 
   const handleOrderUpdated = useCallback(
@@ -184,8 +196,13 @@ export default function CoinPurchasePage() {
                   Current Balance
                 </p>
                 <p className="font-display text-xl font-extrabold text-white">
-                  {account.coinBalance ?? 0} Coins
+                  {account.goldBalance ?? account.coinBalance ?? 0} Gold • {account.silverBalance ?? 0} Silver
                 </p>
+                {hasAdFreeAccess && (
+                  <p className="mt-0.5 text-[11px] font-bold text-[#D4FF24]">
+                    Ad-Free Active ({account.adFreeSubscription?.remainingDays || 30}d left)
+                  </p>
+                )}
               </div>
             </Link>
           ) : (
@@ -287,27 +304,65 @@ export default function CoinPurchasePage() {
                       {pkg.name}
                     </p>
                     <h3 className="mt-1 font-display text-2xl font-extrabold text-amber-300">
-                      {pkg.coins} Gold Coins
+                      {pkg.name}
                     </h3>
+                    {pkg.adFree && (
+                      <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                        <ShieldCheck className="h-3 w-3" />
+                        {pkg.adFreeDays || 30} Days Ad-Free Access
+                      </span>
+                    )}
 
                     <div className="mt-4 space-y-2 rounded-xl border border-white/10 bg-[#030407]/60 p-3 text-xs">
                       <div className="flex items-center justify-between text-[#94A3C0]">
-                        <span>Base Coins</span>
-                        <span className="font-bold text-white">{base} Coins</span>
+                        <span>Base Gold Coins</span>
+                        <span className="font-bold text-white">{base}</span>
                       </div>
                       <div className="flex items-center justify-between text-[#94A3C0]">
-                        <span>Bonus Coins</span>
+                        <span>Bonus Gold Coins</span>
                         <span
                           className={`font-extrabold ${
                             bonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'
                           }`}
                         >
-                          {bonus > 0 ? `+${bonus} Bonus` : '0'}
+                          {bonus > 0 ? `+${bonus}` : '0'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between border-t border-white/10 pt-2 font-bold">
                         <span className="text-amber-200">Total Gold Coins</span>
-                        <span className="text-amber-300">{pkg.coins} Coins</span>
+                        <span className="text-amber-300">{pkg.coins} Gold</span>
+                      </div>
+                      {(Number(pkg.silverCoins) > 0 || Number(pkg.baseSilverCoins) > 0) && (
+                        <>
+                          <div className="flex items-center justify-between border-t border-white/10 pt-2 text-[#94A3C0]">
+                            <span>Base Silver Coins</span>
+                            <span className="font-bold text-slate-200">
+                              {pkg.baseSilverCoins ?? pkg.silverCoins}
+                            </span>
+                          </div>
+                          {Number(pkg.bonusSilverCoins) > 0 && (
+                            <div className="flex items-center justify-between text-[#94A3C0]">
+                              <span>Bonus Silver Coins</span>
+                              <span className="font-extrabold text-[#D4FF24]">
+                                +{pkg.bonusSilverCoins}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between font-bold">
+                            <span className="text-slate-200">Total Silver Coins</span>
+                            <span className="text-white">{pkg.silverCoins} Silver</span>
+                          </div>
+                        </>
+                      )}
+                      <div className="flex items-center justify-between border-t border-white/10 pt-2">
+                        <span className="text-[#94A3C0]">Ad-Free Access</span>
+                        <span
+                          className={`font-extrabold ${
+                            pkg.adFree ? 'text-emerald-400' : 'text-[#64748B]'
+                          }`}
+                        >
+                          {pkg.adFree ? `${pkg.adFreeDays || 30} Days` : 'No'}
+                        </span>
                       </div>
                     </div>
                   </div>

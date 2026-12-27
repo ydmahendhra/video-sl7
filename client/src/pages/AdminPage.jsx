@@ -40,6 +40,8 @@ import AdminSecurityLogsTab from '../components/AdminSecurityLogsTab';
 import AdminAnalyticsTopViewsTab from '../components/AdminAnalyticsTopViewsTab';
 import AdminArtistsRbacTab from '../components/AdminArtistsRbacTab';
 import AdminPerformanceTab from '../components/AdminPerformanceTab';
+import AdminCoinPlansTab from '../components/AdminCoinPlansTab';
+import AdminRewardProvidersTab from '../components/AdminRewardProvidersTab';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3, group: 'Dashboard' },
@@ -51,6 +53,8 @@ const TABS = [
   { id: 'media', label: 'Media & Branding', icon: ImagePlus, group: 'Content Management' },
   { id: 'artists', label: 'Artists & Approval', icon: Sparkles, group: 'Users & Finance' },
   { id: 'users', label: 'Users & Wallets', icon: Users, group: 'Users & Finance' },
+  { id: 'plans', label: 'Coin & Subscription Plans', icon: Coins, group: 'Users & Finance' },
+  { id: 'rewards', label: 'Silver Coin Rewards', icon: Sparkles, group: 'Users & Finance' },
   { id: 'payments', label: 'Payments & Ads', icon: CreditCard, group: 'Users & Finance' },
   { id: 'staff', label: 'Staff & RBAC', icon: Shield, group: 'System & Security' },
   { id: 'security', label: 'Security Logs', icon: ShieldCheck, group: 'System & Security' },
@@ -3026,6 +3030,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
       {tab === 'analytics' && <AdminAnalyticsTopViewsTab />}
       {tab === 'performance' && <AdminPerformanceTab />}
+      {tab === 'plans' && <AdminCoinPlansTab showNotice={showNotice} />}
+      {tab === 'rewards' && <AdminRewardProvidersTab showNotice={showNotice} />}
 
       {tab === 'artists' && <AdminArtistsRbacTab mode="artists" />}
 

@@ -13,6 +13,7 @@ const {
   checkRazorpayOrderStatus,
 } = require('../utils/razorpay');
 const {
+  roundCoins,
   hashValue,
   signAdSessionToken,
   verifyAdSessionToken,
@@ -22,6 +23,7 @@ const {
   extractUserCoinBalances,
   creditUserCoins,
   debitUserCoins,
+  activateAdFreeSubscription,
 } = require('../utils/coinService');
 
 const router = express.Router();
@@ -30,8 +32,11 @@ async function getEffectivePaymentConfig() {
   const cached = publicApiCache.get('effective_payment_config');
   if (cached) return cached;
 
-  const { PaymentConfig } = getAdminModels();
-  const doc = await PaymentConfig.findOne({ key: 'default' }).lean();
+  const { PaymentConfig, RewardProvider } = getAdminModels();
+  const [doc, dbProviders] = await Promise.all([
+    PaymentConfig.findOne({ key: 'default' }).lean(),
+    RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1 }).lean(),
+  ]);
   const rzpEnv = getRazorpayEnvStatus();
   const envOverride =
     process.env.CASHFREE_ENV === 'sandbox'
@@ -79,7 +84,7 @@ async function getEffectivePaymentConfig() {
       { upsert: true }
     ).catch(() => {});
   }
-  const silverRewardPerAd = Math.min(1000, Math.max(1, Math.floor(Number(doc?.silverRewardPerAd) || 5)));
+  const silverRewardPerAd = Math.min(1000, Math.max(0.01, roundCoins(doc?.silverRewardPerAd ?? 5) || 5));
   const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
   const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds ?? 0))));
   const adCycleCooldownHours = Math.min(72, Math.max(0, Number(doc?.adCycleCooldownHours ?? 12)));
@@ -96,40 +101,85 @@ async function getEffectivePaymentConfig() {
     10080,
     Math.max(0, Math.floor(Number(doc?.adCooldownMinutes3 ?? defaultCooldownMinutes)))
   );
-  const adReward1 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward1 ?? 0)))) || silverRewardPerAd;
-  const adReward2 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward2 ?? 0)))) || silverRewardPerAd;
-  const adReward3 = Math.min(1000, Math.max(0, Math.floor(Number(doc?.adReward3 ?? 0)))) || silverRewardPerAd;
+  const adReward1 = Math.min(1000, Math.max(0, roundCoins(doc?.adReward1 ?? 0))) || silverRewardPerAd;
+  const adReward2 = Math.min(1000, Math.max(0, roundCoins(doc?.adReward2 ?? 0))) || silverRewardPerAd;
+  const adReward3 = Math.min(1000, Math.max(0, roundCoins(doc?.adReward3 ?? 0))) || silverRewardPerAd;
   const adDailyLimit = Math.min(500, Math.max(1, Math.floor(Number(doc?.adDailyLimit) || 6)));
 
-  const adProviders = [
-    {
-      providerIndex: 1,
-      shortUrl: watchAdShortUrl1,
-      enabled: watchAdEnabled1,
-      rewardCoins: adReward1,
-      cooldownMinutes: adCooldownMinutes1,
-      apiKey: watchAdApiKey1,
-      apiEndpoint: watchAdApiEndpoint1,
-    },
-    {
-      providerIndex: 2,
-      shortUrl: watchAdShortUrl2,
-      enabled: watchAdEnabled2,
-      rewardCoins: adReward2,
-      cooldownMinutes: adCooldownMinutes2,
-      apiKey: watchAdApiKey2,
-      apiEndpoint: watchAdApiEndpoint2,
-    },
-    {
-      providerIndex: 3,
-      shortUrl: watchAdShortUrl3,
-      enabled: watchAdEnabled3,
-      rewardCoins: adReward3,
-      cooldownMinutes: adCooldownMinutes3,
-      apiKey: '',
-      apiEndpoint: '',
-    },
-  ];
+  let adProviders = [];
+  if (Array.isArray(dbProviders) && dbProviders.length > 0) {
+    adProviders = dbProviders.map((prov, idx) => ({
+      id: String(prov._id),
+      name: prov.name,
+      slug: prov.slug,
+      providerIndex: idx + 1,
+      shortUrl: String(prov.shortUrl || '').trim(),
+      enabled: Boolean(prov.active && (prov.shortUrl || (prov.apiKey && prov.apiEndpoint))),
+      active: Boolean(prov.active),
+      rewardCoins: Math.min(1000, Math.max(0.01, roundCoins(prov.silverReward) || 5)),
+      cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(prov.cooldownMinutes ?? 720)))),
+      dailyClaimLimit: Math.min(100, Math.max(1, Math.floor(Number(prov.dailyClaimLimit ?? 1)))),
+      verificationMethod: prov.verificationMethod || 'redirect_return',
+      verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(prov.verificationDurationSec ?? 15)))),
+      apiKey: String(prov.apiKey || '').trim(),
+      apiEndpoint: String(prov.apiEndpoint || '').trim(),
+    }));
+  } else {
+    adProviders = [
+      {
+        providerIndex: 1,
+        name: 'Ad Link 1',
+        shortUrl: watchAdShortUrl1,
+        enabled: watchAdEnabled1,
+        rewardCoins: adReward1,
+        cooldownMinutes: adCooldownMinutes1,
+        dailyClaimLimit: adDailyLimit,
+        apiKey: watchAdApiKey1,
+        apiEndpoint: watchAdApiEndpoint1,
+      },
+      {
+        providerIndex: 2,
+        name: 'Ad Link 2',
+        shortUrl: watchAdShortUrl2,
+        enabled: watchAdEnabled2,
+        rewardCoins: adReward2,
+        cooldownMinutes: adCooldownMinutes2,
+        dailyClaimLimit: adDailyLimit,
+        apiKey: watchAdApiKey2,
+        apiEndpoint: watchAdApiEndpoint2,
+      },
+      {
+        providerIndex: 3,
+        name: 'Ad Link 3',
+        shortUrl: watchAdShortUrl3,
+        enabled: watchAdEnabled3,
+        rewardCoins: adReward3,
+        cooldownMinutes: adCooldownMinutes3,
+        dailyClaimLimit: adDailyLimit,
+        apiKey: '',
+        apiEndpoint: '',
+      },
+    ];
+  }
+
+  const effectiveActiveProviders = adProviders
+    .filter((p) => p.enabled && (p.shortUrl || (p.apiKey && p.apiEndpoint)))
+    .map((p) => ({
+      id: p.id || '',
+      name: p.name || `Ad Link ${p.providerIndex}`,
+      providerIndex: p.providerIndex,
+      shortUrl: p.shortUrl || p.apiEndpoint,
+      rewardCoins: p.rewardCoins,
+      cooldownMinutes: p.cooldownMinutes,
+      dailyClaimLimit: p.dailyClaimLimit,
+    }));
+
+  const bannersDisabled = doc?.bannersDisabled !== undefined ? Boolean(doc.bannersDisabled) : true;
+  const socialBarEnabled = doc?.socialBarEnabled !== undefined ? Boolean(doc.socialBarEnabled) : false;
+  const popunderEnabled = doc?.popunderEnabled !== undefined ? Boolean(doc.popunderEnabled) : true;
+  const popunderIntervalHours = Math.min(168, Math.max(1, Number(doc?.popunderIntervalHours) || 24));
+  const nativeBannerBelowPlayer =
+    doc?.nativeBannerBelowPlayer !== undefined ? Boolean(doc.nativeBannerBelowPlayer) : true;
 
   const resolved = {
     gateway: 'razorpay',
@@ -143,9 +193,14 @@ async function getEffectivePaymentConfig() {
     cashfreeConfigured: rzpEnv.razorpayConfigured,
     razorpayConfigured: rzpEnv.razorpayConfigured,
     adsEnabled,
-    watchAdShortUrl: activeAdProviders[0]?.shortUrl || watchAdShortUrl,
-    activeAdProviders,
+    watchAdShortUrl: effectiveActiveProviders[0]?.shortUrl || watchAdShortUrl,
+    activeAdProviders: effectiveActiveProviders,
     adProviders,
+    bannersDisabled,
+    socialBarEnabled,
+    popunderEnabled,
+    popunderIntervalHours,
+    nativeBannerBelowPlayer,
     watchAdDestinationKey,
     silverRewardPerAd,
     adReward1,
@@ -183,20 +238,39 @@ function resolvePackageUsdPrice(pkg, usdExchangeRate = 84) {
 }
 
 function serializePackage(pkg, config = {}) {
-  const totalCoins = Number(pkg.coins) || 0;
-  const bonusCoins = Number(pkg.bonusCoins) || 0;
-  const baseCoins = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, totalCoins - bonusCoins);
+  const totalGoldCoins = Number(pkg.coins) || 0;
+  const bonusGoldCoins = Number(pkg.bonusCoins) || 0;
+  const baseGoldCoins =
+    Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, totalGoldCoins - bonusGoldCoins);
+  const totalSilverCoins = roundCoins(pkg.silverCoins || 0);
+  const bonusSilverCoins = roundCoins(pkg.bonusSilverCoins || 0);
+  const baseSilverCoins =
+    Number(pkg.baseSilverCoins) > 0
+      ? roundCoins(pkg.baseSilverCoins)
+      : roundCoins(Math.max(0, totalSilverCoins - bonusSilverCoins));
+
   return {
     id: String(pkg._id),
+    planKey: pkg.planKey || '',
     name: pkg.name,
-    baseCoins,
-    bonusCoins,
-    coins: totalCoins,
+    description: pkg.description || '',
+    baseCoins: baseGoldCoins,
+    bonusCoins: bonusGoldCoins,
+    coins: totalGoldCoins,
+    baseGoldCoins,
+    bonusGoldCoins,
+    goldCoins: totalGoldCoins,
+    baseSilverCoins,
+    bonusSilverCoins,
+    silverCoins: totalSilverCoins,
+    adFree: Boolean(pkg.adFree),
+    adFreeDays: pkg.adFree ? Math.max(1, Math.floor(Number(pkg.adFreeDays) || 30)) : 0,
     priceInr: pkg.priceInr,
     priceLkr: resolvePackageLkrPrice(pkg, config.lkrExchangeRate),
     priceUsd: resolvePackageUsdPrice(pkg, config.usdExchangeRate),
     currency: pkg.currency || 'INR',
     badge: pkg.badge || '',
+    active: pkg.active !== false,
     sortOrder: pkg.sortOrder || 0,
   };
 }
@@ -209,6 +283,12 @@ function serializePurchase(doc) {
     packageId: doc.packageId ? String(doc.packageId) : null,
     packageName: doc.packageName,
     coins: doc.coins,
+    goldCoins: doc.goldCoins ?? doc.coins ?? 0,
+    silverCoins: roundCoins(doc.silverCoins ?? 0),
+    bonusGold: doc.bonusGold ?? 0,
+    bonusSilver: roundCoins(doc.bonusSilver ?? 0),
+    adFree: Boolean(doc.adFree),
+    adFreeDays: doc.adFreeDays ?? 0,
     amount: doc.amount,
     currency: doc.currency || 'INR',
     currencyCode: doc.currencyCode || '356',
@@ -268,16 +348,51 @@ async function verifyAndCompleteCoinPurchase(
   );
   if (!completedOrder) return null;
 
-  const credited = await creditUserCoins({
-    userId: completedOrder.userId,
-    coinType: 'gold',
-    coins: completedOrder.coins,
-    type: 'purchase',
-    description: `Purchased ${completedOrder.packageName} (${completedOrder.coins} Gold Coins)`,
-    purchaseId: completedOrder._id,
-  });
+  const goldToCredit = Math.max(0, Number(completedOrder.goldCoins ?? completedOrder.coins) || 0);
+  const silverToCredit = roundCoins(Math.max(0, Number(completedOrder.silverCoins) || 0));
+  let latestUser = null;
 
-  return { order: completedOrder, user: credited?.user || null };
+  if (goldToCredit > 0) {
+    const goldRes = await creditUserCoins({
+      userId: completedOrder.userId,
+      coinType: 'gold',
+      coins: goldToCredit,
+      type: 'purchase',
+      description: `Purchased ${completedOrder.packageName} (${goldToCredit} Gold Coins)`,
+      purchaseId: completedOrder._id,
+    });
+    if (goldRes?.user) latestUser = goldRes.user;
+  }
+
+  if (silverToCredit > 0) {
+    const silverRes = await creditUserCoins({
+      userId: completedOrder.userId,
+      coinType: 'silver',
+      coins: silverToCredit,
+      type: 'purchase',
+      description: `Purchased ${completedOrder.packageName} (${silverToCredit} Silver Coins)`,
+      purchaseId: completedOrder._id,
+    });
+    if (silverRes?.user) latestUser = silverRes.user;
+  }
+
+  if (completedOrder.adFree && Number(completedOrder.adFreeDays) > 0) {
+    const subRes = await activateAdFreeSubscription({
+      userId: completedOrder.userId,
+      planId: completedOrder.packageId ? String(completedOrder.packageId) : '',
+      planName: completedOrder.packageName,
+      amount: completedOrder.amount,
+      goldCoins: goldToCredit,
+      silverCoins: silverToCredit,
+      bonusGold: Number(completedOrder.bonusGold) || 0,
+      bonusSilver: roundCoins(completedOrder.bonusSilver || 0),
+      adFreeDays: Number(completedOrder.adFreeDays) || 30,
+      purchaseId: completedOrder._id,
+    });
+    if (subRes?.user) latestUser = subRes.user;
+  }
+
+  return { order: completedOrder, user: latestUser };
 }
 
 /**
@@ -288,7 +403,7 @@ router.get('/payment-config', async (req, res) => {
   try {
     const config = await getEffectivePaymentConfig();
     res.json({
-      gateway: 'cashfree',
+      gateway: 'razorpay',
       cashfreeConfigured: config.cashfreeConfigured,
       cashfreeMode: config.cashfreeMode,
       indiaEnabled: config.indiaEnabled,
@@ -297,6 +412,11 @@ router.get('/payment-config', async (req, res) => {
       lkrExchangeRate: config.lkrExchangeRate,
       usdExchangeRate: config.usdExchangeRate,
       orderExpiryMinutes: config.orderExpiryMinutes,
+      bannersDisabled: config.bannersDisabled,
+      socialBarEnabled: config.socialBarEnabled,
+      popunderEnabled: config.popunderEnabled,
+      popunderIntervalHours: config.popunderIntervalHours,
+      nativeBannerBelowPlayer: config.nativeBannerBelowPlayer,
     });
   } catch {
     res.status(500).json({ error: 'Failed to load Cashfree configuration' });
@@ -371,7 +491,7 @@ router.get('/wallet', requireAuth, async (req, res) => {
     const [userDoc, unlocks, purchases, transactions] = await Promise.all([
       User.findById(userId)
         .select(
-          'silverBalance totalSilverEarned totalSilverSpent goldBalance totalGoldPurchased totalGoldSpent coinBalance totalCoinsPurchased totalCoinsSpent'
+          'silverBalance totalSilverEarned totalSilverSpent goldBalance totalGoldPurchased totalGoldSpent coinBalance totalCoinsPurchased totalCoinsSpent adFreeSubscription'
         )
         .lean(),
       EpisodeUnlock.find({ userId }).sort({ unlockedAt: -1 }).limit(100).lean(),
@@ -388,18 +508,35 @@ router.get('/wallet', requireAuth, async (req, res) => {
       0,
       Number(userDoc?.totalGoldSpent ?? userDoc?.totalCoinsSpent) || 0
     );
+    const sub = userDoc?.adFreeSubscription || {};
+    const subExpiresAt = sub.expiresAt ? new Date(sub.expiresAt) : null;
+    const hasAdFreeAccess = Boolean(
+      sub.status === 'active' && subExpiresAt && subExpiresAt.getTime() > Date.now()
+    );
+    const adFreeRemainingDays = hasAdFreeAccess
+      ? Math.max(1, Math.ceil((subExpiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+      : 0;
 
     res.json({
       role: 'user',
       silverBalance,
-      totalSilverEarned: Math.max(0, Number(userDoc?.totalSilverEarned) || 0),
-      totalSilverSpent: Math.max(0, Number(userDoc?.totalSilverSpent) || 0),
+      totalSilverEarned: roundCoins(Math.max(0, Number(userDoc?.totalSilverEarned) || 0)),
+      totalSilverSpent: roundCoins(Math.max(0, Number(userDoc?.totalSilverSpent) || 0)),
       goldBalance,
       totalGoldPurchased,
       totalGoldSpent,
       coinBalance: goldBalance,
       totalCoinsPurchased: totalGoldPurchased,
       totalCoinsSpent: totalGoldSpent,
+      hasAdFreeAccess,
+      adFreeSubscription: {
+        status: hasAdFreeAccess ? 'active' : sub.status === 'active' ? 'expired' : sub.status || 'none',
+        planId: sub.planId || '',
+        planName: sub.planName || '',
+        activatedAt: sub.activatedAt || null,
+        expiresAt: sub.expiresAt || null,
+        remainingDays: adFreeRemainingDays,
+      },
       unlockedCount: unlocks.length,
       unlockedItems: unlocks.map((u) => ({
         id: String(u._id),
@@ -1289,6 +1426,12 @@ router.post('/orders', requireAuth, async (req, res) => {
       packageId: pkg._id,
       packageName: pkg.name,
       coins: pkg.coins,
+      goldCoins: pkg.coins,
+      silverCoins: roundCoins(pkg.silverCoins || 0),
+      bonusGold: pkg.bonusCoins || 0,
+      bonusSilver: roundCoins(pkg.bonusSilverCoins || 0),
+      adFree: Boolean(pkg.adFree),
+      adFreeDays: pkg.adFree ? Math.max(1, Math.floor(Number(pkg.adFreeDays) || 30)) : 0,
       amount: orderAmount,
       currency: currencyMeta.currency,
       currencyCode: currencyMeta.currencyCode,
@@ -1353,9 +1496,23 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
     }
 
     if (order.status === 'completed') {
-      const userDoc = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
-      const bal = extractUserCoinBalances(userDoc).goldBalance;
-      return res.json({ verified: true, order: serializePurchase(order), coinBalance: bal });
+      const userDoc = await User.findById(req.account.id)
+        .select('goldBalance silverBalance coinBalance adFreeSubscription')
+        .lean();
+      const { goldBalance, silverBalance } = extractUserCoinBalances(userDoc);
+      const sub = userDoc?.adFreeSubscription || {};
+      const hasAdFreeAccess = Boolean(
+        sub.status === 'active' && sub.expiresAt && new Date(sub.expiresAt).getTime() > Date.now()
+      );
+      return res.json({
+        verified: true,
+        order: serializePurchase(order),
+        coinBalance: goldBalance,
+        goldBalance,
+        silverBalance,
+        hasAdFreeAccess,
+        adFreeSubscription: sub,
+      });
     }
 
     if (!order.gatewayOrderId || order.gatewayOrderId !== razorpayOrderId) {
@@ -1384,13 +1541,23 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
 
     const freshUser =
       result?.user ||
-      (await User.findById(req.account.id).select('goldBalance coinBalance').lean());
-    const bal = extractUserCoinBalances(freshUser).goldBalance;
+      (await User.findById(req.account.id)
+        .select('goldBalance silverBalance coinBalance adFreeSubscription')
+        .lean());
+    const { goldBalance, silverBalance } = extractUserCoinBalances(freshUser);
+    const sub = freshUser?.adFreeSubscription || {};
+    const hasAdFreeAccess = Boolean(
+      sub.status === 'active' && sub.expiresAt && new Date(sub.expiresAt).getTime() > Date.now()
+    );
 
     res.json({
       verified: true,
       order: serializePurchase(result?.order || order),
-      coinBalance: bal,
+      coinBalance: goldBalance,
+      goldBalance,
+      silverBalance,
+      hasAdFreeAccess,
+      adFreeSubscription: sub,
     });
   } catch (err) {
     console.error('Verify Razorpay payment error:', err);

@@ -60,23 +60,30 @@ function verifyVerifiedClaimToken(token, sessionId, userId, verifiedAtMs) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function roundCoins(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(num * 100) / 100;
+}
+
 function resolveItemCoinRequirement(doc) {
   if (!doc || doc.accessType !== 'premium') {
     return { accessType: 'free', coinType: 'gold', coinPrice: 0 };
   }
   const coinType = doc.coinType === 'silver' ? 'silver' : 'gold';
-  const coinPrice = Math.max(1, Math.floor(Number(doc.coinPrice) || 10));
+  const raw = roundCoins(doc.coinPrice);
+  const coinPrice = raw >= 0.01 ? raw : 10;
   return { accessType: 'premium', coinType, coinPrice };
 }
 
 function extractUserCoinBalances(userDoc) {
-  const legacy = Math.max(0, Number(userDoc?.coinBalance) || 0);
+  const legacy = roundCoins(Math.max(0, Number(userDoc?.coinBalance) || 0));
   const hasExplicitGold = userDoc?.goldBalance !== undefined && userDoc?.goldBalance !== null;
   const goldBalance = hasExplicitGold
-    ? Math.max(0, Number(userDoc.goldBalance) || 0) ||
+    ? roundCoins(Math.max(0, Number(userDoc.goldBalance) || 0)) ||
       (legacy > 0 && !userDoc?.totalGoldSpent && !userDoc?.totalGoldPurchased ? legacy : 0)
     : legacy;
-  const silverBalance = Math.max(0, Number(userDoc?.silverBalance) || 0);
+  const silverBalance = roundCoins(Math.max(0, Number(userDoc?.silverBalance) || 0));
   return { silverBalance, goldBalance };
 }
 
@@ -93,8 +100,8 @@ async function creditUserCoins({
   performedByName = '',
   countAsEarnedOrPurchased = true,
 }) {
-  const amount = Math.floor(Number(coins));
-  if (!Number.isFinite(amount) || amount < 1) return null;
+  const amount = roundCoins(coins);
+  if (!Number.isFinite(amount) || amount < 0.01) return null;
 
   const { User, CoinTransaction } = getUserModels();
   const isSilver = coinType === 'silver';
@@ -143,7 +150,7 @@ async function creditUserCoins({
   );
   if (!updatedUser) return null;
 
-  const balanceAfter = isSilver ? updatedUser.silverBalance : updatedUser.goldBalance;
+  const balanceAfter = roundCoins(isSilver ? updatedUser.silverBalance : updatedUser.goldBalance);
   const tx = await CoinTransaction.create({
     userId,
     coinType: isSilver ? 'silver' : 'gold',
@@ -173,8 +180,8 @@ async function debitUserCoins({
   targetId = '',
   performedByName = '',
 }) {
-  const amount = Math.floor(Number(coins));
-  if (!Number.isFinite(amount) || amount < 1) return { ok: false, error: 'Invalid coin amount.' };
+  const amount = roundCoins(coins);
+  if (!Number.isFinite(amount) || amount < 0.01) return { ok: false, error: 'Invalid coin amount.' };
 
   const { User, CoinTransaction } = getUserModels();
   const isSilver = coinType === 'silver';
@@ -227,7 +234,7 @@ async function debitUserCoins({
     };
   }
 
-  const balanceAfter = isSilver ? updatedUser.silverBalance : updatedUser.goldBalance;
+  const balanceAfter = roundCoins(isSilver ? updatedUser.silverBalance : updatedUser.goldBalance);
   const tx = await CoinTransaction.create({
     userId,
     coinType: isSilver ? 'silver' : 'gold',
@@ -245,7 +252,81 @@ async function debitUserCoins({
   return { ok: true, user: updatedUser, transaction: tx, balanceAfter };
 }
 
+/**
+ * Activates or extends a user's Ad-Free subscription in MongoDB.
+ */
+async function activateAdFreeSubscription({
+  userId,
+  planId = '',
+  planName = '',
+  amount = 0,
+  goldCoins = 0,
+  silverCoins = 0,
+  bonusGold = 0,
+  bonusSilver = 0,
+  adFreeDays = 30,
+  purchaseId = null,
+}) {
+  const days = Math.max(1, Math.floor(Number(adFreeDays) || 30));
+  const { User, Subscription } = getUserModels();
+  const userDoc = await User.findById(userId).select('adFreeSubscription').lean();
+  if (!userDoc) return null;
+
+  const now = new Date();
+  const existingExpires = userDoc.adFreeSubscription?.expiresAt
+    ? new Date(userDoc.adFreeSubscription.expiresAt)
+    : null;
+  const isCurrentlyActive =
+    userDoc.adFreeSubscription?.status === 'active' &&
+    existingExpires &&
+    existingExpires.getTime() > now.getTime();
+
+  const baseTime = isCurrentlyActive ? existingExpires.getTime() : now.getTime();
+  const expiresAt = new Date(baseTime + days * 24 * 60 * 60 * 1000);
+  const activatedAt =
+    isCurrentlyActive && userDoc.adFreeSubscription?.activatedAt
+      ? new Date(userDoc.adFreeSubscription.activatedAt)
+      : now;
+
+  const [updatedUser, subRecord] = await Promise.all([
+    User.findByIdAndUpdate(
+      userId,
+      {
+        $set: {
+          adFreeSubscription: {
+            status: 'active',
+            planId: String(planId || ''),
+            planName: String(planName || ''),
+            activatedAt,
+            expiresAt,
+          },
+        },
+      },
+      { new: true }
+    ),
+    Subscription.create({
+      userId,
+      planId: String(planId || ''),
+      planName: String(planName || ''),
+      amount: Number(amount) || 0,
+      goldCoins: Number(goldCoins) || 0,
+      silverCoins: roundCoins(silverCoins),
+      bonusGold: Number(bonusGold) || 0,
+      bonusSilver: roundCoins(bonusSilver),
+      adFree: true,
+      adFreeDays: days,
+      activatedAt: now,
+      expiresAt,
+      paymentStatus: 'verified',
+      purchaseId,
+    }),
+  ]);
+
+  return { user: updatedUser, subscription: subRecord };
+}
+
 module.exports = {
+  roundCoins,
   hashValue,
   signAdSessionToken,
   verifyAdSessionToken,
@@ -255,4 +336,5 @@ module.exports = {
   extractUserCoinBalances,
   creditUserCoins,
   debitUserCoins,
+  activateAdFreeSubscription,
 };

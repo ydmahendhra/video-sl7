@@ -62,7 +62,15 @@ function sanitizeAccount(doc) {
   const goldBalance = hasExplicitGold
     ? Math.max(0, Number(obj.goldBalance) || 0) || (legacyBalance > 0 && !obj.totalGoldSpent && !obj.totalGoldPurchased ? legacyBalance : 0)
     : legacyBalance;
-  const silverBalance = Math.max(0, Number(obj.silverBalance) || 0);
+  const silverBalance = Math.round(Math.max(0, Number(obj.silverBalance) || 0) * 100) / 100;
+  const sub = obj.adFreeSubscription || {};
+  const subExpiresAt = sub.expiresAt ? new Date(sub.expiresAt) : null;
+  const hasAdFreeAccess = Boolean(
+    sub.status === 'active' && subExpiresAt && subExpiresAt.getTime() > Date.now()
+  );
+  const adFreeRemainingDays = hasAdFreeAccess
+    ? Math.max(1, Math.ceil((subExpiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+    : 0;
 
   return {
     id: String(obj._id),
@@ -80,8 +88,8 @@ function sanitizeAccount(doc) {
     avatarColor: obj.avatarColor || 'from-[#1D4ED8] to-[#38BDF8]',
     avatarUrl: obj.avatarUrl || '',
     silverBalance,
-    totalSilverEarned: Math.max(0, Number(obj.totalSilverEarned) || 0),
-    totalSilverSpent: Math.max(0, Number(obj.totalSilverSpent) || 0),
+    totalSilverEarned: Math.round(Math.max(0, Number(obj.totalSilverEarned) || 0) * 100) / 100,
+    totalSilverSpent: Math.round(Math.max(0, Number(obj.totalSilverSpent) || 0) * 100) / 100,
     goldBalance,
     totalGoldPurchased: Math.max(
       0,
@@ -94,6 +102,15 @@ function sanitizeAccount(doc) {
       Number(obj.totalGoldPurchased ?? obj.totalCoinsPurchased) || 0
     ),
     totalCoinsSpent: Math.max(0, Number(obj.totalGoldSpent ?? obj.totalCoinsSpent) || 0),
+    hasAdFreeAccess,
+    adFreeSubscription: {
+      status: hasAdFreeAccess ? 'active' : sub.status === 'active' ? 'expired' : sub.status || 'none',
+      planId: sub.planId || '',
+      planName: sub.planName || '',
+      activatedAt: sub.activatedAt || null,
+      expiresAt: sub.expiresAt || null,
+      remainingDays: adFreeRemainingDays,
+    },
     watchlist: Array.isArray(obj.watchlist) ? obj.watchlist : [],
     createdAt: obj.createdAt,
   };

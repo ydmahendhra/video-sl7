@@ -2559,6 +2559,330 @@ router.get('/payments', async (req, res) => {
   }
 });
 
+/**
+ * =========================
+ * MONETIZATION: COIN & SUBSCRIPTION PLANS
+ * =========================
+ */
+router.get('/plans', requirePermission('payments'), async (req, res) => {
+  try {
+    const { CoinPackage } = getAdminModels();
+    const list = await CoinPackage.find({}).sort({ sortOrder: 1, priceInr: 1 }).lean();
+    res.json(
+      list.map((p) => {
+        const baseGold = Number(p.baseCoins) || 0;
+        const bonusGold = Number(p.bonusCoins) || 0;
+        const totalGold = Number(p.coins) || baseGold + bonusGold;
+        const baseSilver = Number(p.baseSilverCoins) || 0;
+        const bonusSilver = Number(p.bonusSilverCoins) || 0;
+        const totalSilver = Number(p.silverCoins) || Math.round((baseSilver + bonusSilver) * 100) / 100;
+        return {
+          id: String(p._id),
+          planKey: p.planKey || '',
+          name: p.name,
+          description: p.description || '',
+          priceInr: p.priceInr,
+          baseGoldCoins: baseGold,
+          bonusGoldCoins: bonusGold,
+          goldCoins: totalGold,
+          baseSilverCoins: baseSilver,
+          bonusSilverCoins: bonusSilver,
+          silverCoins: totalSilver,
+          adFree: Boolean(p.adFree),
+          adFreeDays: p.adFree ? Math.max(1, Math.floor(Number(p.adFreeDays) || 30)) : 0,
+          badge: p.badge || '',
+          sortOrder: p.sortOrder || 0,
+          active: p.active !== false,
+        };
+      })
+    );
+  } catch (err) {
+    console.error('Get plans error:', err);
+    res.status(500).json({ error: 'Failed to load subscription plans' });
+  }
+});
+
+router.post('/plans', requirePermission('payments'), async (req, res) => {
+  try {
+    const { CoinPackage } = getAdminModels();
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    const priceInr = Number(body.priceInr);
+    if (!name || !Number.isFinite(priceInr) || priceInr < 1) {
+      return res.status(400).json({ error: 'Plan name and valid price (₹1+) are required.' });
+    }
+    const baseGold = Math.max(0, Math.floor(Number(body.baseGoldCoins ?? body.baseCoins) || 0));
+    const bonusGold = Math.max(0, Math.floor(Number(body.bonusGoldCoins ?? body.bonusCoins) || 0));
+    const totalGold = baseGold + bonusGold;
+    const baseSilver = Math.round(Math.max(0, Number(body.baseSilverCoins) || 0) * 100) / 100;
+    const bonusSilver = Math.round(Math.max(0, Number(body.bonusSilverCoins) || 0) * 100) / 100;
+    const totalSilver = Math.round((baseSilver + bonusSilver) * 100) / 100;
+    const adFree = Boolean(body.adFree);
+    const adFreeDays = adFree ? Math.max(1, Math.floor(Number(body.adFreeDays) || 30)) : 0;
+
+    const created = await CoinPackage.create({
+      planKey: String(body.planKey || name.toLowerCase().replace(/[^a-z0-9]+/g, '_')).slice(0, 50),
+      name,
+      description: String(body.description || '').trim(),
+      priceInr,
+      baseCoins: baseGold,
+      bonusCoins: bonusGold,
+      coins: totalGold,
+      baseSilverCoins: baseSilver,
+      bonusSilverCoins: bonusSilver,
+      silverCoins: totalSilver,
+      adFree,
+      adFreeDays,
+      badge: String(body.badge || '').trim(),
+      sortOrder: Math.floor(Number(body.sortOrder) || 0),
+      active: body.active !== false,
+    });
+    invalidateCatalogCache();
+    res.status(201).json({ id: String(created._id), ...created.toObject() });
+  } catch (err) {
+    console.error('Create plan error:', err);
+    res.status(500).json({ error: 'Failed to create plan' });
+  }
+});
+
+router.put('/plans/:id', requirePermission('payments'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid plan ID' });
+    const { CoinPackage } = getAdminModels();
+    const existing = await CoinPackage.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Plan not found' });
+
+    const body = req.body || {};
+    if (body.name !== undefined) existing.name = String(body.name).trim() || existing.name;
+    if (body.description !== undefined) existing.description = String(body.description).trim();
+    if (body.priceInr !== undefined) {
+      const p = Number(body.priceInr);
+      if (!Number.isFinite(p) || p < 1) return res.status(400).json({ error: 'Invalid price' });
+      existing.priceInr = p;
+    }
+    if (body.baseGoldCoins !== undefined || body.bonusGoldCoins !== undefined) {
+      const baseG = Math.max(0, Math.floor(Number(body.baseGoldCoins ?? existing.baseCoins) || 0));
+      const bonusG = Math.max(0, Math.floor(Number(body.bonusGoldCoins ?? existing.bonusCoins) || 0));
+      existing.baseCoins = baseG;
+      existing.bonusCoins = bonusG;
+      existing.coins = baseG + bonusG;
+    }
+    if (body.baseSilverCoins !== undefined || body.bonusSilverCoins !== undefined) {
+      const baseS = Math.round(Math.max(0, Number(body.baseSilverCoins ?? existing.baseSilverCoins) || 0) * 100) / 100;
+      const bonusS = Math.round(Math.max(0, Number(body.bonusSilverCoins ?? existing.bonusSilverCoins) || 0) * 100) / 100;
+      existing.baseSilverCoins = baseS;
+      existing.bonusSilverCoins = bonusS;
+      existing.silverCoins = Math.round((baseS + bonusS) * 100) / 100;
+    }
+    if (body.adFree !== undefined) existing.adFree = Boolean(body.adFree);
+    if (body.adFreeDays !== undefined) {
+      existing.adFreeDays = existing.adFree ? Math.max(1, Math.floor(Number(body.adFreeDays) || 30)) : 0;
+    }
+    if (body.badge !== undefined) existing.badge = String(body.badge).trim();
+    if (body.sortOrder !== undefined) existing.sortOrder = Math.floor(Number(body.sortOrder) || 0);
+    if (body.active !== undefined) existing.active = Boolean(body.active);
+
+    await existing.save();
+    invalidateCatalogCache();
+    res.json({ id: String(existing._id), ...existing.toObject() });
+  } catch (err) {
+    console.error('Update plan error:', err);
+    res.status(500).json({ error: 'Failed to update plan' });
+  }
+});
+
+router.delete('/plans/:id', requirePermission('payments'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid plan ID' });
+    const { CoinPackage } = getAdminModels();
+    const deleted = await CoinPackage.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'Plan not found' });
+    invalidateCatalogCache();
+    res.json({ deleted: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete plan' });
+  }
+});
+
+/**
+ * =========================
+ * MONETIZATION: DYNAMIC SILVER COIN REWARD PROVIDERS
+ * =========================
+ */
+router.get('/reward-providers', requirePermission('payments'), async (req, res) => {
+  try {
+    const { RewardProvider } = getAdminModels();
+    const list = await RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1 }).lean();
+    res.json(
+      list.map((p) => ({
+        id: String(p._id),
+        name: p.name,
+        slug: p.slug,
+        shortUrl: p.shortUrl || '',
+        apiEndpoint: p.apiEndpoint || '',
+        apiKeyConfigured: Boolean(p.apiKey),
+        silverReward: Math.round((Number(p.silverReward) || 0) * 100) / 100,
+        verificationMethod: p.verificationMethod || 'redirect_return',
+        verificationDurationSec: p.verificationDurationSec || 15,
+        cooldownMinutes: p.cooldownMinutes ?? 720,
+        dailyClaimLimit: p.dailyClaimLimit ?? 1,
+        displayOrder: p.displayOrder ?? 0,
+        active: Boolean(p.active),
+        totalSuccessClaims: p.totalSuccessClaims || 0,
+        totalFailedClaims: p.totalFailedClaims || 0,
+      }))
+    );
+  } catch {
+    res.status(500).json({ error: 'Failed to load reward providers' });
+  }
+});
+
+router.post('/reward-providers', requirePermission('payments'), async (req, res) => {
+  try {
+    const { RewardProvider } = getAdminModels();
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    const silverReward = Math.round(Number(body.silverReward) * 100) / 100;
+    if (!name || !Number.isFinite(silverReward) || silverReward < 0.01) {
+      return res.status(400).json({ error: 'Provider name and valid Silver Coin reward (>= 0.01) are required.' });
+    }
+    const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'provider';
+    const slug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
+    const created = await RewardProvider.create({
+      name,
+      slug,
+      shortUrl: String(body.shortUrl || '').trim(),
+      apiEndpoint: String(body.apiEndpoint || '').trim(),
+      apiKey: String(body.apiKey || '').trim(),
+      silverReward,
+      verificationMethod: ['redirect_return', 'api_callback', 'postback'].includes(body.verificationMethod)
+        ? body.verificationMethod
+        : 'redirect_return',
+      verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(body.verificationDurationSec) || 15))),
+      cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(body.cooldownMinutes ?? 720)))),
+      dailyClaimLimit: Math.min(100, Math.max(1, Math.floor(Number(body.dailyClaimLimit ?? 1)))),
+      displayOrder: Math.floor(Number(body.displayOrder) || 0),
+      active: Boolean(body.active),
+    });
+    invalidateCatalogCache();
+    res.status(201).json({ id: String(created._id), name: created.name, slug: created.slug });
+  } catch (err) {
+    console.error('Create reward provider error:', err);
+    res.status(500).json({ error: 'Failed to create reward provider' });
+  }
+});
+
+router.put('/reward-providers/:id', requirePermission('payments'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid provider ID' });
+    const { RewardProvider } = getAdminModels();
+    const doc = await RewardProvider.findById(req.params.id);
+    if (!doc) return res.status(404).json({ error: 'Reward provider not found' });
+
+    const body = req.body || {};
+    if (body.name !== undefined) doc.name = String(body.name).trim() || doc.name;
+    if (body.shortUrl !== undefined) doc.shortUrl = String(body.shortUrl).trim();
+    if (body.apiEndpoint !== undefined) doc.apiEndpoint = String(body.apiEndpoint).trim();
+    if (body.apiKey !== undefined && String(body.apiKey).trim()) {
+      doc.apiKey = String(body.apiKey).trim();
+    }
+    if (body.silverReward !== undefined) {
+      const val = Math.round(Number(body.silverReward) * 100) / 100;
+      if (!Number.isFinite(val) || val < 0.01) {
+        return res.status(400).json({ error: 'Silver Coin reward must be at least 0.01' });
+      }
+      doc.silverReward = val;
+    }
+    if (body.verificationMethod !== undefined && ['redirect_return', 'api_callback', 'postback'].includes(body.verificationMethod)) {
+      doc.verificationMethod = body.verificationMethod;
+    }
+    if (body.verificationDurationSec !== undefined) {
+      doc.verificationDurationSec = Math.min(180, Math.max(5, Math.floor(Number(body.verificationDurationSec) || 15)));
+    }
+    if (body.cooldownMinutes !== undefined) {
+      doc.cooldownMinutes = Math.min(10080, Math.max(0, Math.floor(Number(body.cooldownMinutes) || 0)));
+    }
+    if (body.dailyClaimLimit !== undefined) {
+      doc.dailyClaimLimit = Math.min(100, Math.max(1, Math.floor(Number(body.dailyClaimLimit) || 1)));
+    }
+    if (body.displayOrder !== undefined) doc.displayOrder = Math.floor(Number(body.displayOrder) || 0);
+    if (body.active !== undefined) doc.active = Boolean(body.active);
+
+    await doc.save();
+    invalidateCatalogCache();
+    res.json({ id: String(doc._id), updated: true });
+  } catch (err) {
+    console.error('Update reward provider error:', err);
+    res.status(500).json({ error: 'Failed to update reward provider' });
+  }
+});
+
+router.delete('/reward-providers/:id', requirePermission('payments'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid provider ID' });
+    const { RewardProvider } = getAdminModels();
+    const deleted = await RewardProvider.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'Reward provider not found' });
+    invalidateCatalogCache();
+    res.json({ deleted: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete reward provider' });
+  }
+});
+
+router.post('/reward-providers/:id/test', requirePermission('payments'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid provider ID' });
+    const { RewardProvider } = getAdminModels();
+    const doc = await RewardProvider.findById(req.params.id).lean();
+    if (!doc) return res.status(404).json({ error: 'Reward provider not found' });
+    const hasShortUrl = /^https?:\/\//i.test(String(doc.shortUrl || ''));
+    const hasApi = Boolean(doc.apiEndpoint && doc.apiKey);
+    res.json({
+      ok: hasShortUrl || hasApi,
+      hasShortUrl,
+      hasApi,
+      silverReward: doc.silverReward,
+      message:
+        hasShortUrl || hasApi
+          ? `Configuration looks valid for ${doc.name} (${doc.silverReward} Silver Coins).`
+          : `Missing valid Shortener URL or API Endpoint/Key for ${doc.name}.`,
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to test provider configuration' });
+  }
+});
+
+/**
+ * PUT /api/admin/ad-settings
+ * Updates Adsterra optimization flags (banners, Social Bar, Popunder 24h cap, Native below player).
+ */
+router.put('/ad-settings', requirePermission('payments'), async (req, res) => {
+  try {
+    const { PaymentConfig } = getAdminModels();
+    const body = req.body || {};
+    const update = {};
+    if (body.bannersDisabled !== undefined) update.bannersDisabled = Boolean(body.bannersDisabled);
+    if (body.socialBarEnabled !== undefined) update.socialBarEnabled = Boolean(body.socialBarEnabled);
+    if (body.popunderEnabled !== undefined) update.popunderEnabled = Boolean(body.popunderEnabled);
+    if (body.popunderIntervalHours !== undefined) {
+      update.popunderIntervalHours = Math.min(168, Math.max(1, Number(body.popunderIntervalHours) || 24));
+    }
+    if (body.nativeBannerBelowPlayer !== undefined) {
+      update.nativeBannerBelowPlayer = Boolean(body.nativeBannerBelowPlayer);
+    }
+    await PaymentConfig.findOneAndUpdate(
+      { key: 'default' },
+      { $setOnInsert: { key: 'default' }, $set: update },
+      { upsert: true }
+    );
+    invalidateCatalogCache();
+    res.json({ ok: true, ...update });
+  } catch {
+    res.status(500).json({ error: 'Failed to update advertisement settings' });
+  }
+});
+
 router.get('/payment-config', async (req, res) => {
   try {
     const { PaymentConfig } = getAdminModels();
@@ -2613,6 +2937,12 @@ router.get('/payment-config', async (req, res) => {
         doc?.adCooldownMinutes3 ?? Math.round(Number(doc?.adCycleCooldownHours ?? 12) * 60)
       ),
       adDailyLimit: Number(doc?.adDailyLimit) || 6,
+      bannersDisabled: doc?.bannersDisabled !== undefined ? Boolean(doc.bannersDisabled) : true,
+      socialBarEnabled: doc?.socialBarEnabled !== undefined ? Boolean(doc.socialBarEnabled) : false,
+      popunderEnabled: doc?.popunderEnabled !== undefined ? Boolean(doc.popunderEnabled) : true,
+      popunderIntervalHours: Number(doc?.popunderIntervalHours) || 24,
+      nativeBannerBelowPlayer:
+        doc?.nativeBannerBelowPlayer !== undefined ? Boolean(doc.nativeBannerBelowPlayer) : true,
       envSecrets: { ...getCashfreeEnvStatus(), ...getRazorpayEnvStatus() },
     });
   } catch {
