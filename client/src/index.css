@@ -448,36 +448,73 @@ html.light ::-webkit-scrollbar-track {
   background: #000;
 }
 
-/* Separate controls stay outside the cropped 16:9 picture. */
-.dt-drive-settings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  padding: 6px 10px;
-  background: #0b1020;
-  font-size: 13px;
-}
-.dt-drive-settings :is(label, button) {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  font-weight: 600;
-}
-.dt-drive-settings :is(label, select, option, button, output, span) {
-  color: #f1f5ff !important;
-}
-.dt-drive-settings :is(select, option, button) {
+.google-drive-player-container { container-type: inline-size; }
+.google-drive-player-container:fullscreen { width: 100%; height: 100%; border-radius: 0; }
+.drive-controls {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 22px 1.5% 4px;
+  background: linear-gradient(transparent, #000b 36%, #000e);
+  transition: opacity .18s;
+  pointer-events: none;
   color-scheme: dark;
-  background: #192743 !important;
-  border: 1px solid #5277ab;
-  padding: 0 8px;
-  border-radius: 10px;
-  min-height: 44px;
 }
-.dt-drive-settings output { font-variant-numeric: tabular-nums; margin-right: auto; }
-.dt-drive-settings span { width: 100%; }
-@media (max-width: 460px) {
-  .dt-drive-settings output { order: 3; width: 100%; }
-  .dt-drive-settings { justify-content: space-between; }
+.drive-controls[data-hidden="true"] { opacity: 0; }
+.drive-controls[data-hidden="false"] > div { pointer-events: auto; }
+.drive-track, .drive-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.drive-track {
+  padding: 0 5px;
+  font: 12px/1.2 system-ui;
+  font-variant-numeric: tabular-nums;
+  gap: 10px;
+}
+.drive-track input { min-width: 0; flex: 1; height: 28px; accent-color: #d4ff24; cursor: pointer; }
+.google-drive-player-container .drive-controls :is(button, span, select, option, b, svg),
+.google-drive-player-container .drive-note { color: white !important; }
+.drive-actions button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 42px;
+  flex: 0 1 44px;
+  border-radius: 8px;
+}
+.drive-actions button:hover { background: #ffffff24; }
+.drive-actions svg { width: 22px; height: 22px; }
+.drive-actions b { position: absolute; font: 700 9px/1 system-ui; top: 50%; transform: translateY(-40%); }
+.google-drive-player-container .drive-actions :is(select, option) {
+  background: #151b2a !important;
+  font: 600 13px system-ui;
+  border: 1px solid #ffffff45 !important;
+  border-radius: 8px;
+  width: 72px;
+  padding: 0 4px;
+  height: 36px;
+  cursor: pointer;
+}
+.google-drive-player-container .drive-actions select:first-of-type {
+  width: 92px;
+  margin-left: auto;
+  color: #d4ff24 !important;
+}
+.drive-note {
+  position: absolute;
+  inset: 4% 5% auto;
+  text-align: center;
+  padding: 5px;
+  background: #090e19e6;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.drive-note button { padding: 4px 10px; text-decoration: underline; }
+@container (max-width: 390px) {
+  .drive-actions { gap: 1px; }
+  .google-drive-player-container .drive-actions select { width: 60px; padding: 0; font-size: 11px; }
+  .google-drive-player-container .drive-actions select:first-of-type { width: 72px; }
+  .drive-actions svg { width: 20px; }
 }
