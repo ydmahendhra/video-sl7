@@ -332,6 +332,14 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
     }
 
     const playback = await buildPlaybackPayload(episode, Episode);
+    if (playback.videoProvider === 'direct' && playback.videoId) {
+      const choices = require('../utils/driveVariants').variants(episode);
+      if (choices.length) {
+        playback.sources = choices.map(({ quality }) => ({
+          quality, url: '/api/episodes/' + episode._id + '/drive?quality=' + quality,
+        }));
+      }
+    }
     res.json({
       allowed: true,
       unlocked: Boolean(accessCheck.unlocked),

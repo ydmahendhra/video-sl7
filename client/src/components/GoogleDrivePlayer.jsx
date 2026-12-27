@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, RotateCcw } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Settings, RotateCcw } from 'lucide-react';
 
 export function extractGoogleDriveFileId(rawUrl) {
   const input = String(rawUrl || '').trim();
@@ -24,112 +24,103 @@ export function extractGoogleDriveFileId(rawUrl) {
 }
 
 export default function GoogleDrivePlayer({
-  episodeId = '',
-  videoUrl = '',
-  poster = '',
-  initialTime = 0,
-  onProgress,
-  onEnded,
+  episodeId = '', videoUrl = '', sources = [], poster = '', initialTime = 0, onProgress, onEnded,
 }) {
   const videoRef = useRef(null);
-  const lastProgressAtRef = useRef(0);
-  const endedSentRef = useRef(false);
-  const [error, setError] = useState('');
-  const [retryKey, setRetryKey] = useState(0);
+  const lastProgress = useRef(0);
+  const restore = useRef({ time: initialTime, playing: false, rate: 1, muted: false, volume: 1 });
+  const [quality, setQuality] = useState('Original');
+  const [attempt, setAttempt] = useState(0);
+  const [dimensions, setDimensions] = useState('');
+  const [notice, setNotice] = useState('');
+  const [rate, setRate] = useState(1);
+  const [failed, setFailed] = useState(false);
+  const choices = ['Original', ...['1080p', '720p', '480p', '360p'].filter(q =>
+    sources.length > 1 && sources.some(s => s.quality === q))];
+  const previewId = extractGoogleDriveFileId(videoUrl);
+  const src = episodeId
+    ? `/api/episodes/${encodeURIComponent(episodeId)}/drive?quality=${quality}&r=${attempt}`
+    : previewId ? '/api/media/stream/' + previewId : videoUrl;
 
-  const streamSrc = episodeId
-    ? `/api/episodes/${encodeURIComponent(episodeId)}/drive${retryKey > 0 ? `?r=${retryKey}` : ''}`
-    : videoUrl;
+  function switchTo(next, message = '') {
+    const v = videoRef.current;
+    if (v && v.readyState >= 1 && !v.error) {
+      restore.current = { time: v.currentTime, playing: !v.paused, rate: v.playbackRate,
+        volume: v.volume, muted: v.muted };
+      v.pause();
+    }
+    setDimensions('');
+    setNotice(message);
+    setFailed(false);
+    setQuality(next);
+    setAttempt(n => n + 1);
+  }
 
-  useEffect(() => {
-    setError('');
-    endedSentRef.current = false;
-    const video = videoRef.current;
-    return () => {
-      if (video) {
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-      }
-    };
-  }, [streamSrc]);
-
-  if (!streamSrc || error) {
-    return (
-      <div className="google-drive-player-container flex flex-col items-center justify-center p-6 text-center">
-        <AlertCircle className="mb-3 h-10 w-10 text-amber-400" />
-        <p className="font-display text-base font-bold text-white sm:text-lg">
-          Google Drive Video Unavailable
-        </p>
-        <p className="mt-1.5 max-w-md text-xs text-[#8496B8]">
-          {error || 'Unable to load this episode stream. Please check access and retry.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setError('');
-            setRetryKey((k) => k + 1);
-          }}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-5 py-2 text-xs font-bold text-white hover:bg-[#1045A1]"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Retry Playback
-        </button>
-      </div>
-    );
+  function unavailable() {
+    if (quality !== 'Original') {
+      switchTo('Original', quality + ' unavailable. Using Original.');
+    } else {
+      setFailed(true);
+      setNotice('Unable to load this video. Check Drive access or retry.');
+    }
   }
 
   return (
-    <div className="google-drive-player-container">
-      <video
-        ref={videoRef}
-        id="google-drive-player"
-        src={streamSrc}
-        poster={poster || undefined}
-        controls
-        playsInline
-        preload="metadata"
-        controlsList="nodownload"
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          background: '#000',
-          display: 'block',
-        }}
-        onLoadedMetadata={(e) => {
-          const v = e.currentTarget;
-          if (initialTime > 0 && Number.isFinite(v.duration) && initialTime < v.duration) {
-            try {
-              v.currentTime = initialTime;
-            } catch {
-              // ignore seek error before ready
+    <div className="w-full min-w-0 overflow-hidden rounded-xl bg-[#0B1020]">
+      <div className="google-drive-player-container">
+        <video key={src} ref={videoRef} id="google-drive-player" src={src}
+          poster={poster || undefined} controls playsInline preload="metadata" controlsList="nodownload"
+          onLoadedMetadata={e => {
+            const v = e.currentTarget;
+            const saved = restore.current;
+            setDimensions(v.videoWidth + ' × ' + v.videoHeight);
+            v.playbackRate = saved.rate;
+            v.muted = saved.muted;
+            v.volume = saved.volume;
+            if (saved.time > 0 && saved.time < v.duration) v.currentTime = saved.time;
+            if (saved.playing) v.play().catch(() => {
+              if (v === videoRef.current) setNotice('Tap Play to resume.');
+            });
+          }}
+          onRateChange={e => setRate(e.currentTarget.playbackRate)}
+          onTimeUpdate={e => {
+            const v = e.currentTarget;
+            if (v.readyState >= 1 && Date.now() - lastProgress.current >= 4000) {
+              lastProgress.current = Date.now();
+              onProgress?.(v.currentTime, v.duration);
             }
-          }
-        }}
-        onTimeUpdate={(e) => {
-          const v = e.currentTarget;
-          if (v.readyState < 1) return;
-          const now = Date.now();
-          if (now - lastProgressAtRef.current >= 4000 && typeof onProgress === 'function') {
-            lastProgressAtRef.current = now;
-            onProgress(v.currentTime, v.duration);
-          }
-        }}
-        onEnded={(e) => {
-          const v = e.currentTarget;
-          if (!endedSentRef.current) {
-            endedSentRef.current = true;
-            if (typeof onProgress === 'function' && Number.isFinite(v.duration)) {
-              onProgress(v.duration, v.duration);
-            }
+          }}
+          onEnded={e => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d)) onProgress?.(d, d);
             onEnded?.();
-          }
-        }}
-        onError={() => {
-          setError('Unable to stream this Google Drive video. Check permissions or retry.');
-        }}
-      />
+          }}
+          onError={unavailable}
+        />
+      </div>
+      <div className="dt-drive-settings">
+        <label><Settings size={16} aria-hidden="true" /> Quality
+          <select aria-label="Video quality" value={quality} onChange={e => switchTo(e.target.value)}>
+            {choices.map(q => <option key={q}>{q}</option>)}
+          </select>
+        </label>
+        <output aria-label="Decoded dimensions">{dimensions}</output>
+        <label>Speed
+          <select aria-label="Playback speed" value={rate} onChange={e => {
+            const speed = Number(e.target.value);
+            restore.current.rate = speed;
+            videoRef.current.playbackRate = speed;
+            setRate(speed);
+          }}>
+            {[...new Set([0.5, 0.75, 1, 1.25, 1.5, 2, rate])].map(x =>
+              <option key={x} value={x}>{x}×</option>)}
+          </select>
+        </label>
+        {notice && <span role="status">{notice}</span>}
+        {failed && <button type="button" onClick={() => switchTo('Original')}>
+          <RotateCcw size={16} /> Retry
+        </button>}
+      </div>
     </div>
   );
 }

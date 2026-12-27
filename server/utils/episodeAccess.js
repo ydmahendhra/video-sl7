@@ -3,7 +3,7 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { resolveAccountFromReq } = require('../middleware/auth');
 const { resolveItemCoinRequirement, extractUserCoinBalances } = require('./coinService');
-const { extractDriveFileIdFromUrl } = require('./googleDrive');
+const { selectVariant } = require('./driveVariants');
 
 function parseCookiesHeader(cookieHeader) {
   const cookies = {};
@@ -106,12 +106,8 @@ async function resolveEpisode(request, episodeId) {
     return null;
   }
 
-  const fileId =
-    extractDriveFileIdFromUrl(episode.videoUrl || episode.sources?.[0]?.url || episode.embedUrl) ||
-    (provider === 'direct' && /^[\w-]{10,128}$/.test(String(episode.videoId || ''))
-      ? String(episode.videoId)
-      : '');
-
+  const variant = selectVariant(episode, request.url);
+  const fileId = variant?.id;
   if (!fileId) {
     return null;
   }
@@ -127,6 +123,7 @@ async function resolveEpisode(request, episodeId) {
   return {
     provider: 'gdrive',
     fileId,
+    resourceKey: new URL(variant.url || '/', 'https://local.invalid').searchParams.get('resourcekey'),
     allowed: Boolean(access?.allowed),
   };
 }

@@ -343,6 +343,8 @@ export default function VideoPlayer({
     return (
       <div className="w-full min-w-0">
         <GoogleDrivePlayer
+          key={episodeId}
+          sources={sources}
           episodeId={episodeId}
           videoUrl={rawUrl}
           poster={poster}

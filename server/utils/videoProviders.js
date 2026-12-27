@@ -297,6 +297,16 @@ async function processVideoInput(body = {}) {
     }
     const primaryUrl = directSources[0].url;
     const driveId = extractDriveFileIdFromUrl(rawUrl) || extractDriveFileIdFromUrl(primaryUrl) || '';
+    if (driveId && directSources.length > 1) {
+      const ids = directSources.map(s => extractDriveFileIdFromUrl(s.url));
+      const labels = directSources.slice(1).map(s => s.quality);
+      const { sizes } = require('./driveVariants');
+      if (ids[0] !== driveId || ids.some(id => !id) || new Set(ids).size !== ids.length ||
+          labels.some(q => !sizes.includes(q)) || new Set(labels).size !== labels.length) {
+        return { ok: false, error: 'Use a distinct Google Drive file for each resolution.' };
+      }
+      directSources[0].quality = 'Original';
+    }
     const streamUrl = driveId ? buildGoogleDriveStreamUrl(rawUrl || primaryUrl, driveId) : primaryUrl;
     return {
       ok: true,

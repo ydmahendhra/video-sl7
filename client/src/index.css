@@ -447,3 +447,37 @@ html.light ::-webkit-scrollbar-track {
   object-fit: contain;
   background: #000;
 }
+
+/* Separate controls stay outside the cropped 16:9 picture. */
+.dt-drive-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 6px 10px;
+  background: #0b1020;
+  font-size: 13px;
+}
+.dt-drive-settings :is(label, button) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+}
+.dt-drive-settings :is(label, select, option, button, output, span) {
+  color: #f1f5ff !important;
+}
+.dt-drive-settings :is(select, option, button) {
+  color-scheme: dark;
+  background: #192743 !important;
+  border: 1px solid #5277ab;
+  padding: 0 8px;
+  border-radius: 10px;
+  min-height: 44px;
+}
+.dt-drive-settings output { font-variant-numeric: tabular-nums; margin-right: auto; }
+.dt-drive-settings span { width: 100%; }
+@media (max-width: 460px) {
+  .dt-drive-settings output { order: 3; width: 100%; }
+  .dt-drive-settings { justify-content: space-between; }
+}

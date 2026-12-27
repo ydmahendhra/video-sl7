@@ -1495,6 +1495,8 @@ router.get('/episodes/:donghuaId', async (req, res) => {
       list.map((ep) => ({
         ...serializeEpisodeMeta(ep),
         videoUrl: ep.videoUrl || '',
+        sources: ep.sources || [],
+        driveJob: ep.driveJob || 'idle',
         embedUrl: ep.embedUrl || '',
       }))
     );
@@ -1561,6 +1563,8 @@ router.post('/episodes', async (req, res) => {
       videoUrl: videoResult.videoUrl,
       embedUrl: videoResult.embedUrl,
       sources: videoResult.sources,
+      driveJob: req.body.queueDrive === true && videoResult.videoProvider === 'direct' &&
+        videoResult.videoId ? 'queued' : 'idle',
     });
 
     const count = await Episode.countDocuments({ donghuaId: donghua._id });
@@ -1636,9 +1640,25 @@ router.put('/episodes/:id', async (req, res) => {
       updates.videoUrl = videoResult.videoUrl;
       updates.embedUrl = videoResult.embedUrl;
       updates.sources = videoResult.sources;
+      if (videoResult.videoProvider !== 'direct' || !videoResult.videoId) {
+        updates.driveJob = 'idle';
+      } else if (body.queueDrive === true) {
+        updates.driveJob = 'queued';
+      } else if (videoResult.videoId !== existing.videoId) {
+        updates.driveJob = 'idle';
+      }
     }
 
-    const updated = await Episode.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
+    if (Array.isArray(body.expectedDriveSources)) {
+      const signature = list => JSON.stringify((list || []).map(s => [s?.quality, s?.url]));
+      if (signature(existing.sources) !== signature(body.expectedDriveSources))
+        return res.status(409).json({error:'Drive versions changed. Refresh and reopen this episode.'});
+    }
+    const updated = await Episode.findOneAndUpdate(
+      { _id: existing._id, driveJob: { $ne: 'running' }, updatedAt: existing.updatedAt },
+      updates, { new: true }
+    ).lean();
+    if (!updated) return res.status(409).json({error:'Episode changed or encoding in progress. Reload and retry.'});
     await invalidateCatalogCache();
     res.json(serializeEpisodeMeta(updated));
   } catch (err) {

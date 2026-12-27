@@ -24,6 +24,8 @@ export function driveHandler(resolveEpisode, getToken, send = fetch) {
         headers: {
           Authorization: 'Bearer ' + token,
           'Accept-Encoding': 'identity',
+          ...(item.resourceKey && /^[\w-]+$/.test(item.resourceKey)
+            ? { 'X-Goog-Drive-Resource-Keys': item.fileId + '/' + item.resourceKey } : {}),
           ...(range ? { Range: range } : {}),
         },
         signal: request.signal,

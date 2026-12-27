@@ -41,7 +41,7 @@ async function getServeDrive() {
 router.get('/:episodeId/drive', async (req, res) => {
   const controller = new AbortController();
   const abortOnClose = () => controller.abort();
-  res.on('close', abortOnClose);
+  res.once('close', abortOnClose);
 
   try {
     const serveDrive = await getServeDrive();
@@ -85,8 +85,6 @@ router.get('/:episodeId/drive', async (req, res) => {
     if (!res.headersSent) {
       res.status(502).end();
     }
-  } finally {
-    res.off('close', abortOnClose);
   }
 });
 

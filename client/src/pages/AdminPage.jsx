@@ -745,6 +745,14 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         videoProvider: episodeForm.videoProvider,
         videoUrl: episodeForm.videoUrl,
       };
+      if (payload.videoProvider === 'direct' && extractGoogleDriveFileId(payload.videoUrl)) {
+        payload.queueDrive = Boolean(episodeForm.queueDrive);
+        if (editingEpisodeId) payload.expectedDriveSources = episodeForm.originalSources;
+        payload.sources = [{ quality: 'Original', url: payload.videoUrl }];
+        for (const [quality, url] of Object.entries(episodeForm.variants || {})) {
+          if (url.trim()) payload.sources.push({ quality, url: url.trim() });
+        }
+      }
       if (editingEpisodeId) {
         await api.updateEpisode(editingEpisodeId, payload);
         showNotice('success', `Updated Episode ${payload.episodeNumber}.`);
@@ -785,6 +793,12 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       coinPrice: ep.coinPrice || 10,
       videoProvider: ep.videoProvider || 'rumble',
       videoUrl: ep.videoUrl || '',
+      originalSources: ep.sources || [],
+
+      variants: Object.fromEntries((ep.sources || []).filter(s =>
+        ['360p','480p','720p','1080p'].includes(s.quality) &&
+        extractGoogleDriveFileId(s.url) !== extractGoogleDriveFileId(ep.videoUrl)
+      ).map(s => [s.quality, s.url])),
     });
   }
 
@@ -1806,13 +1820,36 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             <VideoProviderField
               provider={episodeForm.videoProvider}
               onProviderChange={(val) =>
-                setEpisodeForm({ ...episodeForm, videoProvider: val })
+                setEpisodeForm(prev => ({ ...prev, videoProvider: val }))
               }
               videoUrl={episodeForm.videoUrl}
-              onUrlChange={(val) => setEpisodeForm({ ...episodeForm, videoUrl: val })}
+              onUrlChange={(val) => setEpisodeForm(prev => ({ ...prev, videoUrl: val,
+                variants: extractGoogleDriveFileId(val) === extractGoogleDriveFileId(prev.videoUrl)
+                  ? prev.variants : {} }))}
               uploadKind="video"
               onUploadVideo={handleDriveVideoUpload}
             />
+
+            {episodeForm.videoProvider === 'direct' && extractGoogleDriveFileId(episodeForm.videoUrl) && (
+              <fieldset className="space-y-2 rounded-xl border border-slate-500/40 p-3">
+                <legend className="px-1 text-sm font-bold">Drive quality options</legend>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={Boolean(episodeForm.queueDrive)}
+                    onChange={e => setEpisodeForm({ ...episodeForm, queueDrive: e.target.checked })} />
+                  Queue missing versions on save (requires a separate FFmpeg worker)
+                </label>
+                <p className="text-xs">The main link is Original. Add different versions of the same episode below or run the conversion worker. Changing the original clears old versions.</p>
+                {['1080p', '720p', '480p', '360p'].map(q => (
+                  <label key={q} className="flex items-center gap-2 text-xs font-bold">
+                    <span className="w-12">{q}</span>
+                    <input className="min-w-0 flex-1 rounded-lg border border-slate-400 bg-white p-2 text-slate-900"
+                      placeholder="Optional Drive link" value={episodeForm.variants?.[q] || ''}
+                      onChange={e => setEpisodeForm({ ...episodeForm,
+                        variants: { ...episodeForm.variants, [q]: e.target.value } })} />
+                  </label>
+                ))}
+              </fieldset>
+            )}
 
             <button
               type="submit"
@@ -1845,6 +1882,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                       </span>
                       <span className="rounded border border-[#1558C9]/35 bg-[#1558C9]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[#1558C9]">
                         {ep.videoProvider || 'youtube'}
+                        {ep.driveJob && ep.driveJob !== "idle" ? " · " + ep.driveJob : ""}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
