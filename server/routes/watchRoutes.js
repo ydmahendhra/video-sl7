@@ -148,39 +148,30 @@ async function buildPlaybackPayload(doc, ModelToBackfill = null) {
     extractDriveFileIdFromUrl(doc.embedUrl) ||
     '';
 
-  const toStreamUrl = (url) => {
-    const id = extractDriveFileIdFromUrl(url);
-    if (!id) return url;
+  let drivePreviewUrl = '';
+  if (driveId) {
     let rk = '';
     try {
-      rk = new URL(String(url), 'https://donghuatamil.site').searchParams.get('resourcekey') || '';
+      rk =
+        new URL(String(doc.embedUrl || rawDirectUrl), 'https://donghuatamil.site').searchParams.get(
+          'resourcekey'
+        ) || '';
     } catch {
       // ignore
     }
-    return rk ? `/api/media/stream/${id}?resourcekey=${encodeURIComponent(rk)}` : `/api/media/stream/${id}`;
-  };
-
-  const normalizedSources = Array.isArray(doc.sources) && doc.sources.length > 0
-    ? doc.sources.map((s) => ({
-        quality: s.quality || 'Auto (Original)',
-        url: toStreamUrl(s.url),
-      }))
-    : driveId
-      ? [{ quality: 'Auto (Original)', url: toStreamUrl(rawDirectUrl || doc.embedUrl) }]
-      : [];
-
-  const finalVideoUrl = driveId
-    ? toStreamUrl(rawDirectUrl || doc.embedUrl)
-    : rawDirectUrl;
+    drivePreviewUrl = rk
+      ? `https://drive.google.com/file/d/${driveId}/preview?resourcekey=${encodeURIComponent(rk)}`
+      : `https://drive.google.com/file/d/${driveId}/preview`;
+  }
 
   return {
     videoProvider: 'direct',
     videoId: driveId || doc.videoId || '',
-    videoUrl: finalVideoUrl,
-    embedUrl: driveId ? '' : doc.embedUrl || '',
-    sources: normalizedSources,
+    videoUrl: drivePreviewUrl || rawDirectUrl,
+    embedUrl: drivePreviewUrl || doc.embedUrl || '',
+    sources: doc.sources || [],
     playbackError:
-      finalVideoUrl || normalizedSources.length > 0
+      drivePreviewUrl || doc.embedUrl || rawDirectUrl || (doc.sources && doc.sources.length > 0)
         ? null
         : 'No playable video source available for this item.',
   };

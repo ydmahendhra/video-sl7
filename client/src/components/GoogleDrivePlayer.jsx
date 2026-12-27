@@ -120,6 +120,7 @@ export default function GoogleDrivePlayer({ videoId = '', videoUrl = '', embedUr
         src={previewUrl}
         title={title || 'Google Drive Video Player'}
         className="h-full w-full border-0"
+        sandbox="allow-scripts allow-same-origin allow-presentation"
         allow="autoplay; fullscreen; picture-in-picture"
         allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin"
