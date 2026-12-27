@@ -725,6 +725,16 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     }
   }
 
+  const [conversion, setConversion] = useState('');
+  const conversionRef = useRef(null);
+  useEffect(() => () => conversionRef.current?.abort(), []);
+  useEffect(() => {
+    if (!conversion) return;
+    const warn = e => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [Boolean(conversion)]);
+
   async function handleEpisodeSubmit(e) {
     e.preventDefault();
     setSubmitting(true);
@@ -749,7 +759,32 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         payload.queueDrive = Boolean(episodeForm.queueDrive);
         if (editingEpisodeId) payload.expectedDriveSources = episodeForm.originalSources;
         payload.sources = [{ quality: 'Original', url: payload.videoUrl }];
-        for (const [quality, url] of Object.entries(episodeForm.variants || {})) {
+        const existing = { ...episodeForm.variants };
+        if (episodeForm.encodeHere && !payload.queueDrive) {
+          const controller = new AbortController();
+          conversionRef.current = controller;
+          setConversion('Loading encoder…');
+          const id = extractGoogleDriveFileId(payload.videoUrl);
+          const key = new URL(payload.videoUrl, location.origin).searchParams.get('resourcekey');
+          const {generate} = await import('../utils/driveEncode');
+          await generate({
+            url: '/api/media/stream/' + id + (key ? '?resourcekey=' + encodeURIComponent(key) : ''),
+            existing, report: setConversion, signal: controller.signal,
+            save: async (quality, file) => {
+              const report = n => setConversion('Uploading ' + quality + ' · ' + n + '%');
+              report(0);
+              const uploaded = await api.uploadDriveVideo(file, {
+                kind:'video', label: payload.title + ' ' + quality, onProgress: report,
+              });
+              if (!extractGoogleDriveFileId(uploaded.url)) throw Error('Missing Drive upload URL');
+              existing[quality] = uploaded.url;
+              setEpisodeForm(prev => ({...prev, variants:{...existing}}));
+            },
+          });
+          controller.signal.throwIfAborted();
+          setConversion('Saving episode…');
+        }
+        for (const [quality, url] of Object.entries(existing)) {
           if (url.trim()) payload.sources.push({ quality, url: url.trim() });
         }
       }
@@ -774,8 +809,11 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       setEpisodesList(Array.isArray(list) ? list : []);
       refreshCoreData();
     } catch (err) {
-      showNotice('error', err.message || 'Failed to save Episode');
+      showNotice('error', conversionRef.current?.signal.aborted ? 'Conversion cancelled. Episode not saved.' :
+        err.message || String(err || 'Failed to save Episode'));
     } finally {
+      conversionRef.current = null;
+      setConversion('');
       setSubmitting(false);
     }
   }
@@ -1833,12 +1871,25 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             {episodeForm.videoProvider === 'direct' && extractGoogleDriveFileId(episodeForm.videoUrl) && (
               <fieldset className="space-y-2 rounded-xl border border-slate-500/40 p-3">
                 <legend className="px-1 text-sm font-bold">Drive quality options</legend>
+                <label className="flex items-center gap-2 text-sm font-bold">
+                  <input type="checkbox" checked={Boolean(episodeForm.encodeHere)}
+                    onChange={e => setEpisodeForm({...episodeForm, encodeHere:e.target.checked, queueDrive:false})} />
+                  Generate missing qualities with FFmpeg on save
+                </label>
+                <p className="text-xs">Use desktop Chrome and keep this tab open. Smaller versions (360p, 720p, 1080p when applicable) will use extra Drive space. Original stays unchanged.</p>
+                {conversion && <dialog ref={el => { if (el && !el.open) el.showModal(); }}
+                  onCancel={e => e.preventDefault()} className="m-auto rounded-xl bg-white p-6 text-slate-900 backdrop:bg-black/70">
+                  <strong role="status">{conversion}</strong>
+                  <p className="my-3 text-sm">Keep this tab open until the episode is saved.</p>
+                  <button type="button" disabled={conversion.startsWith('Saving') || conversion.startsWith('Uploading')}
+                    onClick={() => conversionRef.current?.abort()} className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-40">Cancel</button>
+                </dialog>}
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={Boolean(episodeForm.queueDrive)}
-                    onChange={e => setEpisodeForm({ ...episodeForm, queueDrive: e.target.checked })} />
+                    onChange={e => setEpisodeForm({ ...episodeForm, queueDrive: e.target.checked, encodeHere:false })} />
                   Queue missing versions on save (requires a separate FFmpeg worker)
                 </label>
-                <p className="text-xs">The main link is Original. Add different versions of the same episode below or run the conversion worker. Changing the original clears old versions.</p>
+                <p className="text-xs">The main link is Original. Leave the links below empty for FFmpeg to generate them. Existing qualities are kept unless you change the original.</p>
                 {['1080p', '720p', '480p', '360p'].map(q => (
                   <label key={q} className="flex items-center gap-2 text-xs font-bold">
                     <span className="w-12">{q}</span>
