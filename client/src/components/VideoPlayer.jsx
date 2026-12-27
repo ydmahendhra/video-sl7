@@ -468,7 +468,9 @@ export default function VideoPlayer({
         className={
           activeFullscreen
             ? 'relative overflow-hidden bg-black opacity-100'
-            : 'video-wrapper'
+            : isGoogleDriveSource
+              ? 'video-wrapper video-wrapper--gdrive'
+              : 'video-wrapper'
         }
         style={fullscreenStageStyle}
       >
