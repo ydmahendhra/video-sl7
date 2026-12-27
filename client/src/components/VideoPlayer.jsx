@@ -325,34 +325,6 @@ export default function VideoPlayer({
     if (Array.isArray(sources) && sources.length > 0) {
       return sources
         .filter((s) => s && s.url)
-        .map((s) => ({ quality: s.quality || 'Auto (Original)', url: normalizeUrl(s.url) }));
-    }
-    const candidate = rawUrl || embedUrl;
-    const normalized = normalizeUrl(candidate);
-    return normalized ? [{ quality: 'Auto (Original)', url: normalized }] : [];
-  }, [sources, rawUrl, embedUrl]);
-
-  const resolvedDirectSources = useMemo(() => {
-    const normalizeUrl = (url) => {
-      const str = String(url || '').trim();
-      if (!str) return '';
-      if (str.startsWith('/api/media/stream/')) return str;
-      const driveId = extractGoogleDriveFileId(str);
-      if (!driveId) return str;
-      let rk = '';
-      try {
-        rk = new URL(str, 'https://donghuatamil.site').searchParams.get('resourcekey') || '';
-      } catch {
-        // ignore
-      }
-      return rk
-        ? `/api/media/stream/${driveId}?resourcekey=${encodeURIComponent(rk)}`
-        : `/api/media/stream/${driveId}`;
-    };
-
-    if (Array.isArray(sources) && sources.length > 0) {
-      return sources
-        .filter((s) => s && s.url)
         .map((s) => ({ quality: s.quality || 'Auto', url: normalizeUrl(s.url) }));
     }
     const candidate = rawUrl || embedUrl;
