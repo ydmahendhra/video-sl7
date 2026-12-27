@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { FileText, Mail, Scale, ShieldCheck, Tv } from 'lucide-react';
 
+const SUPPORT_EMAIL = 'slanime777@gmail.com';
+
 const INFO_CONTENT = {
   about: {
     title: 'About DONGHUA TAMIL',
@@ -21,9 +23,86 @@ const INFO_CONTENT = {
   privacy: {
     title: 'Privacy Policy',
     icon: ShieldCheck,
-    paragraphs: [
-      'DONGHUA TAMIL stores only essential account credentials (mobile number and salted password hash), watch history, watchlist items, comments, and subscription records needed to operate the service.',
-      'Authentication tokens are transmitted via HTTP-only cookies and are never sold or shared with unrelated parties.',
+    updated: '28 December 2026',
+    intro: 'This policy explains how Donghua Tamil uses your information when you browse, create an account, watch videos or buy coins.',
+    sections: [
+      {
+        heading: 'Your account and activity',
+        bullets: [
+          'We use your mobile number, username, email if provided, and sign-in information to identify your account and help you recover access. We store a password hash for password sign-in and a Google account identifier if you use Google sign-in.',
+          'Profile details you provide may include a name, photo, bio, language, date of birth, gender and address. Other viewers may see your display name, avatar and public comments.',
+          'We use viewing progress, favourites, unlocks and watch history to resume playback and show your library.',
+        ],
+      },
+      {
+        heading: 'Payments, coins and rewards',
+        paragraphs: [
+          'We share order details and available contact information, including your name, phone number and email, with Razorpay to process payments. You enter payment credentials through the payment provider or your banking app.',
+          'We keep order and payment references, amounts, payment status, wallet entries and access records to verify purchases and resolve disputes. For reward limits and fraud prevention, we may use hashed IP addresses and browser identifiers alongside ad claim records.',
+        ],
+      },
+      {
+        heading: 'Cookies and browser storage',
+        paragraphs: [
+          'We use an HTTP-only cookie to keep you signed in. Browser storage remembers settings such as theme, playback speed and video quality, and may hold a guest identifier. You can clear site data in your browser. This may sign you out or reset your preferences.',
+        ],
+      },
+      {
+        heading: 'Services that receive information',
+        paragraphs: [
+          'Hosting and database providers process information to operate the site. Embedded video players, ad networks and reward links may receive your IP address, browser details and interaction data, and may use their own cookies. Their privacy policies apply when you use their services.',
+          'We may disclose relevant records when required by law or to investigate misuse.',
+        ],
+      },
+      {
+        heading: 'Retention and your choices',
+        paragraphs: [
+          'We use account and activity records to provide your account features. Some payment and security records may need to be retained after account closure for accounting, fraud prevention, dispute resolution or legal obligations.',
+          'To request access, correction or deletion, or to raise a privacy concern, email us with your username and request. We may need to verify your identity. Never send a password or one-time code. We will publish policy updates here with a revised date.',
+        ],
+      },
+    ],
+  },
+  refund: {
+    title: 'Refund & Cancellation Policy',
+    icon: Scale,
+    updated: '28 December 2026',
+    intro: 'This policy covers Gold Coins and combo packages purchased on Donghua Tamil, including any Silver Coins or ad-free access included in the package.',
+    sections: [
+      {
+        heading: 'Cancelling an unpaid order',
+        paragraphs: [
+          'Before authorising payment, close the payment window and select Cancel Payment on the pending order. If you already approved the payment, check your wallet and bank status first. Closing checkout does not reverse a bank debit.',
+        ],
+      },
+      {
+        heading: 'Completed purchases',
+        paragraphs: [
+          'Digital purchases are generally non-refundable once coins have been credited or used. Coins cannot be exchanged for cash. You can still report incorrect charges or missing benefits. This policy does not limit your mandatory rights under Indian law.',
+        ],
+      },
+      {
+        heading: 'When to contact us',
+        bullets: [
+          'Money deducted but no coins or ad-free access? Check your wallet and order status before paying again. If the benefit is missing, send us the payment reference.',
+          'Charged twice for the same purchase? Send both transaction references so we can check for a duplicate charge.',
+          'Payment failed or is still pending? A bank debit may reverse separately. Check with your bank or UPI app and report any unresolved debit to us.',
+        ],
+      },
+      {
+        heading: 'How to request a review',
+        paragraphs: [
+          'Email us with your username, package, purchase date, amount, order ID and payment or UPI reference if available. Describe what went wrong. Do not send your UPI PIN, OTP, password, CVV or full card number.',
+          'We check the payment and wallet records to determine whether a credit correction, delivery of missing benefits or a refund is appropriate.',
+        ],
+      },
+      {
+        heading: 'Where and when a refund arrives',
+        paragraphs: [
+          'Approved refunds go back to the original payment method. After a normal refund is initiated, Razorpay estimates 3–5 working days for processing, followed by about 5–7 working days for the bank to credit the account. Timing varies by bank and payment method. These estimates exclude the time to review your request.',
+          'If a refund is overdue, contact us with the order ID and use the refund reference, if available, to follow up with your bank.',
+        ],
+      },
     ],
   },
   dmca: {
@@ -256,6 +335,9 @@ export default function InfoPage({ type = 'about' }) {
           <Icon className="h-6 w-6" />
         </div>
         <h1 className="font-display text-3xl font-extrabold text-white">{info.title}</h1>
+        {info.updated && (
+          <p className="mt-2 text-xs text-[#94A3C0]">Last updated {info.updated}</p>
+        )}
         {info.intro && (
           <p className="mt-4 text-sm leading-relaxed text-[#CBD5E8]">{info.intro}</p>
         )}
@@ -288,6 +370,25 @@ export default function InfoPage({ type = 'about' }) {
               <p key={idx}>{text}</p>
             ))}
           </div>
+        )}
+        {info.updated && (
+          <section className="mt-6 rounded-xl border border-[#1C2640] bg-[#111624] p-4 text-sm">
+            <h2 className="font-bold text-white">
+              {type === 'refund' ? 'Payment support' : 'Privacy requests'}
+            </h2>
+            <a className="mt-2 inline-block break-all font-semibold text-[#6DA2FF] underline underline-offset-4"
+              href={`mailto:${SUPPORT_EMAIL}?subject=${type === 'refund' ? 'Payment%20review' : 'Privacy%20request'}`}>
+              {SUPPORT_EMAIL}
+            </a>
+            <div className="mt-4 flex flex-wrap gap-4 text-[#CBD5E8] underline">
+              <Link to="/terms">Terms of Service</Link>
+              {type === 'refund' ? (
+                <a href="https://razorpay.com/docs/payments/refunds/normal/">Razorpay refund timelines</a>
+              ) : (
+                <Link to="/refund">Refund &amp; Cancellation Policy</Link>
+              )}
+            </div>
+          </section>
         )}
         <div className="mt-8">
           <Link

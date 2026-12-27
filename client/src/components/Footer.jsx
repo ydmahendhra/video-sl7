@@ -128,6 +128,11 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/refund" className="text-blue-200 transition hover:text-white">
+                  Refund &amp; Cancellation Policy
+                </Link>
+              </li>
+              <li>
                 <Link to="/terms" className="text-blue-200 transition hover:text-white">
                   Terms of Service
                 </Link>

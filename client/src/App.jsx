@@ -381,6 +381,7 @@ export default function App() {
             <Route path="/about" element={<InfoPage type="about" />} />
             <Route path="/contact" element={<InfoPage type="contact" />} />
             <Route path="/privacy" element={<InfoPage type="privacy" />} />
+            <Route path="/refund" element={<InfoPage type="refund" />} />
             <Route path="/dmca" element={<InfoPage type="dmca" />} />
             <Route path="/terms" element={<InfoPage type="terms" />} />
 
