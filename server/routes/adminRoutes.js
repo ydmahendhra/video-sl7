@@ -1496,6 +1496,7 @@ router.get('/episodes/:donghuaId', async (req, res) => {
         ...serializeEpisodeMeta(ep),
         videoUrl: ep.videoUrl || '',
         embedUrl: ep.embedUrl || '',
+        driveSources: ep.driveSources || null,
       }))
     );
   } catch {
@@ -1546,6 +1547,24 @@ router.post('/episodes', async (req, res) => {
       });
     }
 
+    let driveSources = null;
+    if (videoResult.videoProvider === 'direct') {
+      const { mergeSources } = await import('../utils/sources.mjs');
+      const edits =
+        req.body?.qualities && typeof req.body.qualities === 'object'
+          ? req.body.qualities
+          : videoResult.videoId
+            ? { Original: videoResult.videoId }
+            : {};
+      if (Object.keys(edits).some((k) => edits[k])) {
+        try {
+          driveSources = mergeSources({}, edits);
+        } catch (srcErr) {
+          return res.status(400).json({ error: srcErr.message || 'Invalid Google Drive sources.' });
+        }
+      }
+    }
+
     const created = await Episode.create({
       donghuaId: donghua._id,
       donghuaSlug: donghua.slug,
@@ -1561,6 +1580,7 @@ router.post('/episodes', async (req, res) => {
       videoUrl: videoResult.videoUrl,
       embedUrl: videoResult.embedUrl,
       sources: videoResult.sources,
+      driveSources,
     });
 
     const count = await Episode.countDocuments({ donghuaId: donghua._id });
@@ -1619,11 +1639,33 @@ router.put('/episodes/:id', async (req, res) => {
 
     if (
       String(body.videoUrl || '').trim() ||
-      (Array.isArray(body.sources) && body.sources.length > 0)
+      (Array.isArray(body.sources) && body.sources.length > 0) ||
+      (body.qualities && typeof body.qualities === 'object')
     ) {
+      const nextProvider = body.videoProvider || existing.videoProvider;
+      let mergedDriveSources = existing.driveSources || null;
+      let primaryDriveUrl = body.videoUrl !== undefined ? body.videoUrl : existing.videoUrl;
+
+      if (nextProvider === 'direct' && body.qualities && typeof body.qualities === 'object') {
+        const { mergeSources, selectSource } = await import('../utils/sources.mjs');
+        const previous =
+          existing.driveSources && typeof existing.driveSources === 'object'
+            ? existing.driveSources
+            : existing.videoId
+              ? { Original: existing.videoId }
+              : {};
+        try {
+          mergedDriveSources = mergeSources(previous, body.qualities);
+          const pick = selectSource(mergedDriveSources, '');
+          primaryDriveUrl = `https://drive.google.com/file/d/${pick.fileId}/view`;
+        } catch (srcErr) {
+          return res.status(400).json({ error: srcErr.message || 'Invalid Google Drive sources.' });
+        }
+      }
+
       const videoResult = await processVideoInput({
-        videoProvider: body.videoProvider || existing.videoProvider,
-        videoUrl: body.videoUrl !== undefined ? body.videoUrl : existing.videoUrl,
+        videoProvider: nextProvider,
+        videoUrl: primaryDriveUrl,
         sources: body.sources !== undefined ? body.sources : existing.sources,
       });
 
@@ -1636,6 +1678,10 @@ router.put('/episodes/:id', async (req, res) => {
       updates.videoUrl = videoResult.videoUrl;
       updates.embedUrl = videoResult.embedUrl;
       updates.sources = videoResult.sources;
+      if (videoResult.videoProvider === 'direct' && mergedDriveSources) {
+        updates.driveSources = mergedDriveSources;
+        updates.driveVersion = (Number(existing.driveVersion) || 0) + 1;
+      }
     }
 
     const updated = await Episode.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
