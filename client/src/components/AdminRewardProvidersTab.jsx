@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Edit3, PlusCircle, Trash2 } from 'lucide-react';
+import { Coins, Edit3, PlusCircle, Save, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 
 const EMPTY_PROVIDER = {
   name: '',
   shortUrl: '',
-  apiEndpoint: '',
-  apiKey: '',
-  secretKey: '',
-  callbackUrl: '',
   silverReward: 5,
-  verificationMethod: 'redirect_return',
-  verificationDurationSec: 15,
-  cooldownMinutes: 720,
-  dailyClaimLimit: 1,
-  displayOrder: 1,
-  active: false,
+  active: true,
 };
 
 export default function AdminRewardProvidersTab({ showNotice }) {
@@ -43,13 +34,25 @@ export default function AdminRewardProvidersTab({ showNotice }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const trimmedUrl = String(form.shortUrl || '').trim();
+    if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+      showNotice?.('error', 'Redirect URL must start with http:// or https://');
+      return;
+    }
+
     setSaving(true);
     try {
+      const payload = {
+        name: form.name,
+        shortUrl: trimmedUrl,
+        silverReward: Number(form.silverReward),
+        active: Boolean(form.active),
+      };
       if (editingId) {
-        await api.updateAdminRewardProvider(editingId, form);
-        showNotice?.('success', `Updated reward provider "${form.name}".`);
+        await api.updateAdminRewardProvider(editingId, payload);
+        showNotice?.('success', `Saved changes for "${form.name}".`);
       } else {
-        await api.createAdminRewardProvider(form);
+        await api.createAdminRewardProvider(payload);
         showNotice?.('success', `Added reward provider "${form.name}".`);
       }
       setEditingId(null);
@@ -62,26 +65,21 @@ export default function AdminRewardProvidersTab({ showNotice }) {
     }
   }
 
-  async function handleTest(prov) {
-    try {
-      const res = await api.testAdminRewardProvider(prov.id);
-      showNotice?.(res.ok ? 'success' : 'error', res.message);
-    } catch (err) {
-      showNotice?.('error', err.message || 'Test failed');
-    }
-  }
+  const previewReward = Number.isFinite(Number(form.silverReward))
+    ? Math.max(0, Math.round(Number(form.silverReward) * 100) / 100)
+    : 0;
 
   return (
     <section className="space-y-6">
-      {/* Add / Edit URL Shortener Provider */}
-      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
+      {/* Add / Edit Reward Provider */}
+      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="font-display text-lg font-extrabold text-white">
-              {editingId ? 'Edit Silver Coin URL Shortener' : 'Add Silver Coin URL Shortener'}
+            <h2 className="font-display text-base font-extrabold text-white">
+              {editingId ? `Edit Provider — ${form.name}` : 'Add New Reward Advertisement'}
             </h2>
             <p className="text-xs text-[#8496B8]">
-              Supports unlimited providers and decimal Silver Coin rewards (e.g. 1.5, 3.5, 5).
+              Configure the redirect link and Silver Coin reward. API keys are managed securely via Vercel Environment Variables.
             </p>
           </div>
           {editingId && (
@@ -98,233 +96,189 @@ export default function AdminRewardProvidersTab({ showNotice }) {
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <input
-              type="text"
-              required
-              placeholder="Provider Name (e.g. VPLink)"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="url"
-              placeholder="Shortener URL (https://...)"
-              value={form.shortUrl}
-              onChange={(e) => setForm({ ...form, shortUrl: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              required
-              placeholder="Silver Coin Reward (e.g. 3.5)"
-              value={form.silverReward}
-              onChange={(e) => setForm({ ...form, silverReward: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <input
-              type="url"
-              placeholder="API Endpoint (Optional)"
-              value={form.apiEndpoint}
-              onChange={(e) => setForm({ ...form, apiEndpoint: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="password"
-              placeholder="API Key (Optional, stored server-side)"
-              value={form.apiKey}
-              onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="password"
-              placeholder="Secret Key (Optional, stored server-side)"
-              value={form.secretKey}
-              onChange={(e) => setForm({ ...form, secretKey: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="url"
-              placeholder="Callback URL (Optional)"
-              value={form.callbackUrl}
-              onChange={(e) => setForm({ ...form, callbackUrl: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <select
-              value={form.verificationMethod}
-              onChange={(e) => setForm({ ...form, verificationMethod: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            >
-              <option value="redirect_return">Redirect Return Verification</option>
-              <option value="callback">Server Callback Verification</option>
-              <option value="token">Signed Token Verification</option>
-              <option value="api_verify">Provider API Verification</option>
-            </select>
-            <input
-              type="number"
-              min={0}
-              placeholder="Cooldown (minutes)"
-              value={form.cooldownMinutes}
-              onChange={(e) => setForm({ ...form, cooldownMinutes: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="number"
-              min={1}
-              placeholder="Daily Claim Limit"
-              value={form.dailyClaimLimit}
-              onChange={(e) => setForm({ ...form, dailyClaimLimit: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="number"
-              min={0}
-              placeholder="Display Order"
-              value={form.displayOrder}
-              onChange={(e) => setForm({ ...form, displayOrder: e.target.value })}
-              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-xs font-bold text-white">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Provider Name
+              </label>
               <input
-                type="checkbox"
-                checked={form.active}
-                onChange={(e) => setForm({ ...form, active: e.target.checked })}
+                type="text"
+                required
+                placeholder="e.g. VPLink"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
               />
-              Active
-            </label>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4FF24] px-5 py-2 text-xs font-extrabold text-[#030407] hover:brightness-95"
-            >
-              <PlusCircle className="h-4 w-4" />
-              {saving ? 'Saving...' : editingId ? 'Update Provider' : 'Add Provider'}
-            </button>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Advertisement Redirect URL
+              </label>
+              <input
+                type="url"
+                placeholder="https://..."
+                value={form.shortUrl}
+                onChange={(e) => setForm({ ...form, shortUrl: e.target.value })}
+                className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <Coins className="h-3.5 w-3.5 text-slate-300" />
+                Silver Coins Per Successful Completion
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                placeholder="e.g. 1.5, 3.5, 5"
+                value={form.silverReward}
+                onChange={(e) => setForm({ ...form, silverReward: e.target.value })}
+                className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs font-bold text-[#D4FF24] focus:border-[#1558C9] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1C2640] bg-[#030407]/70 px-3.5 py-2.5">
+            <p className="text-xs text-[#CBD5E8]">
+              <span className="font-semibold text-[#8496B8]">Reward Preview:</span> User will
+              receive{' '}
+              <span className="font-extrabold text-[#D4FF24]">{previewReward} Silver Coins</span>{' '}
+              after successful verification.
+            </p>
+            <div className="flex items-center gap-4">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-white">
+                <input
+                  type="checkbox"
+                  checked={form.active}
+                  onChange={(e) => setForm({ ...form, active: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-[#1558C9]"
+                />
+                {form.active ? 'Active' : 'Inactive'}
+              </label>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4FF24] px-5 py-2 text-xs font-extrabold text-[#030407] hover:brightness-95 disabled:opacity-60"
+              >
+                {editingId ? <Save className="h-3.5 w-3.5" /> : <PlusCircle className="h-3.5 w-3.5" />}
+                {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Add Provider'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
 
-      {/* Providers List */}
-      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
-        <h3 className="mb-4 font-display text-base font-bold text-white">
-          Configured URL Shortener Providers ({providers.length})
-        </h3>
+      {/* Simple Provider Cards */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-display text-base font-bold text-white">
+            Silver Coin Reward Providers ({providers.length})
+          </h3>
+          <span className="text-[11px] text-[#8496B8]">
+            Credits Silver Coin wallet exclusively
+          </span>
+        </div>
+
         {loading ? (
           <p className="text-xs text-[#8496B8]">Loading providers...</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#1C2640] text-[11px] uppercase text-[#8496B8]">
-                <tr>
-                  <th className="px-3 py-2">Provider</th>
-                  <th className="px-3 py-2">Reward</th>
-                  <th className="px-3 py-2">Cooldown</th>
-                  <th className="px-3 py-2">Claims (OK / Fail)</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1C2640]/60 text-[#CBD5E8]">
-                {providers.map((p) => (
-                  <tr key={p.id}>
-                    <td className="px-3 py-2.5 font-bold text-white">
-                      {p.name}
-                      <div className="max-w-[200px] truncate text-[10px] font-normal text-[#8496B8]">
-                        {p.shortUrl || 'Not configured yet'}
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-normal text-[#8496B8]">
-                        <span>Order #{p.displayOrder ?? 0}</span>
-                        <span>•</span>
-                        <span>{p.verificationMethod || 'redirect_return'}</span>
-                        <span>•</span>
-                        <span>API: {p.apiKeyConfigured ? 'Set' : 'Not Set'}</span>
-                        <span>•</span>
-                        <span>Secret: {p.secretKeyConfigured ? 'Set' : 'Not Set'}</span>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5 font-extrabold text-[#D4FF24]">
-                      +{p.silverReward} Silver
-                    </td>
-                    <td className="px-3 py-2.5">{p.cooldownMinutes}m</td>
-                    <td className="px-3 py-2.5">
-                      {p.totalSuccessClaims} / {p.totalFailedClaims}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await api.updateAdminRewardProvider(p.id, { active: !p.active });
-                          await loadData();
-                        }}
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                          p.active
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : 'bg-slate-600/30 text-slate-300'
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {providers.map((p, idx) => (
+              <div
+                key={p.id}
+                className="flex flex-col justify-between rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-cardBlue"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-display text-sm font-extrabold text-white">
+                      {p.name} — Ad {String(idx + 1).padStart(2, '0')}
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api.updateAdminRewardProvider(p.id, { active: !p.active });
+                        showNotice?.(
+                          'success',
+                          `${p.name} is now ${!p.active ? 'Active' : 'Inactive'}.`
+                        );
+                        await loadData();
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        p.active
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                          : 'bg-slate-600/30 text-slate-300 border border-slate-500/30'
+                      }`}
+                    >
+                      {p.active ? 'Active' : 'Inactive'}
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl border border-[#1C2640] bg-[#030407]/70 p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#8496B8]">Silver Coin Reward</span>
+                      <span className="inline-flex items-center gap-1 font-extrabold text-[#D4FF24]">
+                        <Coins className="h-3.5 w-3.5 text-slate-300" />
+                        {p.silverReward} Silver
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#8496B8]">API Connection</span>
+                      <span
+                        title={p.envVarName ? `Vercel Env: ${p.envVarName}` : ''}
+                        className={`font-bold ${
+                          p.apiKeyConfigured ? 'text-emerald-300' : 'text-rose-300'
                         }`}
                       >
-                        {p.active ? 'Active' : 'Inactive'}
-                      </button>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleTest(p)}
-                          className="rounded border border-[#1C2640] px-2 py-1 text-[10px] font-bold text-[#7AB1FF] hover:border-[#1558C9]"
-                        >
-                          <CheckCircle2 className="mr-1 inline h-3 w-3" />
-                          Test
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(p.id);
-                            setForm({
-                              name: p.name,
-                              shortUrl: p.shortUrl || '',
-                              apiEndpoint: p.apiEndpoint || '',
-                              apiKey: '',
-                              secretKey: '',
-                              callbackUrl: p.callbackUrl || '',
-                              silverReward: p.silverReward,
-                              verificationMethod: p.verificationMethod || 'redirect_return',
-                              verificationDurationSec: p.verificationDurationSec || 15,
-                              cooldownMinutes: p.cooldownMinutes ?? 720,
-                              dailyClaimLimit: p.dailyClaimLimit ?? 1,
-                              displayOrder: p.displayOrder ?? 0,
-                              active: p.active,
-                            });
-                          }}
-                          className="rounded border border-[#1C2640] p-1 text-[#8496B8] hover:text-white"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!window.confirm(`Delete ${p.name}?`)) return;
-                            await api.deleteAdminRewardProvider(p.id);
-                            await loadData();
-                          }}
-                          className="rounded border border-[#1C2640] p-1 text-[#8496B8] hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        {p.apiKeyConfigured ? '🟢 Connected' : '🔴 API Not Configured'}
+                      </span>
+                    </div>
+                    <div className="pt-1 border-t border-white/5">
+                      <span className="block text-[10px] uppercase tracking-wider text-[#8496B8]">
+                        Redirect URL
+                      </span>
+                      <p className="mt-0.5 truncate text-[11px] text-[#CBD5E8]">
+                        {p.shortUrl || 'Not configured yet'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(p.id);
+                      setForm({
+                        name: p.name,
+                        shortUrl: p.shortUrl || '',
+                        silverReward: p.silverReward,
+                        active: p.active,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#1C2640] bg-[#111624] px-3 py-1.5 text-xs font-bold text-white hover:border-[#1558C9]"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm(`Delete ${p.name}?`)) return;
+                      await api.deleteAdminRewardProvider(p.id);
+                      showNotice?.('success', `Deleted provider "${p.name}".`);
+                      await loadData();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

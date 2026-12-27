@@ -147,7 +147,19 @@ export default function VideoPlayer({
     if (!el) return;
 
     const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+
     if (!fsElement && !isFallbackFullscreen) {
+      // On mobile/touch devices, use CSS immersive fullscreen to avoid Android Chrome's
+      // native "Drag from top and swipe from left/right edge to exit full screen" toast.
+      if (isCoarsePointer) {
+        setIsFallbackFullscreen(true);
+        return;
+      }
+
       const canNativeFs =
         Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
         (typeof el.requestFullscreen === 'function' ||
@@ -164,7 +176,6 @@ export default function VideoPlayer({
           if (maybePromise && typeof maybePromise.catch === 'function') {
             maybePromise.catch(() => setIsFallbackFullscreen(true));
           }
-          // Ensure pseudo-fullscreen activates if native requestFullscreen is silently ignored
           setTimeout(() => {
             if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
               setIsFallbackFullscreen(true);

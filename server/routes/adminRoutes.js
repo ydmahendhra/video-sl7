@@ -2709,30 +2709,36 @@ router.delete('/plans/:id', requirePermission('payments'), async (req, res) => {
  * MONETIZATION: DYNAMIC SILVER COIN REWARD PROVIDERS
  * =========================
  */
+function getProviderEnvVarName(slugOrName) {
+  const key = String(slugOrName || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return key ? `${key}_API_KEY` : '';
+}
+
 router.get('/reward-providers', requirePermission('payments'), async (req, res) => {
   try {
     const { RewardProvider } = getAdminModels();
     const list = await RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1 }).lean();
     res.json(
-      list.map((p) => ({
-        id: String(p._id),
-        name: p.name,
-        slug: p.slug,
-        shortUrl: p.shortUrl || '',
-        apiEndpoint: p.apiEndpoint || '',
-        apiKeyConfigured: Boolean(p.apiKey),
-        secretKeyConfigured: Boolean(p.secretKey),
-        callbackUrl: p.callbackUrl || '',
-        silverReward: Math.round((Number(p.silverReward) || 0) * 100) / 100,
-        verificationMethod: p.verificationMethod || 'redirect_return',
-        verificationDurationSec: p.verificationDurationSec || 15,
-        cooldownMinutes: p.cooldownMinutes ?? 720,
-        dailyClaimLimit: p.dailyClaimLimit ?? 1,
-        displayOrder: p.displayOrder ?? 0,
-        active: Boolean(p.active),
-        totalSuccessClaims: p.totalSuccessClaims || 0,
-        totalFailedClaims: p.totalFailedClaims || 0,
-      }))
+      list.map((p) => {
+        const envVarName = getProviderEnvVarName(p.slug || p.name);
+        const hasEnvKey = Boolean(envVarName && process.env[envVarName]);
+        return {
+          id: String(p._id),
+          name: p.name,
+          slug: p.slug,
+          shortUrl: p.shortUrl || '',
+          envVarName,
+          apiKeyConfigured: Boolean(hasEnvKey || p.apiKey),
+          silverReward: Math.round((Number(p.silverReward) || 0) * 100) / 100,
+          active: Boolean(p.active),
+          totalSuccessClaims: p.totalSuccessClaims || 0,
+          totalFailedClaims: p.totalFailedClaims || 0,
+        };
+      })
     );
   } catch {
     res.status(500).json({ error: 'Failed to load reward providers' });

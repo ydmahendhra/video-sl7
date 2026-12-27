@@ -271,7 +271,8 @@ export default function CoinPurchasePage() {
               const isTopPick =
                 String(pkg.badge || '').toUpperCase().includes('TOP PICK') ||
                 Number(pkg.priceInr) === 69;
-              const hasAdFree = Boolean(pkg.adFree);
+              const hasAdFree = Boolean(pkg.adFree || pkg.adFreeEnabled || Number(pkg.adFreeDays) > 0);
+              const adFreeDays = Number(pkg.adFreeDays) > 0 ? Number(pkg.adFreeDays) : 30;
               return (
                 <div
                   key={pkg.id}
@@ -393,6 +394,31 @@ export default function CoinPurchasePage() {
                           </span>
                           <span>0</span>
                         </div>
+                      )}
+                    </div>
+
+                    {/* Dedicated Ad Blocker Benefit Row */}
+                    <div
+                      className={`mt-3 flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs ${
+                        hasAdFree
+                          ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                          : 'border-white/10 bg-[#030407]/50 text-[#94A3C0]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        <ShieldCheck
+                          className={`h-4 w-4 shrink-0 ${
+                            hasAdFree ? 'text-emerald-400' : 'text-slate-500'
+                          }`}
+                        />
+                        Ad Blocker
+                      </span>
+                      {hasAdFree ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                          ✅ {adFreeDays} Days Ad-Free
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-[#64748B]">❌ Not Included</span>
                       )}
                     </div>
                   </div>

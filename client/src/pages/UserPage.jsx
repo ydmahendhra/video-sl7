@@ -6,6 +6,7 @@ import {
   CreditCard,
   Globe,
   LogOut,
+  ShieldCheck,
   ShoppingCart,
   Sparkles,
   User,
@@ -538,7 +539,12 @@ export default function UserPage() {
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
                   const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
-                  const isBestValue = pkg.badge === 'Best Value' || Number(pkg.priceInr) === 119;
+                  const silverTotal = Number(pkg.silverCoins) || 0;
+                  const silverBase = Number(pkg.baseSilverCoins) > 0 ? Number(pkg.baseSilverCoins) : silverTotal;
+                  const silverBonus = Number(pkg.bonusSilverCoins) || 0;
+                  const hasAdFree = Boolean(pkg.adFree || pkg.adFreeEnabled || Number(pkg.adFreeDays) > 0);
+                  const adFreeDays = Number(pkg.adFreeDays) > 0 ? Number(pkg.adFreeDays) : 30;
+                  const isBestValue = pkg.badge === 'Best Value' || pkg.badge === 'TOP PICK';
                   return (
                     <div
                       key={pkg.id}
@@ -556,7 +562,7 @@ export default function UserPage() {
                               : 'border border-amber-400/40 bg-amber-400/20 text-amber-300'
                           }`}
                         >
-                          {isBestValue ? 'Best Value' : pkg.badge}
+                          {pkg.badge || 'Best Value'}
                         </span>
                       )}
                       <div>
@@ -570,18 +576,63 @@ export default function UserPage() {
                         </div>
                         <p className="mt-1.5 font-display text-xl font-extrabold text-amber-300">
                           {pkg.coins} Gold Coins
+                          {silverTotal > 0 && (
+                            <span className="text-base font-bold text-slate-200">
+                              {' '}
+                              + {silverTotal} Silver Coins
+                            </span>
+                          )}
                         </p>
                         <div className="mt-3 space-y-1.5 rounded-xl border border-white/10 bg-[#030407]/50 p-2.5 text-[11px]">
                           <div className="flex items-center justify-between text-[#94A3C0]">
-                            <span>Base Coins</span>
+                            <span>{silverTotal > 0 ? 'Base Gold Coins' : 'Base Coins'}</span>
                             <span className="font-bold text-white">{base}</span>
                           </div>
                           <div className="flex items-center justify-between text-[#94A3C0]">
-                            <span>Bonus Coins</span>
+                            <span>{silverTotal > 0 ? 'Bonus Gold Coins' : 'Bonus Coins'}</span>
                             <span className={`font-extrabold ${bonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'}`}>
                               {bonus > 0 ? `+${bonus} Bonus` : '0'}
                             </span>
                           </div>
+                          {silverTotal > 0 && (
+                            <>
+                              <div className="flex items-center justify-between border-t border-white/10 pt-1.5 text-[#94A3C0]">
+                                <span>{silverBonus > 0 ? 'Base Silver Coins' : 'Silver Coins'}</span>
+                                <span className="font-bold text-slate-200">{silverBase}</span>
+                              </div>
+                              {silverBonus > 0 && (
+                                <div className="flex items-center justify-between text-[#94A3C0]">
+                                  <span>Bonus Silver Coins</span>
+                                  <span className="font-extrabold text-[#D4FF24]">+{silverBonus} Bonus</span>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        {/* Dedicated Ad Blocker Benefit Row */}
+                        <div
+                          className={`mt-2.5 flex items-center justify-between rounded-xl border px-3 py-2 text-[11px] ${
+                            hasAdFree
+                              ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                              : 'border-white/10 bg-[#030407]/40 text-[#94A3C0]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5 font-bold">
+                            <ShieldCheck
+                              className={`h-4 w-4 shrink-0 ${
+                                hasAdFree ? 'text-emerald-400' : 'text-slate-500'
+                              }`}
+                            />
+                            Ad Blocker
+                          </span>
+                          {hasAdFree ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                              ✅ {adFreeDays} Days Ad-Free
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-[#64748B]">❌ Not Included</span>
+                          )}
                         </div>
                       </div>
                       <div className="mt-4 border-t border-white/10 pt-3">

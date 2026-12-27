@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   Maximize,
   Minimize,
   Pause,
@@ -26,6 +27,36 @@ function formatTime(seconds) {
 
 const SPEED_OPTIONS = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const SPEED_STORAGE_KEY = 'donghua_playback_speed';
+const QUALITY_STORAGE_KEY = 'donghua_preferred_quality';
+
+const QUALITY_DESCRIPTIONS = {
+  '2160p': '4K',
+  '1440p': '2K',
+  '1080p': 'Full HD',
+  '720p': 'HD',
+  '480p': 'SD',
+  '360p': 'Data Saver',
+  '240p': 'Low',
+  '144p': 'Very Low',
+};
+
+function formatQualityOption(quality) {
+  const q = String(quality || '').trim();
+  const match = q.match(/(2160p|1440p|1080p|720p|480p|360p|240p|144p)/i);
+  if (match) {
+    const res = match[1].toLowerCase();
+    return { short: res, label: `${res} – ${QUALITY_DESCRIPTIONS[res]}` };
+  }
+  return { short: q || 'Original', label: q || 'Original Quality' };
+}
+
+function getSavedQuality() {
+  try {
+    return localStorage.getItem(QUALITY_STORAGE_KEY) || 'auto';
+  } catch {
+    return 'auto';
+  }
+}
 
 function getSavedSpeed() {
   try {
@@ -55,6 +86,9 @@ export default function DirectVideoPlayer({
   const retryTimerRef = useRef(null);
 
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [qualityMode, setQualityMode] = useState(getSavedQuality);
+  const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
+  const [detectedHeight, setDetectedHeight] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -66,13 +100,44 @@ export default function DirectVideoPlayer({
   const [retryCount, setRetryCount] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(getSavedSpeed);
 
+  const pickAutoSourceIdx = useMemo(() => {
+    if (!Array.isArray(sources) || sources.length <= 1) return 0;
+    const downlink =
+      typeof navigator !== 'undefined' && navigator.connection?.downlink
+        ? Number(navigator.connection.downlink)
+        : 10;
+    const targetMax = downlink < 1.5 ? 360 : downlink < 3.5 ? 480 : downlink < 7 ? 720 : 2160;
+    let bestIdx = 0;
+    let bestScore = -1;
+    sources.forEach((src, i) => {
+      const m = String(src.quality || '').match(/(\d{3,4})p/i);
+      const h = m ? Number(m[1]) : 720;
+      const score = h <= targetMax ? h : -10000 + (10000 - h);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    });
+    return bestIdx;
+  }, [sources]);
+
   const activeSource = sources[selectedIdx] || sources[0] || null;
-  const hasMultipleQualities = sources.length > 1;
   const pipSupported =
     typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
 
   useEffect(() => {
-    setSelectedIdx(0);
+    const saved = getSavedQuality();
+    if (saved === 'auto') {
+      setSelectedIdx(pickAutoSourceIdx);
+    } else {
+      const matched = sources.findIndex(
+        (s) => formatQualityOption(s.quality).short.toLowerCase() === saved.toLowerCase()
+      );
+      setSelectedIdx(matched >= 0 ? matched : pickAutoSourceIdx);
+    }
+    setQualityMode(saved);
+    setQualityMenuOpen(false);
+    setDetectedHeight(0);
     setVideoError(false);
     setIsBuffering(false);
     setRetryCount(0);
@@ -82,7 +147,7 @@ export default function DirectVideoPlayer({
     return () => {
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
-  }, [sources, initialTime]);
+  }, [sources, initialTime, pickAutoSourceIdx]);
 
   useEffect(() => {
     function handleFsChange() {
@@ -150,15 +215,23 @@ export default function DirectVideoPlayer({
     }
   }
 
-  function handleQualityChange(idx) {
-    if (idx === selectedIdx) return;
+  function handleQualitySelect(mode, idx) {
+    setQualityMode(mode);
+    setQualityMenuOpen(false);
+    try {
+      localStorage.setItem(QUALITY_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+    const targetIdx = mode === 'auto' ? pickAutoSourceIdx : idx;
+    if (targetIdx === selectedIdx) return;
     const video = videoRef.current;
     if (video) {
       pendingSeekRef.current = video.currentTime || 0;
       shouldResumePlayRef.current = !video.paused;
     }
     setVideoError(false);
-    setSelectedIdx(idx);
+    setSelectedIdx(targetIdx);
   }
 
   function handleSpeedChange(nextSpeed) {
@@ -244,6 +317,9 @@ export default function DirectVideoPlayer({
           setIsBuffering(false);
           setVideoError(false);
           setDuration(video.duration || 0);
+          if (video.videoHeight) {
+            setDetectedHeight(video.videoHeight);
+          }
           if (pendingSeekRef.current > 0 && pendingSeekRef.current < (video.duration || Infinity)) {
             video.currentTime = pendingSeekRef.current;
             pendingSeekRef.current = 0;
@@ -358,8 +434,8 @@ export default function DirectVideoPlayer({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={togglePlay}
@@ -373,7 +449,7 @@ export default function DirectVideoPlayer({
               type="button"
               onClick={() => skipBy(-10)}
               aria-label="Rewind 10 seconds"
-              className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-xs font-semibold text-slate-200 transition hover:bg-white/20 sm:h-9 sm:px-2.5"
+              className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-semibold text-slate-200 transition hover:bg-white/20 sm:h-9 sm:px-2.5 sm:text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
@@ -383,13 +459,13 @@ export default function DirectVideoPlayer({
               type="button"
               onClick={() => skipBy(10)}
               aria-label="Forward 10 seconds"
-              className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-xs font-semibold text-slate-200 transition hover:bg-white/20 sm:h-9 sm:px-2.5"
+              className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-semibold text-slate-200 transition hover:bg-white/20 sm:h-9 sm:px-2.5 sm:text-xs"
             >
               <RotateCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
             </button>
 
-            <div className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2 py-1 sm:gap-2 sm:px-2.5 sm:py-1.5">
+            <div className="flex items-center gap-1 rounded-lg bg-white/10 px-1.5 py-1 sm:gap-2 sm:px-2.5 sm:py-1.5">
               <button
                 type="button"
                 onClick={toggleMute}
@@ -410,17 +486,17 @@ export default function DirectVideoPlayer({
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
                 aria-label="Volume"
-                className="w-12 cursor-pointer accent-[#1558C9] sm:w-20"
+                className="w-10 cursor-pointer accent-[#1558C9] sm:w-20"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <select
               value={playbackSpeed}
               onChange={(e) => handleSpeedChange(Number(e.target.value))}
               aria-label="Playback speed"
-              className="rounded-lg border border-blue-400/25 bg-[#030407]/90 px-2 py-1 text-[11px] font-bold text-blue-100 focus:outline-none sm:text-xs"
+              className="h-8 rounded-lg border border-blue-400/25 bg-[#030407]/90 px-1.5 text-[11px] font-bold text-blue-100 focus:outline-none sm:h-9 sm:px-2 sm:text-xs"
             >
               {SPEED_OPTIONS.map((spd) => (
                 <option key={spd} value={spd}>
@@ -429,32 +505,70 @@ export default function DirectVideoPlayer({
               ))}
             </select>
 
-            {hasMultipleQualities ? (
-              <div className="flex items-center gap-1 rounded-lg border border-blue-400/25 bg-[#030407]/90 px-1.5 py-1">
-                <Settings className="h-3.5 w-3.5 text-[#D4FF24]" />
-                <div className="flex items-center gap-1">
-                  {sources.map((src, idx) => (
-                    <button
-                      key={`${src.quality}-${idx}`}
-                      type="button"
-                      onClick={() => handleQualityChange(idx)}
-                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold transition sm:px-2 sm:text-xs ${
-                        idx === selectedIdx
-                          ? 'bg-[#1558C9] text-white'
-                          : 'text-blue-100 hover:bg-white/10'
-                      }`}
-                    >
-                      {src.quality}
-                    </button>
-                  ))}
+            {/* Floating Video Quality Selector (visible in both portrait & landscape) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setQualityMenuOpen((v) => !v)}
+                aria-label="Video Quality"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-400/25 bg-[#030407]/90 px-2 text-[11px] font-bold text-[#D4FF24] transition hover:border-[#D4FF24] sm:h-9 sm:px-2.5 sm:text-xs"
+              >
+                <Settings className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {qualityMode === 'auto'
+                    ? detectedHeight
+                      ? `Auto (${detectedHeight}p)`
+                      : 'Auto'
+                    : formatQualityOption(activeSource.quality).short}
+                </span>
+              </button>
+
+              {qualityMenuOpen && (
+                <div className="absolute bottom-10 right-0 z-40 w-48 overflow-hidden rounded-xl border border-[#1C2640] bg-[#0B0E17]/95 p-1.5 shadow-2xl backdrop-blur-md">
+                  <p className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#8496B8]">
+                    Video Quality
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleQualitySelect('auto', pickAutoSourceIdx)}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                      qualityMode === 'auto'
+                        ? 'bg-[#D4FF24]/15 text-[#D4FF24]'
+                        : 'text-[#CBD5E8] hover:bg-white/10'
+                    }`}
+                  >
+                    <span>
+                      Auto – Recommended{detectedHeight ? ` (${detectedHeight}p)` : ''}
+                    </span>
+                    {qualityMode === 'auto' && <Check className="h-3.5 w-3.5" />}
+                  </button>
+
+                  {sources.map((src, idx) => {
+                    const fmt = formatQualityOption(src.quality);
+                    const isActive = qualityMode !== 'auto' && idx === selectedIdx;
+                    return (
+                      <button
+                        key={`${src.quality}-${idx}`}
+                        type="button"
+                        onClick={() => handleQualitySelect(fmt.short, idx)}
+                        className={`mt-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                          isActive
+                            ? 'bg-[#D4FF24]/15 text-[#D4FF24]'
+                            : 'text-[#CBD5E8] hover:bg-white/10'
+                        }`}
+                      >
+                        <span>
+                          {sources.length === 1 && detectedHeight && fmt.short === 'Auto (Original)'
+                            ? `${detectedHeight}p – Original`
+                            : fmt.label}
+                        </span>
+                        {isActive && <Check className="h-3.5 w-3.5" />}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-            ) : (
-              <span className="hidden items-center gap-1 rounded-lg border border-blue-400/20 bg-[#030407]/85 px-2 py-1 text-[11px] font-bold text-[#D4FF24] sm:inline-flex">
-                <Settings className="h-3 w-3" />
-                {activeSource.quality || 'Auto'}
-              </span>
-            )}
+              )}
+            </div>
 
             {pipSupported && (
               <button
