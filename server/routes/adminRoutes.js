@@ -2723,9 +2723,10 @@ router.get('/reward-providers', requirePermission('payments'), async (req, res) 
     const { RewardProvider } = getAdminModels();
     const list = await RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1 }).lean();
     res.json(
-      list.map((p) => {
+      list.map((p, idx) => {
         const envVarName = getProviderEnvVarName(p.slug || p.name);
-        const hasEnvKey = Boolean(envVarName && process.env[envVarName]);
+        const slotEnvVar = `AD_SLOT_${idx + 1}_API_KEY`;
+        const hasEnvKey = Boolean((envVarName && process.env[envVarName]) || process.env[slotEnvVar]);
         return {
           id: String(p._id),
           name: p.name,
@@ -2904,6 +2905,10 @@ router.get('/payment-config', async (req, res) => {
       adApiStatus: {
         slot1Configured: Boolean(doc?.watchAdApiKey1 || process.env.AD_SLOT_1_API_KEY),
         slot2Configured: Boolean(doc?.watchAdApiKey2 || process.env.AD_SLOT_2_API_KEY),
+        slot3Configured: Boolean(doc?.watchAdApiKey3 || process.env.AD_SLOT_3_API_KEY),
+        slot4Configured: Boolean(doc?.watchAdApiKey4 || process.env.AD_SLOT_4_API_KEY),
+        slot5Configured: Boolean(doc?.watchAdApiKey5 || process.env.AD_SLOT_5_API_KEY),
+        slot6Configured: Boolean(doc?.watchAdApiKey6 || process.env.AD_SLOT_6_API_KEY),
       },
       watchAdDestinationKey,
       silverRewardPerAd: Number(doc?.silverRewardPerAd) || 5,

@@ -30,8 +30,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [cooldowns, setCooldowns] = useState({ 1: 0, 2: 0, 3: 0 });
-  const [sessionsByProvider, setSessionsByProvider] = useState({ 1: null, 2: null, 3: null });
+  const [cooldowns, setCooldowns] = useState({});
+  const [sessionsByProvider, setSessionsByProvider] = useState({});
   const [busyProvider, setBusyProvider] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -40,11 +40,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     try {
       const res = await api.getActiveAdSession();
       if (res?.sessionsByProvider) {
-        setSessionsByProvider({
-          1: res.sessionsByProvider[1] || null,
-          2: res.sessionsByProvider[2] || null,
-          3: res.sessionsByProvider[3] || null,
-        });
+        setSessionsByProvider({ ...res.sessionsByProvider });
       }
     } catch {
       // ignore transient errors
@@ -56,8 +52,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       const [cfg] = await Promise.all([api.getAdConfig(), syncActiveSessions()]);
       setConfig(cfg);
       if (Array.isArray(cfg?.links)) {
-        const nextCd = { 1: 0, 2: 0, 3: 0 };
-        const nextSessions = { 1: null, 2: null, 3: null };
+        const nextCd = {};
+        const nextSessions = {};
         for (const link of cfg.links) {
           nextCd[link.providerIndex] = Number(link.cooldownRemainingSec) || 0;
           if (link.activeSession) {
@@ -65,11 +61,13 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           }
         }
         setCooldowns(nextCd);
-        setSessionsByProvider((prev) => ({
-          1: nextSessions[1] || prev[1],
-          2: nextSessions[2] || prev[2],
-          3: nextSessions[3] || prev[3],
-        }));
+        setSessionsByProvider((prev) => {
+          const merged = { ...prev };
+          for (const [k, v] of Object.entries(nextSessions)) {
+            if (v) merged[k] = v;
+          }
+          return merged;
+        });
       }
     } catch {
       // ignore
@@ -82,16 +80,16 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     loadConfig();
   }, [loadConfig]);
 
-  // Independent 1-second tick for all 3 link cooldowns; auto-refreshes config when any timer expires
+  // Independent 1-second tick for all link cooldowns; auto-refreshes config when any timer expires
+  const hasActiveCooldown = Object.values(cooldowns).some((sec) => Number(sec) > 0);
   useEffect(() => {
-    const hasActiveCooldown = cooldowns[1] > 0 || cooldowns[2] > 0 || cooldowns[3] > 0;
     if (!hasActiveCooldown) return undefined;
 
     const timer = setInterval(() => {
       let expiredNow = false;
       setCooldowns((prev) => {
         const next = { ...prev };
-        for (const idx of [1, 2, 3]) {
+        for (const idx of Object.keys(prev)) {
           if (prev[idx] > 0) {
             next[idx] = prev[idx] - 1;
             if (next[idx] === 0) expiredNow = true;
@@ -105,7 +103,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [cooldowns[1] > 0, cooldowns[2] > 0, cooldowns[3] > 0, loadConfig]);
+  }, [hasActiveCooldown, loadConfig]);
 
   useEffect(() => {
     const adStatus = searchParams.get('adStatus');

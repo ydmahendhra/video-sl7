@@ -108,58 +108,58 @@ async function getEffectivePaymentConfig() {
 
   let adProviders = [];
   if (Array.isArray(dbProviders) && dbProviders.length > 0) {
-    adProviders = dbProviders.map((prov, idx) => ({
-      id: String(prov._id),
-      name: prov.name,
-      slug: prov.slug,
-      providerIndex: idx + 1,
-      shortUrl: String(prov.shortUrl || '').trim(),
-      enabled: Boolean(prov.active && (prov.shortUrl || (prov.apiKey && prov.apiEndpoint))),
-      active: Boolean(prov.active),
-      rewardCoins: Math.min(1000, Math.max(0.01, roundCoins(prov.silverReward) || 5)),
-      cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(prov.cooldownMinutes ?? 720)))),
-      dailyClaimLimit: Math.min(100, Math.max(1, Math.floor(Number(prov.dailyClaimLimit ?? 1)))),
-      verificationMethod: prov.verificationMethod || 'redirect_return',
-      verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(prov.verificationDurationSec ?? 15)))),
-      apiKey: String(prov.apiKey || '').trim(),
-      apiEndpoint: String(prov.apiEndpoint || '').trim(),
-    }));
+    adProviders = dbProviders.map((prov, idx) => {
+      const slotApiKey = String(
+        prov.apiKey || process.env[`AD_SLOT_${idx + 1}_API_KEY`] || ''
+      ).trim();
+      return {
+        id: String(prov._id),
+        name: prov.name,
+        slug: prov.slug,
+        providerIndex: idx + 1,
+        shortUrl: String(prov.shortUrl || '').trim(),
+        enabled: Boolean(prov.active && (prov.shortUrl || (slotApiKey && prov.apiEndpoint))),
+        active: Boolean(prov.active),
+        rewardCoins: Math.min(1000, Math.max(0.01, roundCoins(prov.silverReward) || 5)),
+        cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(prov.cooldownMinutes ?? 720)))),
+        dailyClaimLimit: Math.min(100, Math.max(1, Math.floor(Number(prov.dailyClaimLimit ?? 1)))),
+        verificationMethod: prov.verificationMethod || 'redirect_return',
+        verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(prov.verificationDurationSec ?? 15)))),
+        apiKey: slotApiKey,
+        apiEndpoint: String(prov.apiEndpoint || '').trim(),
+      };
+    });
   } else {
-    adProviders = [
-      {
-        providerIndex: 1,
-        name: 'Ad Link 1',
-        shortUrl: watchAdShortUrl1,
-        enabled: watchAdEnabled1,
-        rewardCoins: adReward1,
-        cooldownMinutes: adCooldownMinutes1,
+    adProviders = [1, 2, 3, 4, 5, 6].map((idx) => {
+      const shortUrl =
+        idx === 1
+          ? watchAdShortUrl1
+          : String(doc?.[`watchAdShortUrl${idx}`] || '').trim();
+      const enabled =
+        doc?.[`watchAdEnabled${idx}`] !== undefined ? Boolean(doc[`watchAdEnabled${idx}`]) : true;
+      const apiKey = String(
+        doc?.[`watchAdApiKey${idx}`] || process.env[`AD_SLOT_${idx}_API_KEY`] || ''
+      ).trim();
+      const apiEndpoint = String(doc?.[`watchAdApiEndpoint${idx}`] || '').trim();
+      const cooldownMinutes = Math.min(
+        10080,
+        Math.max(0, Math.floor(Number(doc?.[`adCooldownMinutes${idx}`] ?? defaultCooldownMinutes)))
+      );
+      const rewardCoins =
+        Math.min(1000, Math.max(0, roundCoins(doc?.[`adReward${idx}`] ?? 0))) || silverRewardPerAd;
+
+      return {
+        providerIndex: idx,
+        name: `Ad Link ${idx}`,
+        shortUrl,
+        enabled,
+        rewardCoins,
+        cooldownMinutes,
         dailyClaimLimit: adDailyLimit,
-        apiKey: watchAdApiKey1,
-        apiEndpoint: watchAdApiEndpoint1,
-      },
-      {
-        providerIndex: 2,
-        name: 'Ad Link 2',
-        shortUrl: watchAdShortUrl2,
-        enabled: watchAdEnabled2,
-        rewardCoins: adReward2,
-        cooldownMinutes: adCooldownMinutes2,
-        dailyClaimLimit: adDailyLimit,
-        apiKey: watchAdApiKey2,
-        apiEndpoint: watchAdApiEndpoint2,
-      },
-      {
-        providerIndex: 3,
-        name: 'Ad Link 3',
-        shortUrl: watchAdShortUrl3,
-        enabled: watchAdEnabled3,
-        rewardCoins: adReward3,
-        cooldownMinutes: adCooldownMinutes3,
-        dailyClaimLimit: adDailyLimit,
-        apiKey: '',
-        apiEndpoint: '',
-      },
-    ];
+        apiKey,
+        apiEndpoint,
+      };
+    });
   }
 
   const effectiveActiveProviders = adProviders
@@ -654,16 +654,17 @@ async function getUserAdScheduleState(userId, config) {
       ? Math.min(...configuredLinks.map((l) => l.cooldownRemainingSec))
       : 0;
 
+  const sessionsByProvider = {};
+  for (const link of links) {
+    sessionsByProvider[link.providerIndex] = link.activeSession || null;
+  }
+
   return {
     todayClaims,
     remainingToday,
     cooldownRemainingSec: minCooldownSec,
     links,
-    sessionsByProvider: {
-      1: links.find((l) => l.providerIndex === 1)?.activeSession || null,
-      2: links.find((l) => l.providerIndex === 2)?.activeSession || null,
-      3: links.find((l) => l.providerIndex === 3)?.activeSession || null,
-    },
+    sessionsByProvider,
   };
 }
 
@@ -802,7 +803,11 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     }
 
     const requestedIndex = req.body?.providerIndex ? Number(req.body.providerIndex) : null;
-    if (requestedIndex !== null && ![1, 2, 3].includes(requestedIndex)) {
+    const maxAllowedIndex = Math.max(6, config.adProviders.length);
+    if (
+      requestedIndex !== null &&
+      (!Number.isInteger(requestedIndex) || requestedIndex < 1 || requestedIndex > maxAllowedIndex)
+    ) {
       return res.status(400).json({ error: 'Invalid Smart Link provider selected.' });
     }
 
@@ -1110,7 +1115,7 @@ router.post('/ads/cancel', requireAuth, async (req, res) => {
     const { AdRewardSession } = getUserModels();
     const providerIndex = req.body?.providerIndex ? Number(req.body.providerIndex) : null;
     const filter = { userId: req.account.id, status: 'started' };
-    if (providerIndex && [1, 2, 3].includes(providerIndex)) {
+    if (providerIndex && Number.isInteger(providerIndex) && providerIndex >= 1 && providerIndex <= 20) {
       filter.providerIndex = providerIndex;
     }
     await AdRewardSession.updateMany(
@@ -1133,7 +1138,7 @@ router.get('/ads/active', requireAuth, async (req, res) => {
   try {
     res.set('Cache-Control', 'private, no-store');
     if (req.account.role === 'admin') {
-      return res.json({ session: null, sessionsByProvider: { 1: null, 2: null, 3: null } });
+      return res.json({ session: null, sessionsByProvider: {} });
     }
 
     const { AdRewardSession } = getUserModels();
@@ -1157,7 +1162,7 @@ router.get('/ads/active', requireAuth, async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    const sessionsByProvider = { 1: null, 2: null, 3: null };
+    const sessionsByProvider = { 1: null, 2: null, 3: null, 4: null, 5: null, 6: null };
     for (const s of activeSessions) {
       const pIdx = Number(s.providerIndex) || 1;
       if (!sessionsByProvider[pIdx]) {
