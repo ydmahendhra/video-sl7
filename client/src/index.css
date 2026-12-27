@@ -251,7 +251,8 @@ html.light .skeleton-shimmer {
 html.light .video-player-container,
 html.light .video-player-container .bg-\[\#030407\],
 html.light .video-player-container .bg-\[\#0B0E17\]\/95,
-html.light .video-player-container .bg-\[\#12151C\]\/95 {
+html.light .video-player-container .bg-\[\#12151C\]\/95,
+html.light .video-player-container select {
   background-color: #030407 !important;
   color: #ffffff !important;
 }
