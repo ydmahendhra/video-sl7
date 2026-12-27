@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 
 function detectDefaultCountry() {
@@ -27,6 +28,8 @@ function detectDefaultCountry() {
 
 export default function CoinPurchasePage() {
   const { account, setAccount, refreshAuth, hasAdFreeAccess } = useAuth();
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -278,11 +281,17 @@ export default function CoinPurchasePage() {
                   key={pkg.id}
                   onClick={() => setSelectedPkg(pkg)}
                   className={`relative flex cursor-pointer flex-col justify-between rounded-2xl border p-6 transition ${
-                    isSelected
-                      ? 'border-amber-400 bg-gradient-to-b from-amber-400/15 to-[#0B0E17] ring-2 ring-amber-400/40 shadow-lg'
-                      : isTopPick
-                        ? 'border-[#D4FF24]/60 bg-gradient-to-b from-[#1558C9]/15 to-[#0B0E17] shadow-cardBlue hover:border-[#D4FF24]'
-                        : 'border-[#1C2640] bg-[#0B0E17] shadow-cardBlue hover:border-amber-400/50'
+                    isLight
+                      ? isSelected
+                        ? 'border-[#F59E0B] bg-[#FFFBEB] ring-2 ring-[#F59E0B]/40 shadow-sm'
+                        : isTopPick
+                          ? 'border-[#F59E0B] bg-[#FFFBEB] shadow-sm hover:border-[#D97706]'
+                          : 'border-[#E2E8F0] bg-[#FFFFFF] shadow-sm hover:border-[#CBD5E1]'
+                      : isSelected
+                        ? 'border-amber-400 bg-gradient-to-b from-amber-400/15 to-[#0B0E17] ring-2 ring-amber-400/40 shadow-lg'
+                        : isTopPick
+                          ? 'border-[#D4FF24]/60 bg-gradient-to-b from-[#1558C9]/15 to-[#0B0E17] shadow-cardBlue hover:border-[#D4FF24]'
+                          : 'border-[#1C2640] bg-[#0B0E17] shadow-cardBlue hover:border-amber-400/50'
                   }`}
                 >
                   {/* Top Badges — never overlap, supports multiple badges simultaneously */}
@@ -290,17 +299,27 @@ export default function CoinPurchasePage() {
                     <div className="mb-3 flex flex-wrap items-center justify-end gap-1.5">
                       {pkg.badge && (
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shadow ${
-                            isTopPick
-                              ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407]'
-                              : 'border border-amber-400/50 bg-amber-400/20 text-amber-300'
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                            isLight
+                              ? isTopPick
+                                ? 'bg-amber-400 text-[#0F172A] shadow-sm'
+                                : 'border border-[#F59E0B]/50 bg-[#FEF3C7] text-[#92400E]'
+                              : isTopPick
+                                ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407] shadow'
+                                : 'border border-amber-400/50 bg-amber-400/20 text-amber-300 shadow'
                           }`}
                         >
                           {pkg.badge}
                         </span>
                       )}
                       {hasAdFree && !String(pkg.badge || '').toUpperCase().includes('AD-FREE') && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-300 shadow">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                            isLight
+                              ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
+                              : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300 shadow'
+                          }`}
+                        >
                           <ShieldCheck className="h-3 w-3" />
                           {pkg.adFreeDays || 30}-DAY AD-FREE
                         </span>
@@ -310,84 +329,170 @@ export default function CoinPurchasePage() {
 
                   <div>
                     <div className="flex items-center justify-between">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-400/20 to-[#030407] text-amber-300 shadow-md">
+                      <div
+                        className={`flex h-12 w-12 items-center justify-center rounded-2xl border ${
+                          isLight
+                            ? 'border-[#F59E0B]/40 bg-[#FEF3C7] text-[#92400E]'
+                            : 'border-amber-400/35 bg-gradient-to-br from-amber-400/20 to-[#030407] text-amber-300 shadow-md'
+                        }`}
+                      >
                         <Coins className="h-6 w-6" />
                       </div>
-                      <span className="font-display text-3xl font-extrabold text-white">
+                      <span
+                        className={`font-display text-3xl font-extrabold ${
+                          isLight ? 'text-[#0F172A]' : 'text-white'
+                        }`}
+                      >
                         {formatPkgPrice(pkg)}
                       </span>
                     </div>
 
-                    <h3 className="mt-4 font-display text-2xl font-extrabold text-amber-300">
+                    <h3
+                      className={`mt-4 font-display text-2xl font-extrabold ${
+                        isLight ? 'text-[#92400E]' : 'text-amber-300'
+                      }`}
+                    >
                       {pkg.name}
                     </h3>
 
                     {hasAdFree ? (
-                      <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-extrabold text-emerald-300">
-                        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                      <div
+                        className={`mt-2.5 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-extrabold ${
+                          isLight
+                            ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
+                            : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                        }`}
+                      >
+                        <ShieldCheck
+                          className={`h-4 w-4 shrink-0 ${
+                            isLight ? 'text-[#166534]' : 'text-emerald-400'
+                          }`}
+                        />
                         <span>{pkg.adFreeDays || 30} Days Website-Wide Ad-Free Access</span>
                       </div>
                     ) : (
-                      <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407]/50 px-3 py-2 text-xs font-semibold text-[#64748B]">
+                      <div
+                        className={`mt-2.5 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                          isLight
+                            ? 'border-[#E2E8F0] bg-[#F1F5F9] text-[#475569]'
+                            : 'border-[#1C2640] bg-[#030407]/50 text-[#64748B]'
+                        }`}
+                      >
                         <span>Standard Ad-Supported Access (No Ad-Free)</span>
                       </div>
                     )}
 
-                    <div className="mt-4 space-y-2 rounded-xl border border-white/10 bg-[#030407]/60 p-3 text-xs">
-                      <div className="flex items-center justify-between text-[#94A3C0]">
+                    <div
+                      className={`mt-4 space-y-2 rounded-xl border p-3 text-xs ${
+                        isLight
+                          ? 'border-[#E2E8F0] bg-[#F8FAFC]'
+                          : 'border-white/10 bg-[#030407]/60'
+                      }`}
+                    >
+                      <div
+                        className={`flex items-center justify-between ${
+                          isLight ? 'text-[#475569]' : 'text-[#94A3C0]'
+                        }`}
+                      >
                         <span className="inline-flex items-center gap-1.5">
-                          <Coins className="h-3.5 w-3.5 text-amber-400" />
+                          <Coins className={`h-3.5 w-3.5 ${isLight ? 'text-[#854D0E]' : 'text-amber-400'}`} />
                           Base Gold Coins
                         </span>
-                        <span className="font-bold text-white">{base}</span>
+                        <span className={`font-bold ${isLight ? 'text-[#0F172A]' : 'text-white'}`}>
+                          {base}
+                        </span>
                       </div>
-                      <div className="flex items-center justify-between text-[#94A3C0]">
+                      <div
+                        className={`flex items-center justify-between ${
+                          isLight ? 'text-[#475569]' : 'text-[#94A3C0]'
+                        }`}
+                      >
                         <span>Bonus Gold Coins</span>
                         <span
                           className={`font-extrabold ${
-                            bonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'
+                            bonus > 0
+                              ? isLight
+                                ? 'text-[#047857]'
+                                : 'text-[#D4FF24]'
+                              : 'text-[#64748B]'
                           }`}
                         >
                           {bonus > 0 ? `+${bonus}` : '0'}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between border-t border-white/10 pt-2 font-bold">
-                        <span className="inline-flex items-center gap-1.5 text-amber-200">
-                          <Coins className="h-3.5 w-3.5 text-amber-300" />
+                      <div
+                        className={`flex items-center justify-between border-t pt-2 font-bold ${
+                          isLight ? 'border-[#E2E8F0]' : 'border-white/10'
+                        }`}
+                      >
+                        <span
+                          className={`inline-flex items-center gap-1.5 ${
+                            isLight ? 'text-[#854D0E]' : 'text-amber-200'
+                          }`}
+                        >
+                          <Coins className={`h-3.5 w-3.5 ${isLight ? 'text-[#854D0E]' : 'text-amber-300'}`} />
                           Total Gold Coins
                         </span>
-                        <span className="text-amber-300">{pkg.coins} Gold</span>
+                        <span className={isLight ? 'text-[#854D0E]' : 'text-amber-300'}>
+                          {pkg.coins} Gold
+                        </span>
                       </div>
 
                       {silverTotal > 0 ? (
                         <>
-                          <div className="flex items-center justify-between border-t border-white/10 pt-2 text-[#94A3C0]">
+                          <div
+                            className={`flex items-center justify-between border-t pt-2 ${
+                              isLight
+                                ? 'border-[#E2E8F0] text-[#475569]'
+                                : 'border-white/10 text-[#94A3C0]'
+                            }`}
+                          >
                             <span className="inline-flex items-center gap-1.5">
-                              <Coins className="h-3.5 w-3.5 text-slate-300" />
+                              <Coins className={`h-3.5 w-3.5 ${isLight ? 'text-[#475569]' : 'text-slate-300'}`} />
                               Base Silver Coins
                             </span>
-                            <span className="font-bold text-slate-200">{silverBase}</span>
+                            <span className={`font-bold ${isLight ? 'text-[#334155]' : 'text-slate-200'}`}>
+                              {silverBase}
+                            </span>
                           </div>
-                          <div className="flex items-center justify-between text-[#94A3C0]">
+                          <div
+                            className={`flex items-center justify-between ${
+                              isLight ? 'text-[#475569]' : 'text-[#94A3C0]'
+                            }`}
+                          >
                             <span>Bonus Silver Coins</span>
                             <span
                               className={`font-extrabold ${
-                                silverBonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'
+                                silverBonus > 0
+                                  ? isLight
+                                    ? 'text-[#047857]'
+                                    : 'text-[#D4FF24]'
+                                  : 'text-[#64748B]'
                               }`}
                             >
                               {silverBonus > 0 ? `+${silverBonus}` : '0'}
                             </span>
                           </div>
                           <div className="flex items-center justify-between font-bold">
-                            <span className="inline-flex items-center gap-1.5 text-slate-200">
-                              <Coins className="h-3.5 w-3.5 text-slate-200" />
+                            <span
+                              className={`inline-flex items-center gap-1.5 ${
+                                isLight ? 'text-[#334155]' : 'text-slate-200'
+                              }`}
+                            >
+                              <Coins className={`h-3.5 w-3.5 ${isLight ? 'text-[#334155]' : 'text-slate-200'}`} />
                               Total Silver Coins
                             </span>
-                            <span className="text-white">{silverTotal} Silver</span>
+                            <span className={isLight ? 'text-[#334155]' : 'text-white'}>
+                              {silverTotal} Silver
+                            </span>
                           </div>
                         </>
                       ) : (
-                        <div className="flex items-center justify-between border-t border-white/10 pt-2 text-[#64748B]">
+                        <div
+                          className={`flex items-center justify-between border-t pt-2 text-[#64748B] ${
+                            isLight ? 'border-[#E2E8F0]' : 'border-white/10'
+                          }`}
+                        >
                           <span className="inline-flex items-center gap-1.5">
                             <Coins className="h-3.5 w-3.5 text-slate-500" />
                             Silver Coins
@@ -401,24 +506,46 @@ export default function CoinPurchasePage() {
                     <div
                       className={`mt-3 flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs ${
                         hasAdFree
-                          ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
-                          : 'border-white/10 bg-[#030407]/50 text-[#94A3C0]'
+                          ? isLight
+                            ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
+                            : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                          : isLight
+                            ? 'border-[#E2E8F0] bg-[#F1F5F9] text-[#475569]'
+                            : 'border-white/10 bg-[#030407]/50 text-[#94A3C0]'
                       }`}
                     >
                       <span className="inline-flex items-center gap-1.5 font-bold">
                         <ShieldCheck
                           className={`h-4 w-4 shrink-0 ${
-                            hasAdFree ? 'text-emerald-400' : 'text-slate-500'
+                            hasAdFree
+                              ? isLight
+                                ? 'text-[#166534]'
+                                : 'text-emerald-400'
+                              : isLight
+                                ? 'text-[#475569]'
+                                : 'text-slate-500'
                           }`}
                         />
                         Ad Blocker
                       </span>
                       {hasAdFree ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${
+                            isLight
+                              ? 'border-[#86EFAC] bg-white/80 text-[#166534]'
+                              : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                          }`}
+                        >
                           ✅ {adFreeDays} Days Ad-Free
                         </span>
                       ) : (
-                        <span className="font-semibold text-[#64748B]">❌ Not Included</span>
+                        <span
+                          className={`font-semibold ${
+                            isLight ? 'text-[#B91C1C]' : 'text-[#64748B]'
+                          }`}
+                        >
+                          ❌ Not Included
+                        </span>
                       )}
                     </div>
                   </div>

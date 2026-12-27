@@ -572,17 +572,25 @@ export default function UserPage() {
                     <div
                       key={pkg.id}
                       className={`relative flex flex-col justify-between rounded-2xl border p-5 transition ${
-                        isBestValue
-                          ? 'border-amber-400/70 bg-gradient-to-b from-amber-400/10 to-[#111624] shadow-lg'
-                          : 'border-amber-400/25 bg-[#111624] hover:border-amber-400/50'
+                        isLight
+                          ? isBestValue
+                            ? 'border-[#F59E0B] bg-[#FFFBEB] shadow-sm'
+                            : 'border-[#E2E8F0] bg-[#FFFFFF] shadow-sm hover:border-[#CBD5E1]'
+                          : isBestValue
+                            ? 'border-amber-400/70 bg-gradient-to-b from-amber-400/10 to-[#111624] shadow-lg'
+                            : 'border-amber-400/25 bg-[#111624] hover:border-amber-400/50'
                       }`}
                     >
                       {(pkg.badge || isBestValue) && (
                         <span
                           className={`absolute -top-2.5 right-3 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                            isBestValue
-                              ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407]'
-                              : 'border border-amber-400/40 bg-amber-400/20 text-amber-300'
+                            isLight
+                              ? isBestValue
+                                ? 'bg-amber-400 text-[#0F172A] shadow-sm'
+                                : 'border border-[#F59E0B]/50 bg-[#FEF3C7] text-[#92400E]'
+                              : isBestValue
+                                ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407]'
+                                : 'border border-amber-400/40 bg-amber-400/20 text-amber-300'
                           }`}
                         >
                           {pkg.badge || 'Best Value'}
@@ -590,43 +598,105 @@ export default function UserPage() {
                       )}
                       <div>
                         <div className="flex items-center justify-between">
-                          <p className="text-xs font-bold uppercase tracking-wider text-amber-200/80">
+                          <p
+                            className={`text-xs font-bold uppercase tracking-wider ${
+                              isLight ? 'text-[#92400E]' : 'text-amber-200/80'
+                            }`}
+                          >
                             {pkg.name}
                           </p>
-                          <span className="font-display text-xl font-extrabold text-white">
+                          <span
+                            className={`font-display text-xl font-extrabold ${
+                              isLight ? 'text-[#0F172A]' : 'text-white'
+                            }`}
+                          >
                             {displayPrice}
                           </span>
                         </div>
-                        <p className="mt-1.5 font-display text-xl font-extrabold text-amber-300">
+                        <p
+                          className={`mt-1.5 font-display text-xl font-extrabold ${
+                            isLight ? 'text-[#854D0E]' : 'text-amber-300'
+                          }`}
+                        >
                           {pkg.coins} Gold Coins
                           {silverTotal > 0 && (
-                            <span className="text-base font-bold text-slate-200">
+                            <span
+                              className={`text-base font-bold ${
+                                isLight ? 'text-[#334155]' : 'text-slate-200'
+                              }`}
+                            >
                               {' '}
                               + {silverTotal} Silver Coins
                             </span>
                           )}
                         </p>
-                        <div className="mt-3 space-y-1.5 rounded-xl border border-white/10 bg-[#030407]/50 p-2.5 text-[11px]">
-                          <div className="flex items-center justify-between text-[#94A3C0]">
+                        <div
+                          className={`mt-3 space-y-1.5 rounded-xl border p-2.5 text-[11px] ${
+                            isLight
+                              ? 'border-[#E2E8F0] bg-[#F8FAFC]'
+                              : 'border-white/10 bg-[#030407]/50'
+                          }`}
+                        >
+                          <div
+                            className={`flex items-center justify-between ${
+                              isLight ? 'text-[#475569]' : 'text-[#94A3C0]'
+                            }`}
+                          >
                             <span>{silverTotal > 0 ? 'Base Gold Coins' : 'Base Coins'}</span>
-                            <span className="font-bold text-white">{base}</span>
+                            <span className={`font-bold ${isLight ? 'text-[#0F172A]' : 'text-white'}`}>
+                              {base}
+                            </span>
                           </div>
-                          <div className="flex items-center justify-between text-[#94A3C0]">
+                          <div
+                            className={`flex items-center justify-between ${
+                              isLight ? 'text-[#475569]' : 'text-[#94A3C0]'
+                            }`}
+                          >
                             <span>{silverTotal > 0 ? 'Bonus Gold Coins' : 'Bonus Coins'}</span>
-                            <span className={`font-extrabold ${bonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'}`}>
+                            <span
+                              className={`font-extrabold ${
+                                bonus > 0
+                                  ? isLight
+                                    ? 'text-[#047857]'
+                                    : 'text-[#D4FF24]'
+                                  : 'text-[#64748B]'
+                              }`}
+                            >
                               {bonus > 0 ? `+${bonus} Bonus` : '0'}
                             </span>
                           </div>
                           {silverTotal > 0 && (
                             <>
-                              <div className="flex items-center justify-between border-t border-white/10 pt-1.5 text-[#94A3C0]">
+                              <div
+                                className={`flex items-center justify-between border-t pt-1.5 ${
+                                  isLight
+                                    ? 'border-[#E2E8F0] text-[#475569]'
+                                    : 'border-white/10 text-[#94A3C0]'
+                                }`}
+                              >
                                 <span>{silverBonus > 0 ? 'Base Silver Coins' : 'Silver Coins'}</span>
-                                <span className="font-bold text-slate-200">{silverBase}</span>
+                                <span
+                                  className={`font-bold ${
+                                    isLight ? 'text-[#334155]' : 'text-slate-200'
+                                  }`}
+                                >
+                                  {silverBase}
+                                </span>
                               </div>
                               {silverBonus > 0 && (
-                                <div className="flex items-center justify-between text-[#94A3C0]">
+                                <div
+                                  className={`flex items-center justify-between ${
+                                    isLight ? 'text-[#475569]' : 'text-[#94A3C0]'
+                                  }`}
+                                >
                                   <span>Bonus Silver Coins</span>
-                                  <span className="font-extrabold text-[#D4FF24]">+{silverBonus} Bonus</span>
+                                  <span
+                                    className={`font-extrabold ${
+                                      isLight ? 'text-[#047857]' : 'text-[#D4FF24]'
+                                    }`}
+                                  >
+                                    +{silverBonus} Bonus
+                                  </span>
                                 </div>
                               )}
                             </>
@@ -637,28 +707,54 @@ export default function UserPage() {
                         <div
                           className={`mt-2.5 flex items-center justify-between rounded-xl border px-3 py-2 text-[11px] ${
                             hasAdFree
-                              ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
-                              : 'border-white/10 bg-[#030407]/40 text-[#94A3C0]'
+                              ? isLight
+                                ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
+                                : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                              : isLight
+                                ? 'border-[#E2E8F0] bg-[#F1F5F9] text-[#475569]'
+                                : 'border-white/10 bg-[#030407]/40 text-[#94A3C0]'
                           }`}
                         >
                           <span className="inline-flex items-center gap-1.5 font-bold">
                             <ShieldCheck
                               className={`h-4 w-4 shrink-0 ${
-                                hasAdFree ? 'text-emerald-400' : 'text-slate-500'
+                                hasAdFree
+                                  ? isLight
+                                    ? 'text-[#166534]'
+                                    : 'text-emerald-400'
+                                  : isLight
+                                    ? 'text-[#475569]'
+                                    : 'text-slate-500'
                               }`}
                             />
                             Ad Blocker
                           </span>
                           {hasAdFree ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
+                                isLight
+                                  ? 'border-[#86EFAC] bg-white/80 text-[#166534]'
+                                  : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
                               ✅ {adFreeDays} Days Ad-Free
                             </span>
                           ) : (
-                            <span className="font-semibold text-[#64748B]">❌ Not Included</span>
+                            <span
+                              className={`font-semibold ${
+                                isLight ? 'text-[#B91C1C]' : 'text-[#64748B]'
+                              }`}
+                            >
+                              ❌ Not Included
+                            </span>
                           )}
                         </div>
                       </div>
-                      <div className="mt-4 border-t border-white/10 pt-3">
+                      <div
+                        className={`mt-4 border-t pt-3 ${
+                          isLight ? 'border-[#E2E8F0]' : 'border-white/10'
+                        }`}
+                      >
                         <button
                           type="button"
                           disabled={buyingPkgId === pkg.id}

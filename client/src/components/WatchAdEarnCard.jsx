@@ -12,6 +12,7 @@ import {
   Star,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useTheme } from '../context/ThemeContext';
 
 function formatCooldown(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -24,6 +25,8 @@ function formatCooldown(sec) {
 }
 
 export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const [searchParams, setSearchParams] = useSearchParams();
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -293,16 +296,34 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         </div>
 
         {/* Today's Reward Progress */}
-        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[#050811]/80 px-4 py-2.5 text-xs">
-          <span className="font-semibold text-[#94A3C0]">Today&apos;s Claims:</span>
-          <div className="relative h-2 flex-1 min-w-[120px] overflow-hidden rounded-full bg-[#1C2640]">
+        <div
+          className={`mt-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 text-xs ${
+            isLight
+              ? 'border-[#CBD5E1] bg-[#F8FAFC]'
+              : 'border-white/10 bg-[#050811]/80'
+          }`}
+        >
+          <span className={`font-semibold ${isLight ? 'text-[#475569]' : 'text-[#94A3C0]'}`}>
+            Today&apos;s Claims:
+          </span>
+          <div
+            className={`relative h-2 flex-1 min-w-[120px] overflow-hidden rounded-full ${
+              isLight ? 'bg-[#E2E8F0]' : 'bg-[#1C2640]'
+            }`}
+          >
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#10B981] transition-all duration-300"
+              className={`h-full rounded-full transition-all duration-300 ${
+                isLight ? 'bg-[#16A34A]' : 'bg-gradient-to-r from-[#2563EB] to-[#10B981]'
+              }`}
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <span className="inline-flex items-center gap-1.5 font-bold text-white">
-            <Gift className="h-3.5 w-3.5 text-amber-300" />
+          <span
+            className={`inline-flex items-center gap-1.5 font-bold ${
+              isLight ? 'text-[#0F172A]' : 'text-white'
+            }`}
+          >
+            <Gift className={`h-3.5 w-3.5 ${isLight ? 'text-[#16A34A]' : 'text-amber-300'}`} />
             {todayClaims} / {dailyLimit} Completed
           </span>
         </div>
@@ -455,7 +476,13 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         )}
 
         <div className="mt-4 flex justify-center">
-          <span className="rounded-full border border-white/10 bg-[#050811] px-4 py-1 text-[10px] font-semibold text-[#94A3C0]">
+          <span
+            className={`rounded-full border px-4 py-1 text-[10px] font-semibold ${
+              isLight
+                ? 'border-[#CBD5E1] bg-[#F1F5F9] text-[#334155]'
+                : 'border-white/10 bg-[#050811] text-[#94A3C0]'
+            }`}
+          >
             Independent Cooldowns • Server Verified • Instant Silver Credit
           </span>
         </div>
