@@ -1,6 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Coins, Receipt, Sparkles, Unlock } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useTheme } from '../context/ThemeContext';
 
 const TX_FILTERS = [
   { id: 'all', label: 'All' },
@@ -25,6 +26,8 @@ function formatTxDate(isoString) {
 }
 
 function CoinTransactionHistory({ wallet, loading = false }) {
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const [filter, setFilter] = useState('all');
   const transactions = wallet?.transactions || [];
   const purchases = wallet?.purchases || [];
@@ -101,10 +104,14 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                     <span
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         isCredit
-                          ? isSilver
-                            ? 'bg-slate-200/15 text-slate-200'
-                            : 'bg-emerald-500/15 text-emerald-400'
-                          : 'bg-[#1558C9]/15 text-[#6DA2FF]'
+                          ? isLight
+                            ? 'bg-emerald-50 text-[#047857] border border-emerald-200'
+                            : isSilver
+                              ? 'bg-slate-200/15 text-slate-200'
+                              : 'bg-emerald-500/15 text-emerald-400'
+                          : isLight
+                            ? 'bg-rose-50 text-[#B91C1C] border border-rose-200'
+                            : 'bg-[#1558C9]/15 text-[#6DA2FF]'
                       }`}
                     >
                       {isCredit ? (
@@ -121,8 +128,12 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             isSilver
-                              ? 'bg-slate-300/15 text-slate-200 border border-slate-300/30'
-                              : 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
+                              ? isLight
+                                ? 'bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]'
+                                : 'bg-slate-300/15 text-slate-200 border border-slate-300/30'
+                              : isLight
+                                ? 'bg-amber-50 text-[#92400E] border border-amber-300'
+                                : 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
                           }`}
                         >
                           {isSilver ? 'Silver' : 'Gold'}
@@ -144,10 +155,14 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                     <p
                       className={`font-display text-sm font-extrabold ${
                         isCredit
-                          ? isSilver
-                            ? 'text-slate-100'
-                            : 'text-emerald-400'
-                          : 'text-[#6DA2FF]'
+                          ? isLight
+                            ? 'text-[#047857]'
+                            : isSilver
+                              ? 'text-slate-100'
+                              : 'text-emerald-400'
+                          : isLight
+                            ? 'text-[#B91C1C]'
+                            : 'text-[#6DA2FF]'
                       }`}
                     >
                       {isCredit ? '+' : '-'}

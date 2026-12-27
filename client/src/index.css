@@ -229,6 +229,45 @@ html.light textarea::placeholder {
   color: #64748b !important;
 }
 
+html.light .text-slate-100,
+html.light .text-slate-200,
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light .text-amber-100 {
+  color: #92400e !important;
+}
+
+html.light .bg-\[\#DC2626\].text-white,
+html.light .bg-\[\#DC2626\] .text-white,
+html.light .bg-gradient-to-r.text-white {
+  color: #ffffff !important;
+}
+
+html.light .profile-card-light {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06) !important;
+}
+
+html.light .profile-inner-light,
+html.light .artist-apply-light {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light .silver-card-light,
+html.light .rewards-card-light {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light .gold-card-light {
+  background: linear-gradient(135deg, #fffbeb 0%, #ffffff 100%) !important;
+  border-color: #f59e0b !important;
+}
+
 html.light .bg-\[\#1558C9\].text-white,
 html.light .bg-\[\#1045A1\].text-white,
 html.light .bg-\[\#2563EB\].text-white,

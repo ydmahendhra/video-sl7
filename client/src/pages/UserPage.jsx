@@ -12,6 +12,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { api } from '../api/client';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
@@ -57,7 +58,7 @@ function ArtistApplyBox() {
   }
 
   return (
-    <div className="rounded-xl border border-[#1558C9]/35 bg-[#0B1633]/65 p-3">
+    <div className="artist-apply-light rounded-xl border border-[#1558C9]/35 bg-[#0B1633]/65 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-bold text-white">Creator / Artist Program</p>
@@ -280,8 +281,11 @@ export default function UserPage() {
     [setAccount]
   );
 
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
+
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl space-y-6 px-4 pb-24 pt-6 sm:px-6 sm:pb-12 lg:px-8">
       {message && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-4 py-3 text-xs font-medium text-emerald-300">
           <CheckCircle2 className="h-4 w-4 text-emerald-400" />
@@ -290,11 +294,17 @@ export default function UserPage() {
       )}
 
       {/* Main Profile Card */}
-      <section className="relative overflow-hidden rounded-3xl border border-[#1558C9]/50 bg-gradient-to-br from-[#040711] via-[#071636] to-[#0B3B99] p-5 shadow-[0_0_40px_rgba(21,88,201,0.22)] sm:p-7">
+      <section className="profile-card-light relative overflow-hidden rounded-3xl border border-[#1558C9]/50 bg-gradient-to-br from-[#040711] via-[#071636] to-[#0B3B99] p-5 shadow-[0_0_40px_rgba(21,88,201,0.22)] sm:p-7">
         <div className="flex items-start gap-4 sm:gap-5">
           {/* Left Avatar Box */}
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-[#3B82F6]/45 bg-gradient-to-br from-[#0B2252] to-[#06122E] shadow-[0_0_20px_rgba(21,88,201,0.35)] sm:h-24 sm:w-24">
-            <User className="h-10 w-10 text-white sm:h-12 sm:w-12" />
+          <div
+            className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border sm:h-24 sm:w-24 ${
+              isLight
+                ? 'border-[#CBD5E1] bg-[#1D4ED8] text-white shadow-sm'
+                : 'border-[#3B82F6]/45 bg-gradient-to-br from-[#0B2252] to-[#06122E] text-white shadow-[0_0_20px_rgba(21,88,201,0.35)]'
+            }`}
+          >
+            <User className="h-10 w-10 sm:h-12 sm:w-12" style={{ color: '#FFFFFF' }} />
           </div>
 
           {/* Right User Info & Coin Badges */}
@@ -342,10 +352,10 @@ export default function UserPage() {
         </div>
 
         {/* Inner Wallet & Primary Actions Container */}
-        <div className="mt-6 space-y-3 rounded-2xl border border-white/10 bg-[#050B1A]/55 p-4 backdrop-blur-sm">
+        <div className="profile-inner-light mt-6 space-y-3 rounded-2xl border border-white/10 bg-[#050B1A]/55 p-4 backdrop-blur-sm">
           {(account?.role === 'user' || account?.role === 'artist') && (
             <>
-              <div className="flex items-center gap-3.5 rounded-xl border border-white/10 bg-[#1B3363]/55 px-4 py-3">
+              <div className="profile-card-light flex items-center gap-3.5 rounded-xl border border-white/10 bg-[#1B3363]/55 px-4 py-3">
                 <div className="relative flex h-9 w-9 shrink-0 items-center justify-center">
                   <span className="absolute left-0 top-0.5 h-6 w-6 rounded-full border border-slate-200 bg-gradient-to-br from-slate-100 to-slate-400 shadow" />
                   <span className="absolute bottom-0.5 right-0 h-6 w-6 rounded-full border border-amber-200 bg-gradient-to-br from-amber-300 to-amber-500 shadow" />
@@ -392,9 +402,10 @@ export default function UserPage() {
           <button
             type="button"
             onClick={handleLogout}
+            style={{ color: '#FFFFFF' }}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#DC2626] py-3 text-sm font-extrabold text-white shadow-[0_0_16px_rgba(220,38,38,0.28)] transition hover:bg-[#B91C1C]"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4" style={{ color: '#FFFFFF' }} />
             <span>Logout</span>
           </button>
         </div>
@@ -404,7 +415,7 @@ export default function UserPage() {
       {account?.role === 'user' && (
         <section className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
           {/* Silver Coins Card */}
-          <div className="relative rounded-2xl border border-slate-300/45 bg-gradient-to-br from-[#1b2232] via-[#2b3446] to-[#111624] p-4 shadow-lg sm:p-5">
+          <div className="silver-card-light relative rounded-2xl border border-slate-300/45 bg-gradient-to-br from-[#1b2232] via-[#2b3446] to-[#111624] p-4 shadow-lg sm:p-5">
             <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-300/40 bg-[#1c2433] px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-100 shadow">
               100% FREE • DAILY REWARDS
             </span>
@@ -452,7 +463,7 @@ export default function UserPage() {
           </div>
 
           {/* Gold Coins Card */}
-          <div className="relative rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#1a150b] via-[#231b0b] to-[#0B0E17] p-4 shadow-lg sm:p-5">
+          <div className="gold-card-light relative rounded-2xl border border-amber-400/40 bg-gradient-to-br from-[#1a150b] via-[#231b0b] to-[#0B0E17] p-4 shadow-lg sm:p-5">
             <div className="mt-1 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/15 text-amber-300">

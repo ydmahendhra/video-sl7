@@ -266,7 +266,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       </div>
 
       <div
-        className={`rounded-2xl border border-[#243252] bg-gradient-to-b from-[#0E1629] to-[#080C15] ${
+        className={`rewards-card-light rounded-2xl border border-[#243252] bg-gradient-to-b from-[#0E1629] to-[#080C15] ${
           compact ? 'p-4' : 'p-5 sm:p-7'
         } shadow-cardBlue`}
       >

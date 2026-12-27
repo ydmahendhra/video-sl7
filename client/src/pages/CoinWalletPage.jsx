@@ -106,7 +106,7 @@ export default function CoinWalletPage() {
       )}
 
       {/* Dual Coin Wallet Hero */}
-      <section className="rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] via-[#0B2C66] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
+      <section className="profile-card-light rounded-3xl border border-[#1558C9]/35 bg-gradient-to-r from-[#030407] via-[#0B2C66] to-[#1045A1] p-6 text-white shadow-blueGlow sm:p-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D4FF24]/45 bg-[#D4FF24]/15 text-[#D4FF24] shadow-lg">
@@ -136,7 +136,7 @@ export default function CoinWalletPage() {
 
         {/* Separate Silver & Gold Summary Cards */}
         <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-slate-300/25 bg-white/10 p-5">
+          <div className="silver-card-light rounded-2xl border border-slate-300/25 bg-white/10 p-5">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
                 <Sparkles className="h-4 w-4 text-slate-200" />
@@ -158,7 +158,7 @@ export default function CoinWalletPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-amber-400/40 bg-white/10 p-5">
+          <div className="gold-card-light rounded-2xl border border-amber-400/40 bg-white/10 p-5">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
                 <Coins className="h-4 w-4 text-amber-300" />
