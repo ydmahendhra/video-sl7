@@ -25,99 +25,6 @@ const AVATAR_THEMES = [
   'from-[#0284C7] to-[#D4FF24]',
 ];
 
-function ArtistApplyBox() {
-  const [open, setOpen] = useState(false);
-  const [appStatus, setAppStatus] = useState(null);
-  const [artistName, setArtistName] = useState('');
-  const [bio, setBio] = useState('');
-  const [portfolioUrl, setPortfolioUrl] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [msg, setMsg] = useState('');
-
-  useEffect(() => {
-    api
-      .getArtistApplication()
-      .then((res) => setAppStatus(res?.application || null))
-      .catch(() => {});
-  }, []);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setSubmitting(true);
-    setMsg('');
-    try {
-      const res = await api.applyForArtist({ artistName, bio, portfolioUrl });
-      setAppStatus(res?.application || null);
-      setOpen(false);
-      setMsg('Application submitted! Admin will review your request.');
-    } catch (err) {
-      setMsg(err.message || 'Failed to submit application');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="artist-apply-light rounded-xl border border-[#1558C9]/35 bg-[#0B1633]/65 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-xs font-bold text-white">Creator / Artist Program</p>
-          <p className="text-[11px] text-[#94A3C0]">
-            {appStatus?.status === 'pending'
-              ? `Application pending review (${appStatus.artistName})`
-              : appStatus?.status === 'rejected'
-                ? `Previous request rejected${appStatus.reviewNote ? `: ${appStatus.reviewNote}` : ''}`
-                : 'Apply to upload your own Donghua & Movies'}
-          </p>
-        </div>
-        {appStatus?.status !== 'pending' && (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="rounded-lg border border-[#1558C9]/60 bg-[#1558C9]/20 px-3 py-1.5 text-xs font-bold text-[#6DA2FF] hover:bg-[#1558C9] hover:text-white"
-          >
-            {open ? 'Close' : 'Apply as Artist'}
-          </button>
-        )}
-      </div>
-      {msg && <p className="mt-2 text-xs font-semibold text-[#D4FF24]">{msg}</p>}
-      {open && (
-        <form onSubmit={handleSubmit} className="mt-3 space-y-2 border-t border-white/10 pt-3">
-          <input
-            type="text"
-            required
-            placeholder="Artist / Studio Name"
-            value={artistName}
-            onChange={(e) => setArtistName(e.target.value)}
-            className="w-full rounded-lg border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-          />
-          <input
-            type="url"
-            placeholder="Portfolio / Channel URL (optional)"
-            value={portfolioUrl}
-            onChange={(e) => setPortfolioUrl(e.target.value)}
-            className="w-full rounded-lg border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-          />
-          <textarea
-            rows={2}
-            placeholder="Tell us about your Donghua / Anime content..."
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            className="w-full rounded-lg border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-[#1558C9] py-2 text-xs font-extrabold text-white hover:bg-[#1045A1] disabled:opacity-50"
-          >
-            {submitting ? 'Submitting...' : 'Submit Artist Application'}
-          </button>
-        </form>
-      )}
-    </div>
-  );
-}
-
 export default function UserPage() {
   const { account, setAccount, logout } = useAuth();
   const navigate = useNavigate();
@@ -401,10 +308,6 @@ export default function UserPage() {
               <Sparkles className="h-4 w-4" />
               <span>Open Artist Studio Dashboard</span>
             </Link>
-          )}
-
-          {account?.role === 'user' && (
-            <ArtistApplyBox />
           )}
 
           <button
