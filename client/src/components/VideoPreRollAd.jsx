@@ -70,13 +70,13 @@ export default function VideoPreRollAd({ title, onComplete }) {
             type="button"
             onClick={onComplete}
             aria-label="Close advertisement and watch video"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#D4FF24] px-3.5 py-1.5 text-xs font-extrabold text-[#030407] shadow-lg transition hover:brightness-95"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#D4FF24] px-4 py-2 text-xs font-extrabold text-[#030407] shadow-lg transition hover:brightness-95"
           >
             <X className="h-4 w-4 stroke-[2.5]" />
             <span>Close Ad</span>
           </button>
         ) : (
-          <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#1C2640] bg-[#0B0E17] px-3 py-1 text-[11px] font-bold text-white sm:text-xs">
+          <div className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-[#1C2640] bg-[#0B0E17] px-3.5 py-2 text-[11px] font-bold text-white sm:text-xs">
             <Clock className="h-3.5 w-3.5 text-[#D4FF24]" />
             <span>
               {adLoaded ? (

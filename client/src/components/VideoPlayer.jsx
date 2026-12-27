@@ -566,11 +566,11 @@ export default function VideoPlayer({
           </div>
         )}
 
-        {/* Compact Donghua Tamil Logo Overlay (top-left for direct/Drive so bottom-right native controls stay unobstructed; bottom-right for Rumble/YouTube) */}
-        {showBrandOverlay && isPlayable && (!activeFullscreen || controlsVisible) && (
+        {/* Compact Donghua Tamil Logo Overlay (Rumble/YouTube/Direct only — omitted on Google Drive so native mobile controls are unobstructed) */}
+        {showBrandOverlay && isPlayable && !isGoogleDriveSource && (!activeFullscreen || controlsVisible) && (
           <PlayerBrandOverlay
             className={
-              activeProvider === 'direct' || isGoogleDriveSource
+              activeProvider === 'direct'
                 ? '!bottom-auto !right-auto left-2 top-2 !rounded-lg !border !border-white/10 !pointer-events-none opacity-85'
                 : ''
             }
