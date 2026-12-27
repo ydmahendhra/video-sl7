@@ -111,6 +111,8 @@ const EMPTY_MOVIE_PART_FORM = {
   coinPrice: 10,
   videoProvider: 'rumble',
   videoUrl: '',
+  qualities: { Original: '', '1080p': '', '720p': '', '480p': '', '360p': '' },
+  previousDriveKeys: [],
 };
 
 function createEmptyBulkPart(partNumber) {
@@ -149,6 +151,8 @@ const EMPTY_EPISODE_FORM = {
   coinPrice: 10,
   videoProvider: 'rumble',
   videoUrl: '',
+  qualities: { Original: '', '1080p': '', '720p': '', '480p': '', '360p': '' },
+  previousDriveKeys: [],
 };
 
 function detectVideoUrlInfo(rawUrl) {
@@ -288,6 +292,8 @@ function VideoProviderField({
   onProviderChange,
   videoUrl,
   onUrlChange,
+  qualities = null,
+  onQualitiesChange = null,
   uploadKind = 'video',
   onUploadVideo,
 }) {
@@ -403,6 +409,35 @@ function VideoProviderField({
             placeholder="/api/media/stream/... or https://drive.google.com/file/d/.../view"
             className="w-full rounded-2xl border border-[#1558C9]/35 bg-[#0B0E17] px-3.5 py-2.5 text-xs text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:outline-none"
           />
+
+          {onQualitiesChange && qualities && (
+            <div className="space-y-2 rounded-xl border border-[#1C2640] bg-[#0B0E17]/70 p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3C0]">
+                Optional Resolution Links (H.264/AAC Fast-Start MP4)
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {['1080p', '720p', '480p', '360p'].map((resLabel) => (
+                  <div key={resLabel}>
+                    <label className="mb-1 block text-[10px] font-semibold text-[#8496B8]">
+                      {resLabel} Drive URL
+                    </label>
+                    <input
+                      type="text"
+                      value={qualities[resLabel] || ''}
+                      onChange={(e) =>
+                        onQualitiesChange({
+                          ...qualities,
+                          [resLabel]: e.target.value,
+                        })
+                      }
+                      placeholder={`https://drive.google.com/file/d/... (${resLabel})`}
+                      className="w-full rounded-xl border border-[#1558C9]/30 bg-[#030407] px-3 py-2 text-xs text-white placeholder-[#64748B] focus:border-[#1558C9] focus:outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {videoUrl.trim() && (
             <div className="space-y-2">
@@ -745,6 +780,19 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         videoProvider: episodeForm.videoProvider,
         videoUrl: episodeForm.videoUrl,
       };
+      if (episodeForm.videoProvider === 'direct') {
+        const qualities = {};
+        const q = episodeForm.qualities || {};
+        for (const label of ['1080p', '720p', '480p', '360p']) {
+          const val = String(q[label] || '').trim();
+          if (val) {
+            qualities[label] = val;
+          } else if ((episodeForm.previousDriveKeys || []).includes(label)) {
+            qualities[label] = null;
+          }
+        }
+        payload.qualities = qualities;
+      }
       if (editingEpisodeId) {
         await api.updateEpisode(editingEpisodeId, payload);
         showNotice('success', `Updated Episode ${payload.episodeNumber}.`);
@@ -773,6 +821,12 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   }
 
   function startEditEpisode(ep) {
+    const ds = ep.driveSources && typeof ep.driveSources === 'object' ? ep.driveSources : {};
+    const toDriveView = (val) => {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      return s.startsWith('http') || s.startsWith('/api/') ? s : `https://drive.google.com/file/d/${s}/view`;
+    };
     setEditingEpisodeId(ep.id);
     setEpisodeForm({
       donghuaId: ep.donghuaId,
@@ -784,7 +838,15 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
       coinType: ep.coinType === 'silver' ? 'silver' : 'gold',
       coinPrice: ep.coinPrice || 10,
       videoProvider: ep.videoProvider || 'rumble',
-      videoUrl: ep.videoUrl || '',
+      videoUrl: toDriveView(ds.Original) || ep.videoUrl || '',
+      qualities: {
+        Original: toDriveView(ds.Original),
+        '1080p': toDriveView(ds['1080p']),
+        '720p': toDriveView(ds['720p']),
+        '480p': toDriveView(ds['480p']),
+        '360p': toDriveView(ds['360p']),
+      },
+      previousDriveKeys: Object.keys(ds),
     });
   }
 
@@ -1810,6 +1872,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               }
               videoUrl={episodeForm.videoUrl}
               onUrlChange={(val) => setEpisodeForm({ ...episodeForm, videoUrl: val })}
+              qualities={episodeForm.qualities}
+              onQualitiesChange={(q) => setEpisodeForm({ ...episodeForm, qualities: q })}
               uploadKind="video"
               onUploadVideo={handleDriveVideoUpload}
             />

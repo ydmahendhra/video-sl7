@@ -166,6 +166,8 @@ const episodeSchema = new mongoose.Schema(
     videoUrl: { type: String, default: '', trim: true },
     embedUrl: { type: String, default: '', trim: true },
     sources: { type: [sourceSchema], default: [] },
+    driveSources: { type: mongoose.Schema.Types.Mixed, default: null },
+    driveVersion: { type: Number, default: 0 },
     artistId: { type: String, default: '', trim: true, index: true },
     approvalStatus: {
       type: String,
