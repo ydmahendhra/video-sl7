@@ -242,7 +242,7 @@ export default function CashfreeCheckoutModal({
               }
             }
           } catch (err) {
-            setError(err?.message || 'Payment verification failed. Checking status...');
+            setError('Checking payment. If debited, do not pay again. Check your wallet or request a review.');
             await handleManualRefresh();
           } finally {
             setChecking(false);
@@ -313,7 +313,7 @@ export default function CashfreeCheckoutModal({
           </div>
           <button
             type="button"
-            onClick={isActive ? handleCancel : onClose}
+            onClick={onClose}
             aria-label="Close checkout"
             className="rounded-xl border border-[#1C2640] bg-[#111624] p-2 text-[#94A3C0] transition hover:border-[#D4FF24] hover:text-white"
           >
@@ -371,7 +371,7 @@ export default function CashfreeCheckoutModal({
             </h3>
             <p className="mt-1 text-xs text-rose-200">
               {paymentMessage(order.failureReason) ||
-                'No coins were deducted or credited. Please try again.'}
+                'If debited, check your wallet before paying again.'}
             </p>
             <button
               type="button"
@@ -401,7 +401,11 @@ export default function CashfreeCheckoutModal({
                   Test mode — payments are simulated. Google Pay will not open for a live payment.
                 </p>
               )}
-              {razorpayConfigured && razorpayKeyId && razorpayOrderId ? (
+              {order.status === 'processing' ? (
+                <p role="status" className="mt-3 text-sm text-amber-300">
+                  Waiting for payment confirmation. Do not pay again.
+                </p>
+              ) : razorpayConfigured && razorpayKeyId && razorpayOrderId ? (
                 <form onSubmit={handleLaunchRazorpay}>
                   {order.currency === 'INR' && !checkoutData.customer?.email && (
                     <label className="mt-3 block text-left text-xs font-semibold">
@@ -460,6 +464,10 @@ export default function CashfreeCheckoutModal({
               </span>
             </div>
 
+            <div className="flex flex-wrap justify-center gap-4 text-xs text-[#6DA2FF] underline">
+              <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+              <a href="/refund" target="_blank" rel="noopener noreferrer">Refund &amp; Cancellation</a>
+            </div>
             {error && (
               <div className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-300">
                 {error}
@@ -479,10 +487,10 @@ export default function CashfreeCheckoutModal({
               <button
                 type="button"
                 disabled={cancelling}
-                onClick={handleCancel}
+                onClick={order.status === 'processing' ? onClose : handleCancel}
                 className="inline-flex items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-60"
               >
-                {cancelling ? 'Cancelling...' : 'Cancel Payment'}
+                {order.status === 'processing' ? 'Close' : cancelling ? 'Cancelling...' : 'Cancel Payment'}
               </button>
             </div>
           </div>

@@ -27,6 +27,10 @@ const {
 } = require('../utils/coinService');
 
 const router = express.Router();
+router.use('/orders', (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
 
 async function getEffectivePaymentConfig() {
   const cached = publicApiCache.get('effective_payment_config');
@@ -309,6 +313,7 @@ function serializePurchase(doc) {
     gatewayProvider: doc.gatewayProvider || 'cashfree',
     gatewayOrderId: doc.gatewayOrderId || '',
     gatewayPaymentId: doc.gatewayPaymentId || '',
+    refunds: doc.refunds || [],
     failureReason: doc.failureReason || '',
     expiresAt: doc.expiresAt || null,
     completedAt: doc.completedAt || null,
@@ -342,66 +347,72 @@ async function verifyAndCompleteCoinPurchase(
   { gatewayProvider, gatewayOrderId, gatewayPaymentId }
 ) {
   const { CoinPurchase } = getUserModels();
-  const completedOrder = await CoinPurchase.findOneAndUpdate(
-    { _id: purchaseId, status: { $in: ['pending', 'processing', 'expired'] } },
-    {
-      $set: {
-        status: 'completed',
-        gatewayProvider: gatewayProvider || 'cashfree',
-        ...(gatewayOrderId ? { gatewayOrderId } : {}),
-        ...(gatewayPaymentId ? { gatewayPaymentId } : {}),
-        completedAt: new Date(),
+  if (!gatewayOrderId || !gatewayPaymentId || gatewayProvider !== 'razorpay') return null;
+  return CoinPurchase.db.transaction(async session => {
+    // A failed attempt or a closed window can precede a successful capture.
+    const completedOrder = await CoinPurchase.findOneAndUpdate(
+      {
+        _id: purchaseId, gatewayProvider, gatewayOrderId,
+        status: { $in: ['pending', 'processing', 'expired', 'failed', 'cancelled'] },
+        'refunds.paymentId': { $ne: gatewayPaymentId },
       },
-    },
-    { new: true }
-  );
-  if (!completedOrder) return null;
+      { $set: { status: 'completed', gatewayPaymentId, completedAt: new Date(), failureReason: '' } },
+      { new: true, session }
+    );
+    if (!completedOrder) return null;
 
-  const goldToCredit = Math.max(0, Number(completedOrder.goldCoins ?? completedOrder.coins) || 0);
-  const silverToCredit = roundCoins(Math.max(0, Number(completedOrder.silverCoins) || 0));
-  let latestUser = null;
+    const goldToCredit = Math.max(0, Number(completedOrder.goldCoins ?? completedOrder.coins) || 0);
+    const silverToCredit = roundCoins(Math.max(0, Number(completedOrder.silverCoins) || 0));
+    let latestUser = null;
 
-  if (goldToCredit > 0) {
-    const goldRes = await creditUserCoins({
-      userId: completedOrder.userId,
-      coinType: 'gold',
-      coins: goldToCredit,
-      type: 'purchase',
-      description: `Purchased ${completedOrder.packageName} (${goldToCredit} Gold Coins)`,
-      purchaseId: completedOrder._id,
-    });
-    if (goldRes?.user) latestUser = goldRes.user;
-  }
+    if (goldToCredit > 0) {
+      const goldRes = await creditUserCoins({
+        session,
+        userId: completedOrder.userId,
+        coinType: 'gold',
+        coins: goldToCredit,
+        type: 'purchase',
+        description: `Purchased ${completedOrder.packageName} (${goldToCredit} Gold Coins)`,
+        purchaseId: completedOrder._id,
+      });
+      if (!goldRes?.user) throw new Error('Purchase benefit could not be applied');
+      latestUser = goldRes.user;
+    }
 
-  if (silverToCredit > 0) {
-    const silverRes = await creditUserCoins({
-      userId: completedOrder.userId,
-      coinType: 'silver',
-      coins: silverToCredit,
-      type: 'purchase',
-      description: `Purchased ${completedOrder.packageName} (${silverToCredit} Silver Coins)`,
-      purchaseId: completedOrder._id,
-    });
-    if (silverRes?.user) latestUser = silverRes.user;
-  }
+    if (silverToCredit > 0) {
+      const silverRes = await creditUserCoins({
+        session,
+        userId: completedOrder.userId,
+        coinType: 'silver',
+        coins: silverToCredit,
+        type: 'purchase',
+        description: `Purchased ${completedOrder.packageName} (${silverToCredit} Silver Coins)`,
+        purchaseId: completedOrder._id,
+      });
+      if (!silverRes?.user) throw new Error('Purchase benefit could not be applied');
+      latestUser = silverRes.user;
+    }
 
-  if (completedOrder.adFree && Number(completedOrder.adFreeDays) > 0) {
-    const subRes = await activateAdFreeSubscription({
-      userId: completedOrder.userId,
-      planId: completedOrder.packageId ? String(completedOrder.packageId) : '',
-      planName: completedOrder.packageName,
-      amount: completedOrder.amount,
-      goldCoins: goldToCredit,
-      silverCoins: silverToCredit,
-      bonusGold: Number(completedOrder.bonusGold) || 0,
-      bonusSilver: roundCoins(completedOrder.bonusSilver || 0),
-      adFreeDays: Number(completedOrder.adFreeDays) || 30,
-      purchaseId: completedOrder._id,
-    });
-    if (subRes?.user) latestUser = subRes.user;
-  }
+    if (completedOrder.adFree && Number(completedOrder.adFreeDays) > 0) {
+      const subRes = await activateAdFreeSubscription({
+        session,
+        userId: completedOrder.userId,
+        planId: completedOrder.packageId ? String(completedOrder.packageId) : '',
+        planName: completedOrder.packageName,
+        amount: completedOrder.amount,
+        goldCoins: goldToCredit,
+        silverCoins: silverToCredit,
+        bonusGold: Number(completedOrder.bonusGold) || 0,
+        bonusSilver: roundCoins(completedOrder.bonusSilver || 0),
+        adFreeDays: Number(completedOrder.adFreeDays) || 30,
+        purchaseId: completedOrder._id,
+      });
+      if (!subRes?.user) throw new Error('Purchase benefit could not be applied');
+      latestUser = subRes.user;
+    }
 
-  return { order: completedOrder, user: latestUser };
+    return { order: completedOrder, user: latestUser };
+  });
 }
 
 /**
@@ -1412,14 +1423,20 @@ router.post('/orders', requireAuth, async (req, res) => {
     if (!config.razorpayConfigured) {
       return res.status(503).json({ error: 'Online payments are currently unavailable. Razorpay keys are missing.' });
     }
+    const { CoinPurchase } = getUserModels();
+    // Do not take payment on a standalone MongoDB without transaction support.
+    if (CoinPurchase.db?.getClient().topology?.description?.type === 'Single') {
+      const hello = await CoinPurchase.db.db.admin().command({ hello: 1 });
+      if (!hello.setName && hello.msg !== 'isdbgrid') {
+        return res.status(503).json({ error: 'Wallet purchases temporarily unavailable.' });
+      }
+    }
     const rzp = await createRazorpayOrder({
       receipt: orderId,
       amount: orderAmount,
       currency: currencyMeta.currency,
       notes: {
         orderId,
-        userId: String(req.account.id),
-        packageId: String(pkg._id),
         coins: String(pkg.coins),
       },
     });
@@ -1428,7 +1445,6 @@ router.post('/orders', requireAuth, async (req, res) => {
     }
     const { rzpOrderId: gatewayOrderId, amountSubunits } = rzp;
 
-    const { CoinPurchase } = getUserModels();
     const order = await CoinPurchase.create({
       userId: req.account.id,
       orderId,
@@ -1499,6 +1515,20 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Payment order not found.' });
     }
 
+    if (!order.gatewayOrderId || order.gatewayOrderId !== razorpayOrderId) {
+      return res.status(400).json({ error: 'Payment order mismatch.' });
+    }
+
+    if (
+      !verifyRazorpayPaymentSignature({
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature,
+      })
+    ) {
+      return res.status(400).json({ error: 'Payment signature verification failed.' });
+    }
+
     if (order.status === 'completed') {
       const userDoc = await User.findById(req.account.id)
         .select('goldBalance silverBalance coinBalance adFreeSubscription')
@@ -1519,22 +1549,14 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
       });
     }
 
-    if (!order.gatewayOrderId || order.gatewayOrderId !== razorpayOrderId) {
-      return res.status(400).json({ error: 'Payment order mismatch.' });
-    }
-
-    if (
-      !verifyRazorpayPaymentSignature({
-        razorpayOrderId,
-        razorpayPaymentId,
-        razorpaySignature,
-      })
-    ) {
-      await CoinPurchase.updateOne(
-        { _id: order._id, status: { $in: ['pending', 'processing'] } },
-        { $set: { status: 'failed', failureReason: 'Invalid Razorpay payment signature.' } }
+    const check = await checkRazorpayOrderStatus(order, razorpayPaymentId);
+    if (!check.verified) {
+      const processing = await CoinPurchase.findOneAndUpdate(
+        { _id: order._id, status: 'pending' },
+        { $set: { status: 'processing' } },
+        { new: true }
       );
-      return res.status(400).json({ error: 'Payment signature verification failed.' });
+      return res.status(202).json({ verified: false, order: serializePurchase(processing || order) });
     }
 
     const result = await verifyAndCompleteCoinPurchase(order._id, {
@@ -1543,6 +1565,14 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
       gatewayPaymentId: razorpayPaymentId,
     });
 
+    if (!result) {
+      const current = await CoinPurchase.findById(order._id);
+      const user = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
+      return res.json({
+        verified: current.status === 'completed', order: serializePurchase(current),
+        coinBalance: extractUserCoinBalances(user).goldBalance,
+      });
+    }
     const freshUser =
       result?.user ||
       (await User.findById(req.account.id)
@@ -1579,7 +1609,7 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
     const orderId = String(req.params.orderId || '').trim();
     const { User, CoinPurchase } = getUserModels();
 
-    const order = await CoinPurchase.findOne({
+    let order = await CoinPurchase.findOne({
       userId: req.account.id,
       $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
     });
@@ -1589,65 +1619,22 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
     }
 
     const config = await getEffectivePaymentConfig();
-
-    if (
-      ['pending', 'processing'].includes(order.status) &&
-      order.expiresAt &&
-      Date.now() > new Date(order.expiresAt).getTime()
-    ) {
-      const finalCheck = await checkRazorpayOrderStatus(order);
-      if (finalCheck.verified) {
-        const result = await verifyAndCompleteCoinPurchase(order._id, {
-          gatewayProvider: 'razorpay',
-          gatewayOrderId: order.gatewayOrderId,
-          gatewayPaymentId: finalCheck.gatewayPaymentId,
-        });
-        if (result?.order && finalCheck.paymentMethod) {
-          await CoinPurchase.updateOne(
-            { _id: order._id },
-            { $set: { paymentMethod: finalCheck.paymentMethod } }
-          );
-        }
-        const freshUser =
-          result?.user ||
-          (await User.findById(req.account.id).select('goldBalance coinBalance').lean());
-        return res.json({
-          order: serializePurchase(result?.order || order),
-          coinBalance: extractUserCoinBalances(freshUser).goldBalance,
-          razorpayConfigured: config.razorpayConfigured,
-        });
-      }
-
-      order.status = 'expired';
-      await order.save();
-    } else if (['pending', 'processing'].includes(order.status) && config.razorpayConfigured) {
+    if (['pending', 'processing'].includes(order.status)) {
       const check = await checkRazorpayOrderStatus(order);
       if (check.verified) {
-        const result = await verifyAndCompleteCoinPurchase(order._id, {
+        await verifyAndCompleteCoinPurchase(order._id, {
           gatewayProvider: 'razorpay',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: check.gatewayPaymentId,
         });
-        if (result?.order && check.paymentMethod) {
-          await CoinPurchase.updateOne(
-            { _id: order._id },
-            { $set: { paymentMethod: check.paymentMethod } }
-          );
-        }
-        const freshUser =
-          result?.user ||
-          (await User.findById(req.account.id).select('goldBalance coinBalance').lean());
-        return res.json({
-          order: serializePurchase(result?.order || order),
-          coinBalance: extractUserCoinBalances(freshUser).goldBalance,
-          razorpayConfigured: config.razorpayConfigured,
-        });
+      } else if (order.expiresAt && Date.now() > order.expiresAt.getTime()) {
+        await CoinPurchase.updateOne(
+          { _id: order._id, status: { $in: ['pending', 'processing'] } },
+          { $set: { status: 'expired' } }
+        );
       }
-      if (check.status === 'failed' || check.status === 'expired') {
-        order.status = check.status;
-        order.failureReason = check.failureReason || 'Payment failed.';
-        await order.save();
-      }
+      // Do not overwrite a webhook result with a stale in-memory order.
+      order = await CoinPurchase.findById(order._id);
     }
 
     const userDoc = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
@@ -1699,7 +1686,10 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
 router.post('/razorpay/webhook', async (req, res) => {
   try {
     const signature = req.headers['x-razorpay-signature'] || '';
-    const rawBody = req.rawBody || JSON.stringify(req.body || {});
+    if (!getRazorpayEnvStatus().webhookSecretSet) {
+      return res.status(503).json({ error: 'Webhook secret missing.' });
+    }
+    const rawBody = req.rawBody;
 
     if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
       return res.status(401).json({ error: 'Invalid Razorpay webhook signature.' });
@@ -1712,15 +1702,37 @@ router.post('/razorpay/webhook', async (req, res) => {
 
     const gatewayOrderId = String(paymentEntity.order_id || orderEntity.id || '').trim();
     const gatewayPaymentId = String(paymentEntity.id || '').trim();
-    const paidSubunits = Number(paymentEntity.amount ?? orderEntity.amount_paid ?? orderEntity.amount);
-    const paymentMethod = String(paymentEntity.method || 'razorpay_checkout').trim();
+    const { CoinPurchase } = getUserModels();
+    if (event === 'refund.processed') {
+      const refund = body.payload?.refund?.entity;
+      if (!refund?.id || !refund.payment_id || refund.status !== 'processed' ||
+          !Number.isSafeInteger(refund.amount) || refund.amount <= 0 ||
+          (gatewayPaymentId && gatewayPaymentId !== refund.payment_id)) {
+        return res.status(400).json({ error: 'Invalid refund details.' });
+      }
+      const purchase = await CoinPurchase.findOne(gatewayOrderId
+        ? { gatewayOrderId, gatewayProvider: 'razorpay' }
+        : { gatewayPaymentId: refund.payment_id, gatewayProvider: 'razorpay' });
+      if (!purchase) return res.status(404).json({ error: 'Matching payment not found.' });
+      if (refund.currency !== purchase.currency || refund.amount > Math.round(purchase.amount * 100)) {
+        return res.status(400).json({ error: 'Refund amount or currency mismatch.' });
+      }
+      // Record each partial refund once. Do not claw back spent coins or unrelated plans.
+      await CoinPurchase.updateOne(
+        { _id: purchase._id, 'refunds.refundId': { $ne: refund.id } },
+        { $push: { refunds: {
+          refundId: refund.id, paymentId: refund.payment_id,
+          amountPaise: refund.amount, processedAt: new Date(),
+        } } }
+      );
+      return res.json({ received: true });
+    }
 
     if (!gatewayOrderId) {
       return res.json({ received: true, ignored: true });
     }
 
-    const { CoinPurchase } = getUserModels();
-    const order = await CoinPurchase.findOne({ gatewayOrderId });
+    const order = await CoinPurchase.findOne({ gatewayOrderId, gatewayProvider: 'razorpay' });
     if (!order) {
       return res.status(404).json({ error: 'Matching order not found.' });
     }
@@ -1728,34 +1740,26 @@ router.post('/razorpay/webhook', async (req, res) => {
     if (event === 'payment.failed') {
       await CoinPurchase.updateOne(
         { _id: order._id, status: { $in: ['pending', 'processing'] } },
-        {
-          $set: {
-            status: 'failed',
-            paymentMethod,
-            failureReason: String(
-              paymentEntity.error_description || paymentEntity.error_reason || 'Payment failed at Razorpay'
-            ),
-          },
-        }
+        { $set: { status: 'failed', failureReason: paymentEntity.error_description || 'Payment failed.' } }
       );
-      return res.json({ received: true, status: 'failed' });
+      return res.json({ received: true });
     }
-
     if (!['payment.captured', 'order.paid'].includes(event)) {
       return res.json({ received: true, ignored: true });
     }
-
-    if (
-      !Number.isFinite(paidSubunits) ||
-      paidSubunits !== Math.round(Number(order.amount) * 100)
-    ) {
-      return res.status(400).json({ error: 'Payment amount mismatch.' });
+    if (order.status === 'completed') return res.json({ received: true });
+    const check = await checkRazorpayOrderStatus(order, gatewayPaymentId);
+    if (!check.verified) {
+      if (gatewayPaymentId && order.refunds?.some(r => r.paymentId === gatewayPaymentId)) {
+        return res.json({ received: true, ignored: true });
+      }
+      return res.status(503).json({ error: 'Capture not confirmed yet.' });
     }
-
+    const paymentMethod = check.paymentMethod;
     const result = await verifyAndCompleteCoinPurchase(order._id, {
       gatewayProvider: 'razorpay',
       gatewayOrderId,
-      gatewayPaymentId,
+      gatewayPaymentId: check.gatewayPaymentId,
     });
 
     if (result?.order && paymentMethod) {

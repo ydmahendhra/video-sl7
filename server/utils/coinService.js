@@ -91,6 +91,7 @@ function extractUserCoinBalances(userDoc) {
  * Atomically credits Silver or Gold coins and writes an immutable CoinTransaction log.
  */
 async function creditUserCoins({
+  session = null,
   userId,
   coinType = 'gold',
   coins,
@@ -110,7 +111,7 @@ async function creditUserCoins({
   if (!isSilver) {
     const existing = await User.findById(userId)
       .select('goldBalance coinBalance totalGoldPurchased totalGoldSpent')
-      .lean();
+      .session(session).lean();
     if (
       existing &&
       (existing.goldBalance === undefined ||
@@ -125,7 +126,8 @@ async function creditUserCoins({
           $set: {
             goldBalance: Math.max(0, Number(existing.coinBalance) || 0),
           },
-        }
+        },
+        { session }
       );
     }
   }
@@ -146,12 +148,12 @@ async function creditUserCoins({
   const updatedUser = await User.findByIdAndUpdate(
     userId,
     { $inc: incFields },
-    { new: true }
+    { new: true, session }
   );
   if (!updatedUser) return null;
 
   const balanceAfter = roundCoins(isSilver ? updatedUser.silverBalance : updatedUser.goldBalance);
-  const tx = await CoinTransaction.create({
+  const [tx] = await CoinTransaction.create([{
     userId,
     coinType: isSilver ? 'silver' : 'gold',
     type,
@@ -161,7 +163,7 @@ async function creditUserCoins({
     purchaseId,
     performedByName,
     balanceAfter,
-  });
+  }], { session });
 
   return { user: updatedUser, transaction: tx, balanceAfter };
 }
@@ -256,6 +258,7 @@ async function debitUserCoins({
  * Activates or extends a user's Ad-Free subscription in MongoDB.
  */
 async function activateAdFreeSubscription({
+  session = null,
   userId,
   planId = '',
   planName = '',
@@ -269,7 +272,7 @@ async function activateAdFreeSubscription({
 }) {
   const days = Math.max(1, Math.floor(Number(adFreeDays) || 30));
   const { User, Subscription } = getUserModels();
-  const userDoc = await User.findById(userId).select('adFreeSubscription').lean();
+  const userDoc = await User.findById(userId).select('adFreeSubscription').session(session).lean();
   if (!userDoc) return null;
 
   const now = new Date();
@@ -288,39 +291,37 @@ async function activateAdFreeSubscription({
       ? new Date(userDoc.adFreeSubscription.activatedAt)
       : now;
 
-  const [updatedUser, subRecord] = await Promise.all([
-    User.findByIdAndUpdate(
-      userId,
-      {
-        $set: {
-          adFreeSubscription: {
-            status: 'active',
-            planId: String(planId || ''),
-            planName: String(planName || ''),
-            activatedAt,
-            expiresAt,
-          },
+  const updatedUser = await User.findByIdAndUpdate(
+    userId,
+    {
+      $set: {
+        adFreeSubscription: {
+          status: 'active',
+          planId: String(planId || ''),
+          planName: String(planName || ''),
+          activatedAt,
+          expiresAt,
         },
       },
-      { new: true }
-    ),
-    Subscription.create({
-      userId,
-      planId: String(planId || ''),
-      planName: String(planName || ''),
-      amount: Number(amount) || 0,
-      goldCoins: Number(goldCoins) || 0,
-      silverCoins: roundCoins(silverCoins),
-      bonusGold: Number(bonusGold) || 0,
-      bonusSilver: roundCoins(bonusSilver),
-      adFree: true,
-      adFreeDays: days,
-      activatedAt: now,
-      expiresAt,
-      paymentStatus: 'verified',
-      purchaseId,
-    }),
-  ]);
+    },
+    { new: true, session }
+  );
+  const [subRecord] = await Subscription.create([{
+    userId,
+    planId: String(planId || ''),
+    planName: String(planName || ''),
+    amount: Number(amount) || 0,
+    goldCoins: Number(goldCoins) || 0,
+    silverCoins: roundCoins(silverCoins),
+    bonusGold: Number(bonusGold) || 0,
+    bonusSilver: roundCoins(bonusSilver),
+    adFree: true,
+    adFreeDays: days,
+    activatedAt: now,
+    expiresAt,
+    paymentStatus: 'verified',
+    purchaseId,
+  }], { session });
 
   return { user: updatedUser, subscription: subRecord };
 }

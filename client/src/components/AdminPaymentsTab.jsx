@@ -23,6 +23,7 @@ const STATUS_FILTERS = [
   { id: 'failed', label: 'Failed' },
   { id: 'cancelled', label: 'Cancelled' },
   { id: 'expired', label: 'Expired' },
+  { id: 'refunds', label: 'Refunds' },
 ];
 
 const STATUS_BADGES = {
@@ -557,7 +558,7 @@ export default function AdminPaymentsTab({ onNotice }) {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2 text-xs">
                 <div className="min-w-0">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Razorpay Webhook URL (POST)
+                    Razorpay Webhook URL (POST) · payment.captured, order.paid, payment.failed, refund.processed
                   </span>
                   <code className="block truncate text-[11px] text-[#D4FF24]">
                     https://www.donghuatamil.site/api/coins/razorpay/webhook
@@ -655,9 +656,15 @@ export default function AdminPaymentsTab({ onNotice }) {
                         <div className="font-mono text-[11px] text-slate-400">
                           Ref: {p.transactionRef || '-'}
                         </div>
+                        {p.refunds?.map(refund => (
+                          <div key={refund.refundId} className="text-xs text-amber-300">
+                            Refund ₹{(refund.amountPaise / 100).toFixed(2)} · {refund.refundId}
+                            {refund.paymentId === p.gatewayPaymentId && ' · Review wallet and access'}
+                          </div>
+                        ))}
                         {p.gatewayPaymentId && (
                           <div className="font-mono text-[11px] text-[#D4FF24]">
-                            CF Pay ID: {p.gatewayPaymentId}
+                            Payment ID: {p.gatewayPaymentId}
                           </div>
                         )}
                       </td>

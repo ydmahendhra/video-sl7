@@ -95,7 +95,7 @@ function verifyRazorpayPaymentSignature({ razorpayOrderId, razorpayPaymentId, ra
  */
 function verifyRazorpayWebhookSignature(rawBody, signature) {
   const secret = String(
-    process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || ''
+    process.env.RAZORPAY_WEBHOOK_SECRET || ''
   ).trim();
   if (!secret || !rawBody || !signature) return false;
 
@@ -112,7 +112,7 @@ function verifyRazorpayWebhookSignature(rawBody, signature) {
 /**
  * Fetches payments for a Razorpay order to verify captured/failed status server-side.
  */
-async function checkRazorpayOrderStatus(order) {
+async function checkRazorpayOrderStatus(order, paymentId) {
   const env = getRazorpayEnvStatus();
   const rzpOrderId = String(order?.gatewayOrderId || '').trim();
   if (!env.razorpayConfigured || !rzpOrderId) {
@@ -123,6 +123,7 @@ async function checkRazorpayOrderStatus(order) {
     const res = await fetch(
       `https://api.razorpay.com/v1/orders/${encodeURIComponent(rzpOrderId)}/payments`,
       {
+        signal: AbortSignal.timeout(8000),
         headers: {
           Authorization: getRazorpayAuthHeader(),
         },
@@ -137,7 +138,10 @@ async function checkRazorpayOrderStatus(order) {
     const expectedSubunits = Math.round(Number(order.amount) * 100);
     const captured = items.find(
       (p) =>
-        p?.status === 'captured' &&
+        p?.status === 'captured' && p.captured === true &&
+        p.id && (!paymentId || p.id === paymentId) &&
+        p.order_id === rzpOrderId && p.currency === order.currency &&
+        p.amount_refunded === 0 &&
         Number(p?.amount) === expectedSubunits
     );
 

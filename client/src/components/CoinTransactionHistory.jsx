@@ -205,6 +205,18 @@ function CoinTransactionHistory({ wallet, loading = false }) {
                     <p className="mt-0.5 text-[11px] text-[#8496B8]">
                       {formatTxDate(order.createdAt)}
                     </p>
+                    <p className="break-all text-xs text-[#94A3C0]">{order.orderId}</p>
+                    {order.refunds?.map(refund => (
+                      <p key={refund.refundId} className="break-all text-xs font-bold text-amber-300">
+                        Refund processed · ₹{(refund.amountPaise / 100).toFixed(2)} · {refund.refundId}
+                      </p>
+                    ))}
+                    <a
+                      href={`mailto:slanime777@gmail.com?subject=${encodeURIComponent('Payment review ' + order.orderId)}`}
+                      className="inline-block py-1 text-xs text-[#6DA2FF] underline"
+                    >
+                      Request payment review
+                    </a>
                   </div>
                   <div className="text-right">
                     <p className="text-xs font-extrabold text-[#6DA2FF]">₹{order.amount}</p>

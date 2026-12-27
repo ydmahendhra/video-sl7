@@ -2512,6 +2512,8 @@ router.get('/payments', async (req, res) => {
       query.status = statusFilter;
     }
 
+    if (statusFilter === 'refunds') query['refunds.0'] = { $exists: true };
+
     const [orders, allSummary] = await Promise.all([
       CoinPurchase.find(query).sort({ createdAt: -1 }).limit(100).lean(),
       CoinPurchase.aggregate([
@@ -2574,6 +2576,7 @@ router.get('/payments', async (req, res) => {
           gatewayProvider: o.gatewayProvider || 'cashfree',
           gatewayOrderId: o.gatewayOrderId || '',
           gatewayPaymentId: o.gatewayPaymentId || '',
+          refunds: o.refunds || [],
           completedAt: o.completedAt || null,
           createdAt: o.createdAt,
         };
