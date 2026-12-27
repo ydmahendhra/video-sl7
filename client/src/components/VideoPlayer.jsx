@@ -63,6 +63,7 @@ function getSavedScreenFit() {
 }
 
 export default function VideoPlayer({
+  driveStartRef, preparingDrive,
   episodeId = '',
   provider,
   videoProvider,
@@ -343,6 +344,7 @@ export default function VideoPlayer({
     return (
       <div className="w-full min-w-0">
         <GoogleDrivePlayer
+          startRef={driveStartRef} preparing={preparingDrive}
           key={episodeId}
           sources={sources}
           episodeId={episodeId}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useImperativeHandle, useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, RotateCw, Volume2, VolumeX, Maximize, Minimize } from 'lucide-react';
 
 export function extractGoogleDriveFileId(rawUrl) {
@@ -28,6 +28,7 @@ function clock(seconds) {
 }
 
 export default function GoogleDrivePlayer({
+  startRef, preparing = false,
   episodeId = '', videoUrl = '', sources = [], poster = '', initialTime = 0, onProgress, onEnded,
 }) {
   const videoRef = useRef(null);
@@ -90,6 +91,11 @@ export default function GoogleDrivePlayer({
       start(v);
     } else v.pause();
   }
+
+  useImperativeHandle(startRef, () => () => {
+    const v = videoRef.current;
+    if (v && (v.paused || v.error)) toggle();
+  });
 
   function seek(target) {
     const v = videoRef.current;
@@ -177,7 +183,7 @@ export default function GoogleDrivePlayer({
       <div className="google-drive-player-container" ref={frame}
         onPointerMove={e => { if (e.pointerType === 'mouse') reveal(); }} onKeyDown={reveal} onFocus={reveal}>
         <video key={src} ref={videoRef} id="google-drive-player" src={src}
-          poster={poster || undefined} playsInline preload={episodeId ? "auto" : "metadata"} controlsList="nodownload"
+          poster={poster || undefined} playsInline preload={episodeId && !preparing ? "auto" : "metadata"} controlsList="nodownload"
           onClick={() => hidden && playing ? reveal() : toggle()}
           onPlaying={() => {
             started.current = true;
@@ -203,7 +209,7 @@ export default function GoogleDrivePlayer({
           onTimeUpdate={e => {
             const v = e.currentTarget;
             setTime(v.currentTime);
-            if (v.readyState >= 1 && Date.now() - lastProgress.current >= 4000) {
+            if (!preparing && v.readyState >= 1 && Date.now() - lastProgress.current >= 4000) {
               lastProgress.current = Date.now();
               onProgress?.(v.currentTime, v.duration);
             }

@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -42,6 +43,16 @@ export default function WatchPage({ isMovieMode = false }) {
   const [unlockError, setUnlockError] = useState('');
   const [savedInWatchlist, setSavedInWatchlist] = useState(false);
   const [preRollCompleted, setPreRollCompleted] = useState(false);
+  const driveStartRef = useRef(null);
+  const finishPreRoll = useCallback(event => {
+    // Keep play() inside the user's gesture, with the video visible on mobile.
+    if (event && driveStartRef.current) {
+      flushSync(() => setPreRollCompleted(true));
+      driveStartRef.current?.();
+    } else {
+      setPreRollCompleted(true);
+    }
+  }, []);
   useEffect(() => {
     if (!adEligibility?.canShowBannerUnits) {
       setPreRollCompleted(true);
@@ -506,6 +517,9 @@ export default function WatchPage({ isMovieMode = false }) {
       : null;
 
   const activePlaybackDoc = isMovieMode ? playablePayload : playablePayload?.episode;
+  const showingAd = !preRollCompleted && adEligibility?.canShowPreRoll;
+  const prepareDrive = !isMovieMode && activePlaybackDoc?.videoProvider === 'direct'
+    && Boolean(activePlaybackDoc.videoId && activeEpisodeMeta?.id);
   const detailPath = isMovieMode ? `/movie/${item.id}` : `/donghua/${item.id}`;
   const currentWatchPath = isMovieMode
     ? `/watch/movie/${item.id}`
@@ -643,17 +657,22 @@ export default function WatchPage({ isMovieMode = false }) {
               </div>
             </div>
           ) : activePlaybackDoc ? (
-            !preRollCompleted && adEligibility?.canShowPreRoll ? (
+            <>
+            {showingAd && (
               <VideoPreRollAd
                 title={
                   isMovieMode
                     ? `${item.title} — Donghua Movie`
                     : `${item.title} — EP ${activeEpisodeMeta?.episodeNumber}`
                 }
-                onComplete={() => setPreRollCompleted(true)}
+                onComplete={finishPreRoll}
               />
-            ) : (
+            )}
+            {(!showingAd || prepareDrive) && (
+              <div hidden={Boolean(showingAd)}>
               <VideoPlayer
+                driveStartRef={driveStartRef}
+                preparingDrive={Boolean(showingAd)}
                 episodeId={isMovieMode ? '' : activeEpisodeMeta?.id || ''}
                 provider={activePlaybackDoc.videoProvider}
                 videoUrl={activePlaybackDoc.videoUrl}
@@ -670,7 +689,9 @@ export default function WatchPage({ isMovieMode = false }) {
                 onProgressUpdate={handleProgressUpdate}
                 onRetry={verifyPlaybackAccess}
               />
-            )
+              </div>
+            )}
+            </>
           ) : (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#1558C9]/40 bg-[#0B0E17] p-6 text-center shadow-cardBlue">
               <Tv className="h-10 w-10 text-blue-300" />
