@@ -1,24 +1,32 @@
 import { Link } from 'react-router-dom';
-import { Mail, Send, ShieldAlert } from 'lucide-react';
+import { Send, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 export default function Footer() {
   const { brandLogo } = useAuth();
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
 
   return (
-    <footer className="mt-20 border-t border-blue-900/40 bg-[#030407] text-blue-100">
+    <footer className="mt-20 border-t border-blue-900/40 bg-[#080D17] text-[#CBD5E1]">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand Column */}
           <div>
-            <Link to="/" className="inline-flex items-center transition-opacity hover:opacity-90">
+            <Link
+              to="/"
+              className={`inline-flex items-center transition-opacity hover:opacity-90 ${
+                isLight ? 'rounded-xl bg-[#05070D] px-2.5 py-1 shadow-sm' : ''
+              }`}
+            >
               <img
                 src={brandLogo || '/logo.png'}
                 alt="DONGHUA TAMIL"
                 onError={(e) => {
                   e.currentTarget.src = '/logo.png';
                 }}
-                className="h-8 w-auto object-contain mix-blend-screen"
+                className="h-7 w-auto object-contain"
               />
             </Link>
             <p className="mt-4 text-xs leading-relaxed text-blue-100/80">

@@ -468,7 +468,7 @@ export default function VideoPlayer({
         className={
           activeFullscreen
             ? 'relative overflow-hidden bg-black opacity-100'
-            : 'relative aspect-video w-full overflow-hidden bg-black opacity-100'
+            : 'video-wrapper'
         }
         style={fullscreenStageStyle}
       >
