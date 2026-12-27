@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Maximize, Minimize, RotateCw, Scaling } from 'lucide-react';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
-import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer';
+import { extractGoogleDriveFileId } from './GoogleDrivePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
@@ -332,10 +332,6 @@ export default function VideoPlayer({
     return normalized ? [{ quality: 'Auto', url: normalized }] : [];
   }, [sources, rawUrl, embedUrl]);
 
-  const isGoogleDriveSource =
-    (embedUrl && embedUrl.includes('drive.google.com')) ||
-    Boolean(extractGoogleDriveFileId(rawUrl));
-
   let playerElement = null;
 
   if (activeProvider === 'youtube') {
@@ -356,15 +352,6 @@ export default function VideoPlayer({
         originalUrl={rawUrl}
         embedUrl={embedUrl}
         embedError={resolvedError}
-        title={title}
-      />
-    );
-  } else if (isGoogleDriveSource) {
-    playerElement = (
-      <GoogleDrivePlayer
-        videoId={videoId}
-        videoUrl={rawUrl}
-        embedUrl={embedUrl}
         title={title}
       />
     );
@@ -488,8 +475,8 @@ export default function VideoPlayer({
           />
         )}
 
-        {/* Top-Right Screen Fit, Rotate Screen & Fullscreen Controls (omitted on Google Drive so native iframe controls are unobstructed) */}
-        {isPlayable && !isGoogleDriveSource && (
+        {/* Top-Right Screen Fit, Rotate Screen & Fullscreen Controls (auto-hide after 2.5s, tap to reveal) */}
+        {isPlayable && (
           <div
             className={`absolute right-2 top-2 z-[1010] flex items-center gap-1.5 transition-opacity duration-300 sm:right-3 sm:top-2.5 sm:gap-2 ${
               controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
@@ -566,8 +553,8 @@ export default function VideoPlayer({
           </div>
         )}
 
-        {/* Compact Donghua Tamil Logo Overlay (omitted on Google Drive so native iframe controls are unobstructed) */}
-        {showBrandOverlay && isPlayable && !isGoogleDriveSource && (!activeFullscreen || controlsVisible) && (
+        {/* Compact Donghua Tamil Logo Overlay (top-left for direct/Drive so bottom-right controls stay unobstructed; bottom-right for Rumble/YouTube) */}
+        {showBrandOverlay && isPlayable && (!activeFullscreen || controlsVisible) && (
           <PlayerBrandOverlay
             className={
               activeProvider === 'direct'

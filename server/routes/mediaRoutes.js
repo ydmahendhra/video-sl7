@@ -115,12 +115,17 @@ router.get('/stream/:fileId', async (req, res) => {
       });
     }
 
-    const contentType = driveRes.headers.get('content-type') || 'video/mp4';
+    const rawContentType = driveRes.headers.get('content-type') || 'video/mp4';
+    const contentType = rawContentType.includes('matroska')
+      ? 'video/webm'
+      : rawContentType.startsWith('video/')
+        ? rawContentType
+        : 'video/mp4';
     const contentLength = driveRes.headers.get('content-length');
     const contentRange = driveRes.headers.get('content-range');
 
     res.status(driveRes.status === 206 ? 206 : 200);
-    res.setHeader('Content-Type', contentType.startsWith('video/') ? contentType : 'video/mp4');
+    res.setHeader('Content-Type', contentType);
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'private, max-age=3600');
     if (contentRange) {
