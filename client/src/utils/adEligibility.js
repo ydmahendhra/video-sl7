@@ -20,6 +20,7 @@ export function computeAdEligibility({ account, authLoading, adConfig }) {
     subscriptionStatusResolved,
     hasAdFreeAccess,
     canShowGeneralAds,
+    canShowPreRoll: canShowGeneralAds,
     canShowBannerUnits: canShowGeneralAds && !bannersDisabled,
     canShowSocialBar: canShowGeneralAds && socialBarEnabled,
     canShowPopunder: canShowGeneralAds && popunderEnabled,

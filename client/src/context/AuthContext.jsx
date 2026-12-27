@@ -49,7 +49,10 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    refreshAuth();
+    const authFallbackTimer = setTimeout(() => {
+      setAuthLoading(false);
+    }, 6000);
+    refreshAuth().finally(() => clearTimeout(authFallbackTimer));
     refreshBranding();
     api
       .getPaymentConfig()
@@ -57,6 +60,7 @@ export function AuthProvider({ children }) {
         if (cfg) setAdConfig(cfg);
       })
       .catch(() => {});
+    return () => clearTimeout(authFallbackTimer);
   }, [refreshAuth, refreshBranding]);
 
   const login = useCallback(async (credentials) => {

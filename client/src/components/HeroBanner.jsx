@@ -147,7 +147,7 @@ export default function HeroBanner({ items = [] }) {
         </span>
       </div>
 
-      {/* 3D Coverflow Stage */}
+      {/* 3D Coverflow Stage (1:1 Square Featured Cards) */}
       <div
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
@@ -155,7 +155,7 @@ export default function HeroBanner({ items = [] }) {
           dragStartXRef.current = null;
         }}
         style={{ perspective: '1200px' }}
-        className="relative mx-auto flex h-[320px] w-full select-none items-center justify-center touch-pan-y sm:h-[380px] lg:h-[420px]"
+        className="relative mx-auto flex h-[390px] w-full select-none items-center justify-center touch-pan-y sm:h-[460px] lg:h-[500px]"
       >
         {bannerItems.map((item, idx) => {
           const offset = getCircularOffset(idx, activeIndex, total);
@@ -169,7 +169,7 @@ export default function HeroBanner({ items = [] }) {
 
           const scale = isActive ? 1 : absOffset === 1 ? 0.85 : 0.7;
           const rotateY = offset * -15;
-          const translateX = offset * 52;
+          const translateX = offset * 56;
           const translateZ = isActive ? 0 : absOffset === 1 ? -90 : -180;
           const opacity = !isVisible ? 0 : isActive ? 1 : absOffset === 1 ? 0.82 : 0.48;
           const zIndex = 30 - absOffset * 10;
@@ -190,16 +190,16 @@ export default function HeroBanner({ items = [] }) {
                 transition:
                   'transform 650ms cubic-bezier(0.22, 1, 0.36, 1), opacity 550ms ease',
               }}
-              className={`absolute w-[84%] max-w-[680px] overflow-hidden rounded-2xl border shadow-2xl will-change-transform motion-reduce:transition-none sm:w-[70%] ${
+              className={`absolute w-[74%] max-w-[290px] overflow-hidden rounded-2xl border shadow-2xl will-change-transform motion-reduce:transition-none sm:w-[340px] sm:max-w-[340px] lg:w-[380px] lg:max-w-[380px] ${
                 isActive ? 'cursor-default' : 'cursor-pointer'
               } ${
                 isLight
-                  ? 'border-[#DFE3E8] bg-white'
-                  : 'border-[#1C2640] bg-[#101522]'
+                  ? 'border-[#DDE3EC] bg-white'
+                  : 'border-[#263247] bg-[#101522]'
               }`}
             >
-              {/* Dedicated Banner Image */}
-              <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#05070C]">
+              {/* Dedicated 1:1 Square Banner Image */}
+              <div className="relative aspect-square w-full overflow-hidden bg-[#05070C]">
                 <img
                   src={getOptimizedImageUrl(item.bannerImage || item.banner, isActive ? 1280 : 720)}
                   alt={item.title}

@@ -497,7 +497,7 @@ export default function WatchPage({ isMovieMode = false }) {
   const commentTargetId = isMovieMode ? item.slug : activeEpisodeMeta?.id || '';
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-16 pt-4 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl px-4 pb-24 pt-4 sm:px-6 sm:pb-16 lg:px-8">
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Left: Player + Episode Details + Comments */}
         <div className="lg:col-span-8">
@@ -626,7 +626,7 @@ export default function WatchPage({ isMovieMode = false }) {
               </div>
             </div>
           ) : activePlaybackDoc ? (
-            !preRollCompleted && adEligibility?.canShowBannerUnits ? (
+            !preRollCompleted && adEligibility?.canShowPreRoll ? (
               <VideoPreRollAd
                 title={
                   isMovieMode
@@ -665,10 +665,10 @@ export default function WatchPage({ isMovieMode = false }) {
             </div>
           )}
 
-          {/* Bold Series & Episode Title directly below video player (before sponsored ads) */}
-          <h1 className="mt-4 font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl lg:text-[26px]">
+          {/* Bold Series & Episode Title directly below video player */}
+          <h1 className="mt-4 break-words font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl lg:text-[26px]">
             <span>{item.title}</span>
-            <span className="mx-2 text-[#64748B]">–</span>
+            <span className="mx-2 text-[#64748B]">—</span>
             <span className="text-[#D4FF24]">
               {isMovieMode
                 ? `Movie Part ${String(currentEpNum).padStart(2, '0')}`
@@ -676,15 +676,8 @@ export default function WatchPage({ isMovieMode = false }) {
             </span>
           </h1>
 
-          {/* Single clean Native Banner below video player for eligible non-subscribed users only */}
-          {adEligibility?.canShowNativeBelowPlayer && (
-            <div className="mt-4 flex justify-center">
-              <AdsterraUnit unitKey="rect300x250" placement="native-player" />
-            </div>
-          )}
-
           {/* Controls & Episode Metadata Bar */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-cardBlue">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-cardBlue">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded bg-[#1558C9]/20 px-2.5 py-0.5 text-xs font-bold text-[#6DA2FF]">
@@ -720,10 +713,11 @@ export default function WatchPage({ isMovieMode = false }) {
                   </span>
                 )}
               </div>
-              <h1 className="mt-2 font-display text-lg font-bold text-white sm:text-xl">
-                {item.title}{' '}
-                {!isMovieMode && activeEpisodeMeta ? `— ${activeEpisodeMeta.title}` : ''}
-              </h1>
+              {!isMovieMode && activeEpisodeMeta?.title && (
+                <p className="mt-1.5 text-xs font-medium text-[#8496B8]">
+                  {activeEpisodeMeta.title}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -789,6 +783,13 @@ export default function WatchPage({ isMovieMode = false }) {
             ) : null}
             </div>
           </div>
+
+          {/* Eligible Sponsored Advertisement (below episode controls, hidden for Ad-Free subscribers) */}
+          {adEligibility?.canShowNativeBelowPlayer && (
+            <div className="mt-4 flex max-w-full justify-center overflow-hidden">
+              <AdsterraUnit unitKey="rect300x250" placement="native-player" />
+            </div>
+          )}
 
           {/* Comments Section directly below the video player */}
           {commentTargetId && (
