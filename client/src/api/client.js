@@ -51,7 +51,10 @@ function cachedGet(path, { ttlMs = GET_CACHE_TTL_MS, force = false } = {}) {
 
   const promise = request(path)
     .then((data) => {
-      responseCache.set(path, { data, expiresAt: Date.now() + ttlMs });
+      if (ttlMs > 0) {
+        if (responseCache.size >= 100) responseCache.delete(responseCache.keys().next().value);
+        responseCache.set(path, { data, expiresAt: Date.now() + ttlMs });
+      }
       return data;
     })
     .finally(() => {
@@ -126,7 +129,7 @@ export const api = {
     return cachedGet('/branding', { ttlMs: 60 * 1000, force });
   },
   getHomeData({ force = false } = {}) {
-    return cachedGet('/home', { ttlMs: 0, force });
+    return cachedGet('/home', { ttlMs: 5000, force });
   },
   getDonghuaList(params = {}) {
     const query = new URLSearchParams();
@@ -500,6 +503,7 @@ export const api = {
   },
 
   async uploadDriveVideo(file, { kind = 'video', label = '', onProgress } = {}) {
+    let uploaded = false;
     try {
       const session = await request('/admin/media/drive-upload-session', {
         method: 'POST',
@@ -538,6 +542,7 @@ export const api = {
       });
 
       if (typeof onProgress === 'function') onProgress(100);
+      uploaded = true;
       return await request('/admin/media/drive-complete', {
         method: 'POST',
         body: JSON.stringify({
@@ -550,6 +555,8 @@ export const api = {
         }),
       });
     } catch (directErr) {
+      // Never upload twice after a successful Drive PUT or relay a large file through Vercel.
+      if (uploaded || (file.size > 4 * 1024 * 1024 && !API_ROOT && import.meta.env.PROD)) throw directErr;
       const formData = new FormData();
       formData.append('video', file);
       formData.append('kind', kind);

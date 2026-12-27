@@ -21,7 +21,7 @@ function stripDollarKeys(value) {
   }
   if (value && typeof value === 'object' && !(value instanceof Date) && !Buffer.isBuffer(value)) {
     for (const key of Object.keys(value)) {
-      if (key.startsWith('$') || key.includes('\0')) {
+      if (['__proto__', 'constructor', 'prototype'].includes(key) || key.startsWith('$') || key.includes('\0')) {
         delete value[key];
       } else {
         value[key] = stripDollarKeys(value[key]);

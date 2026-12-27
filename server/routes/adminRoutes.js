@@ -9,6 +9,7 @@ const { getUserModels } = require('../models/userModels');
 const {
   ADMIN_ROLES,
   ALL_ADMIN_PERMISSIONS,
+  hasAdminPermission,
   requireAdmin,
   requirePermission,
   sanitizeAccount,
@@ -90,6 +91,8 @@ router.use((req, res, next) => {
   next();
 });
 
+router.use(require('../middleware/admin/access'));
+
 function isValidObjectId(value) {
   return mongoose.Types.ObjectId.isValid(String(value || ''));
 }
@@ -131,7 +134,7 @@ const ALLOWED_VIDEO_MIMES = new Set([
 
 const videoUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 500 * 1024 * 1024 }, // 500 MB max on direct server fallback
+  limits: { fileSize: (process.env.VERCEL ? 4 : 500) * 1024 * 1024 }, // 500 MB max on direct server fallback
   fileFilter: (req, file, cb) => {
     if (!ALLOWED_VIDEO_MIMES.has(file.mimetype) && !String(file.mimetype || '').startsWith('video/')) {
       return cb(new Error('Only MP4, WEBM, MOV, MKV, and OGG video files are allowed.'));
@@ -1764,6 +1767,9 @@ router.post('/media/upload', (req, res) => {
 
     try {
       const requestedKind = ALLOWED_MEDIA_KINDS.has(req.body?.kind) ? req.body.kind : 'poster';
+      if (requestedKind === 'logo' && !hasAdminPermission(req.account, 'settings')) {
+        return res.status(403).json({ error: 'Settings permission required.' });
+      }
       const uploaded = await uploadImageToCloud(
         req.file.buffer,
         req.file.mimetype,
@@ -3800,6 +3806,9 @@ router.put('/staff/:id', requirePermission('staff'), async (req, res) => {
     const target = await Admin.findById(req.params.id);
     if (!target) return res.status(404).json({ error: 'Staff account not found' });
 
+    if (target.role === 'super_admin' && req.account.role !== 'super_admin') {
+      return res.status(403).json({ error: 'Super Admin required.' });
+    }
     if (String(target._id) === String(req.account.id) && req.body?.active === false) {
       return res.status(400).json({ error: 'You cannot deactivate your own active session.' });
     }

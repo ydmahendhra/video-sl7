@@ -65,7 +65,9 @@ if (!process.env.VERCEL) {
 
 app.use(
   cors({
-    origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true,
+    origin: process.env.CLIENT_ORIGIN
+      ? process.env.CLIENT_ORIGIN.split(',').map(value => value.trim()).filter(Boolean)
+      : !(process.env.VERCEL || process.env.NODE_ENV === 'production'),
     credentials: true,
   })
 );
@@ -162,7 +164,12 @@ app.use('/api', async (req, res, next) => {
 });
 
 // Authentication (Common login + User registration)
-app.use('/api/auth', authRoutes);
+function privateResponse(req, res, next) {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+}
+app.use('/api/admin', privateResponse);
+app.use('/api/auth', privateResponse, authRoutes);
 
 // Public catalog & episode metadata (without raw video URLs)
 app.use('/api', publicRoutes);

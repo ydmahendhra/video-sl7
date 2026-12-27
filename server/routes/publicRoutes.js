@@ -7,7 +7,13 @@ const { escapeRegex } = require('../middleware/security');
 const router = express.Router();
 const PUBLIC_CACHE_TTL_MS = 60 * 1000;
 
-function setPublicCacheHeaders(res) {
+function setPublicCacheHeaders(res, seconds = 0) {
+  // Only anonymous, non-personalized home and branding payloads opt in.
+  if (seconds > 0 && !res.get('Set-Cookie')) {
+    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.set('Vercel-CDN-Cache-Control', `public, s-maxage=${seconds}, stale-while-revalidate=10`);
+    return;
+  }
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.set('Pragma', 'no-cache');
   res.set('Expires', '0');
@@ -185,7 +191,7 @@ router.get('/branding', async (req, res) => {
       },
       { ttlMs: 60 * 1000 }
     );
-    setPublicCacheHeaders(res, 3600, 7200);
+    setPublicCacheHeaders(res, 60);
     res.json(payload);
   } catch {
     res.json({
@@ -244,12 +250,12 @@ router.get('/home', async (req, res) => {
         .limit(6)
         .select(donghuaCardFields)
         .lean(),
-      DonghuaMovie.find()
+      DonghuaMovie.find(approvedFilter)
         .sort({ featured: -1, createdAt: -1 })
         .limit(6)
         .select(movieCardFields)
         .lean(),
-      Episode.find()
+      Episode.find(approvedFilter)
         .sort({ createdAt: -1 })
         .limit(6)
         .select('-sources -videoUrl -embedUrl -videoId')
@@ -274,7 +280,7 @@ router.get('/home', async (req, res) => {
       ...new Set(recentEpisodesRaw.map((e) => String(e?.donghuaId || '')).filter(isValidObjectId)),
     ];
     const epDonghuas = donghuaIds.length
-      ? await Donghua.find({ _id: { $in: donghuaIds } })
+      ? await Donghua.find({ ...approvedFilter, _id: { $in: donghuaIds } })
           .select('slug title poster cover')
           .lean()
       : [];
@@ -303,7 +309,7 @@ router.get('/home', async (req, res) => {
       { ttlMs: 60 * 1000 }
     );
 
-    setPublicCacheHeaders(res, 3600, 7200);
+    setPublicCacheHeaders(res, 10);
     res.json(payload);
   } catch (err) {
     console.error('Get home payload error:', err);

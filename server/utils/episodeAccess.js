@@ -77,23 +77,16 @@ async function checkAccess(doc, targetType, account) {
   };
 }
 
-/**
- * Resolves a Drive-backed episode for GET /api/episodes/:episodeId/drive.
- * Returns null if the feature flag is off, the episode/series is missing or unpublished,
- * or the episode is not a Google Drive source.
- */
-async function resolveEpisode(request, episodeId) {
-  if (!mongoose.Types.ObjectId.isValid(String(episodeId || ''))) {
-    return null;
-  }
-
+// Share concurrent reads only. Never reuse a viewer's permissions or a completed lookup.
+const pendingEpisodes = new Map();
+async function loadPublishedEpisode(episodeId) {
   const { Donghua, Episode } = getAdminModels();
-  const episode = await Episode.findById(episodeId).lean();
+  const episode = await Episode.findById(episodeId, 'donghuaId approvalStatus videoProvider videoId videoUrl embedUrl sources accessType coinType coinPrice').lean();
   if (!episode) {
     return null;
   }
 
-  const donghua = await Donghua.findById(episode.donghuaId).lean();
+  const donghua = await Donghua.findById(episode.donghuaId, 'approvalStatus').lean();
   if (!donghua || ['pending', 'rejected'].includes(donghua.approvalStatus)) {
     return null;
   }
@@ -106,6 +99,25 @@ async function resolveEpisode(request, episodeId) {
     return null;
   }
 
+  return episode;
+}
+
+/**
+ * Resolves a Drive-backed episode for GET /api/episodes/:episodeId/drive.
+ * Returns null if the episode/series is missing or unpublished,
+ * or the episode is not a Google Drive source.
+ */
+async function resolveEpisode(request, episodeId) {
+  if (!mongoose.Types.ObjectId.isValid(String(episodeId || ''))) {
+    return null;
+  }
+
+  const key = String(episodeId);
+  if (!pendingEpisodes.has(key)) {
+    pendingEpisodes.set(key, loadPublishedEpisode(key).finally(() => pendingEpisodes.delete(key)));
+  }
+  const episode = await pendingEpisodes.get(key);
+  if (!episode) return null;
   const variant = selectVariant(episode, request.url);
   const fileId = variant?.id;
   if (!fileId) {
@@ -114,7 +126,7 @@ async function resolveEpisode(request, episodeId) {
 
   const cookieHeader = request?.headers?.get ? request.headers.get('cookie') : '';
   const authHeader = request?.headers?.get ? request.headers.get('authorization') : '';
-  const account = await resolveAccountFromReq({
+  const account = episode.accessType !== 'premium' ? null : await resolveAccountFromReq({
     cookies: parseCookiesHeader(cookieHeader),
     headers: { authorization: authHeader || '' },
   });

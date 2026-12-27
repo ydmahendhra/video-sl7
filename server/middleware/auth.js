@@ -3,14 +3,13 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 
 const COOKIE_NAME = 'donghua_token';
-let warnedMissingSecret = false;
-
+const localSecret = require('node:crypto').randomBytes(32).toString('hex');
 function getJwtSecret() {
-  if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production' && !warnedMissingSecret) {
-    warnedMissingSecret = true;
-    console.warn('SECURITY WARNING: JWT_SECRET is not set in production environment!');
+  if (process.env.JWT_SECRET?.trim()) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
+    throw new Error('JWT_SECRET is required in production');
   }
-  return process.env.JWT_SECRET || 'donghua-tamil-dev-secret-change-in-production';
+  return localSecret;
 }
 
 const ADMIN_ROLES = [
@@ -181,13 +180,13 @@ async function resolveAccountFromReq(req) {
   if (!token) return null;
 
   try {
-    const decoded = jwt.verify(token, getJwtSecret());
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
     if (!decoded?.sub || !decoded?.role) return null;
 
     if (isAdminRole(decoded.role)) {
       const { Admin } = getAdminModels();
       const admin = await Admin.findById(decoded.sub).select('-passwordHash').lean();
-      if (!admin || admin.active === false || Number(decoded.tv || 0) !== Number(admin.tokenVersion || 0)) {
+      if (!admin || admin.role !== decoded.role || admin.active === false || Number(decoded.tv || 0) !== Number(admin.tokenVersion || 0)) {
         return null;
       }
       return sanitizeAccount(admin);

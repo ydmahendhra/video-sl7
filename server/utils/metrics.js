@@ -4,7 +4,9 @@ const WINDOW_MS = 60 * 1000;
 const VIEWER_TTL_MS = 90 * 1000;
 const USER_TTL_MS = 5 * 60 * 1000;
 
-const recentRequests = []; // { ts, durationMs, status }
+const samples = new Array(10000);
+let cursor = 0;
+let nextCleanup = 0;
 const activeUsers = new Map(); // key -> lastSeenMs
 const activeViewers = new Map(); // key -> { lastSeenMs, targetId }
 
@@ -17,10 +19,7 @@ let lastCpuCheckMs = Date.now();
 let lastCpuPercent = 0;
 
 function pruneMaps(now) {
-  const reqCutoff = now - WINDOW_MS;
-  while (recentRequests.length > 0 && recentRequests[0].ts < reqCutoff) {
-    recentRequests.shift();
-  }
+  nextCleanup = now + 10000;
   for (const [k, ts] of activeUsers.entries()) {
     if (now - ts > USER_TTL_MS) activeUsers.delete(k);
   }
@@ -35,17 +34,15 @@ function recordRequest({ durationMs, status, userKey, isWatch = false, watchTarg
   if (status >= 500) {
     totalFailedRequests += 1;
   }
-  recentRequests.push({ ts: now, durationMs, status });
-  if (recentRequests.length > 10000) {
-    recentRequests.splice(0, recentRequests.length - 10000);
-  }
+  samples[cursor] = { ts: now, durationMs, status };
+  cursor = (cursor + 1) % samples.length;
   if (userKey) {
     activeUsers.set(userKey, now);
   }
   if (isWatch && userKey) {
     activeViewers.set(userKey, { lastSeenMs: now, targetId: watchTarget });
   }
-  if (totalRequests % 50 === 0) {
+  if (now >= nextCleanup) {
     pruneMaps(now);
   }
 }
@@ -76,6 +73,7 @@ function getPerformanceSnapshot() {
   const now = Date.now();
   pruneMaps(now);
 
+  const recentRequests = samples.filter(r => r.ts >= now - WINDOW_MS);
   const windowCount = recentRequests.length;
   const rps = Math.round((windowCount / (WINDOW_MS / 1000)) * 10) / 10;
   const durations = recentRequests.map((r) => r.durationMs).sort((a, b) => a - b);

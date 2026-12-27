@@ -475,7 +475,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState(initialTab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [stats, setStats] = useState(null);
+  const localVideo = useRef(null);
   const [donghuaList, setDonghuaList] = useState([]);
   const [moviesList, setMoviesList] = useState([]);
   const [episodesList, setEpisodesList] = useState([]);
@@ -527,17 +527,19 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     setNotice({ type, text });
   }, []);
 
+  const activeTab = useRef(tab);
+  activeTab.current = tab;
   const refreshCoreData = useCallback(async () => {
     try {
-      const [statsRes, donghuas, movies, mediaRes, users, activity] = await Promise.all([
-        api.getAdminStats(),
-        api.getAdminDonghua(),
-        api.getAdminMovies(),
-        api.getAdminMedia(),
-        api.getAdminUsers(),
-        api.getAdminCoinActivity().catch(() => []),
+      // Only request records displayed by this tab. The dashboard fetches its own summary.
+      const [donghuas, movies, mediaRes, users, activity] = await Promise.all([
+        ['donghua','episodes'].includes(tab) ? api.getAdminDonghua() : [],
+        tab === 'movies' ? api.getAdminMovies() : [],
+        tab === 'media' ? api.getAdminMedia() : null,
+        tab === 'users' ? api.getAdminUsers() : [],
+        tab === 'users' ? api.getAdminCoinActivity().catch(() => []) : [],
       ]);
-      setStats(statsRes);
+      if (activeTab.current !== tab) return;
       setDonghuaList(Array.isArray(donghuas) ? donghuas : []);
       setMoviesList(Array.isArray(movies) ? movies : []);
       setMediaAssets(Array.isArray(mediaRes?.assets) ? mediaRes.assets : []);
@@ -553,14 +555,14 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     } catch (err) {
       showNotice('error', err.message || 'Failed to load admin data');
     }
-  }, [showNotice]);
+  }, [showNotice, tab]);
 
   useEffect(() => {
     refreshCoreData();
   }, [refreshCoreData]);
 
   useEffect(() => {
-    if (!episodeForm.donghuaId) {
+    if (tab !== 'episodes' || !episodeForm.donghuaId) {
       setEpisodesList([]);
       return;
     }
@@ -576,7 +578,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     return () => {
       ignore = true;
     };
-  }, [episodeForm.donghuaId]);
+  }, [episodeForm.donghuaId, tab]);
 
   async function handleCloudUploadHelper(file, kind = 'poster', label = '') {
     try {
@@ -602,7 +604,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         'success',
         `${kind === 'movie' ? 'Donghua Movie' : 'Donghua Video'} uploaded to Google Drive.`
       );
-      refreshCoreData();
+      if (tab === 'episodes') localVideo.current = { url: uploaded.url, file };
+      if (tab === 'media') refreshCoreData();
       return uploaded.url;
     } catch (err) {
       showNotice('error', err.message || 'Google Drive video upload failed');
@@ -727,6 +730,9 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
   const [conversion, setConversion] = useState('');
   const conversionRef = useRef(null);
+  useEffect(() => {
+    if (tab !== 'episodes' || localVideo.current?.url !== episodeForm.videoUrl) localVideo.current = null;
+  }, [tab, episodeForm.videoUrl]);
   useEffect(() => () => conversionRef.current?.abort(), []);
   useEffect(() => {
     if (!conversion) return;
@@ -768,6 +774,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
           const key = new URL(payload.videoUrl, location.origin).searchParams.get('resourcekey');
           const {generate} = await import('../utils/driveEncode');
           await generate({
+            localFile: localVideo.current?.url === payload.videoUrl ? localVideo.current.file : null,
             url: '/api/media/stream/' + id + (key ? '?resourcekey=' + encodeURIComponent(key) : ''),
             existing, report: setConversion, signal: controller.signal,
             save: async (quality, file) => {
@@ -796,6 +803,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
         showNotice('success', `Published Episode ${payload.episodeNumber}.`);
       }
 
+      localVideo.current = null;
       const nextEpNum = payload.episodeNumber + 1;
       setEditingEpisodeId(null);
       setEpisodeForm((prev) => ({

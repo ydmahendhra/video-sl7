@@ -234,7 +234,15 @@ async function fetchAccessTokenFromOAuth(oauth) {
   };
 }
 
+let refreshingToken;
 async function getDriveAccessToken() {
+  if (!refreshingToken) {
+    refreshingToken = resolveDriveToken().finally(() => { refreshingToken = null; });
+  }
+  return refreshingToken;
+}
+
+async function resolveDriveToken() {
   if (cachedToken && Date.now() < cachedTokenExpiry - 60000) {
     return cachedToken;
   }

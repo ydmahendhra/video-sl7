@@ -43,7 +43,7 @@ async function probe(ff, path) {
   return {width, height, seconds: Number(info.format?.duration)};
 }
 
-export async function generate({url, existing, report, signal, save}) {
+export async function generate({url, localFile, existing, report, signal, save}) {
   const ff = new FFmpeg();
   const stop = () => ff.terminate();
   signal.throwIfAborted();
@@ -51,7 +51,7 @@ export async function generate({url, existing, report, signal, save}) {
   try {
     report('Starting FFmpeg…');
     await ff.load({coreURL, wasmURL});
-    const blob = await download(url, report, signal);
+    const blob = localFile || await download(url, report, signal);
     signal.throwIfAborted();
     await ff.createDir('/input');
     await ff.mount('WORKERFS', {blobs:[{name:'original.mp4',data:blob}]}, '/input');
@@ -61,13 +61,18 @@ export async function generate({url, existing, report, signal, save}) {
     for (const [quality,width] of [['360p',640],['720p',1280],['1080p',1920]]) {
       if (existing[quality]?.trim() || source.width <= width) continue;
       signal.throwIfAborted();
-      const progress = ({progress}) => report('Encoding ' + quality + ' · ' +
-        Math.max(0, Math.min(99, Math.floor(progress * 100) || 0)) + '%');
+      let lastPercent = -1;
+      const progress = ({progress}) => {
+        const percent = Math.max(0, Math.min(99, Math.floor(progress * 100) || 0));
+        if (percent <= lastPercent) return;
+        lastPercent = percent;
+        report('Encoding ' + quality + ' · ' + percent + '%');
+      };
       progress({progress:0});
       ff.on('progress', progress);
       const code = await ff.exec(['-v','error','-protocol_whitelist','file,pipe','-i',input,
         '-map','0:v:0','-map','0:a:0?','-vf','scale='+width+':-2,setsar=1',
-        '-c:v','libx264','-preset','superfast','-crf','21',
+        '-c:v','libx264','-threads','1','-preset','superfast','-crf','21',
         '-maxrate',(width*2.5)+'k','-bufsize',(width*5)+'k','-pix_fmt','yuv420p',
         '-c:a','aac','-b:a','128k','-movflags','+faststart','out.mp4']);
       ff.off('progress', progress);

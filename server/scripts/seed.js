@@ -20,21 +20,25 @@ async function ensureSeedData() {
     const existingAdmin = await Admin.exists({ mobileNumber: adminMobile });
     if (!existingAdmin) {
       const passwordHash = await bcrypt.hash(adminPassword, 12);
-      await Admin.create({
+      await Admin.updateOne({ mobileNumber: adminMobile }, { $setOnInsert: {
         mobileNumber: adminMobile,
         passwordHash,
         displayName: 'Admin',
         role: 'admin',
-      });
-      console.log(`[Seed] Created Admin account for mobile ${adminMobile}`);
+      } }, { upsert: true });
+      console.log('[Seed] Created initial administrator');
     }
   }
 
-  const [donghuaCount, movieCount, coinPackageCount] = await Promise.all([
-    Donghua.estimatedDocumentCount(),
-    DonghuaMovie.estimatedDocumentCount(),
-    CoinPackage.estimatedDocumentCount(),
-  ]);
+  // Run legacy setup once for an initialized production DB, not on each cold start.
+  const { CatalogMeta } = getAdminModels();
+  const marker = { key: 'bootstrap_v1' };
+  const sample = process.env.ALLOW_SAMPLE_SEED === 'true';
+  const production = !sample && (process.env.VERCEL || process.env.NODE_ENV === 'production');
+  if (production && await CatalogMeta.exists(marker)) return;
+  const [donghuaCount, movieCount] = sample
+    ? await Promise.all([Donghua.estimatedDocumentCount(), DonghuaMovie.estimatedDocumentCount()])
+    : [0, 0];
 
   const officialPackages = [
     {
@@ -110,16 +114,18 @@ async function ensureSeedData() {
   }
 
   // Seed 6 default URL Shortener Reward Providers (inactive until configured by Admin)
-  const rewardProviderCount = await RewardProvider.estimatedDocumentCount();
-  if (rewardProviderCount === 0) {
-    await RewardProvider.insertMany([
+  if (!await RewardProvider.exists({})) {
+    const defaults = [
       { name: 'VPLink', slug: 'vplink', silverReward: 5, displayOrder: 1, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
       { name: 'Arolinks', slug: 'arolinks', silverReward: 5, displayOrder: 2, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
       { name: 'GPLinks', slug: 'gplinks', silverReward: 5, displayOrder: 3, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
       { name: 'InShortURL', slug: 'inshorturl', silverReward: 5, displayOrder: 4, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
       { name: 'EarnSip', slug: 'earnsip', silverReward: 3.5, displayOrder: 5, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
       { name: 'NowShort', slug: 'nowshort', silverReward: 1.5, displayOrder: 6, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
-    ]);
+    ];
+    await RewardProvider.bulkWrite(defaults.map(doc => ({
+      updateOne: { filter: { slug: doc.slug }, update: { $setOnInsert: doc }, upsert: true },
+    })));
     console.log('[Seed] Seeded 6 default URL Shortener Reward Providers (inactive by default)');
   }
 
@@ -261,7 +267,7 @@ async function ensureSeedData() {
   const crypto = require('crypto');
   const existingCfg = await PaymentConfig.findOne({ key: 'default' }).lean();
   if (!existingCfg) {
-    await PaymentConfig.create({
+    await PaymentConfig.updateOne({ key: 'default' }, { $setOnInsert: {
       key: 'default',
       watchAdShortUrl: '',
       watchAdShortUrl1: '',
@@ -275,7 +281,7 @@ async function ensureSeedData() {
       adDailyLimit: 6,
       adConfigVersion: 2,
       watchAdDestinationKey: crypto.randomBytes(16).toString('hex'),
-    });
+    } }, { upsert: true });
   } else {
     const patch = {};
     if (!existingCfg.watchAdDestinationKey) {
@@ -304,6 +310,9 @@ async function ensureSeedData() {
     if (Object.keys(patch).length > 0) {
       await PaymentConfig.updateOne({ key: 'default' }, { $set: patch });
     }
+  }
+  if (production && episodesNeedingNormalization.length < 50) {
+    await CatalogMeta.updateOne(marker, { $setOnInsert: { version: 1 } }, { upsert: true });
   }
 }
 

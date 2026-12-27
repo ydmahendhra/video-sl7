@@ -176,7 +176,7 @@ function getDbHealthStats() {
     userDb: stateLabel(userDb),
     sharedConnection: Boolean(adminDb && userDb && adminDb === userDb),
     activeConnections: activeCount,
-    maxPoolSizePerConn: process.env.VERCEL ? 10 : 50,
+    maxPoolSizePerConn: process.env.VERCEL ? 8 : 25,
   };
 }
 
