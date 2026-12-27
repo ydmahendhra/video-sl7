@@ -51,6 +51,32 @@ function formatQualityOption(quality) {
   return { short: q || 'Original', label: q || 'Original Quality' };
 }
 
+function normalizeDetectedResolution(height) {
+  const h = Number(height) || 0;
+  if (!h) return '';
+  if (h >= 2100) return '2160p';
+  if (h >= 1400) return '1440p';
+  if (h >= 1000) return '1080p';
+  if (h >= 700) return '720p';
+  if (h >= 460) return '480p';
+  if (h >= 340) return '360p';
+  if (h >= 220) return '240p';
+  return '144p';
+}
+
+function loadHlsLibrary() {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (window.Hls) return Promise.resolve(window.Hls);
+  return new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+    script.async = true;
+    script.onload = () => resolve(window.Hls || null);
+    script.onerror = () => resolve(null);
+    document.head.appendChild(script);
+  });
+}
+
 function getSavedQuality() {
   try {
     return localStorage.getItem(QUALITY_STORAGE_KEY) || 'auto';
@@ -90,6 +116,9 @@ export default function DirectVideoPlayer({
   const [qualityMode, setQualityMode] = useState(getSavedQuality);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
   const [detectedHeight, setDetectedHeight] = useState(0);
+  const [hlsLevels, setHlsLevels] = useState([]);
+  const [activeHlsLevel, setActiveHlsLevel] = useState(-1);
+  const hlsInstanceRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -123,8 +152,58 @@ export default function DirectVideoPlayer({
   }, [sources]);
 
   const activeSource = sources[selectedIdx] || sources[0] || null;
+  const isHlsSource = Boolean(activeSource?.url && /\.m3u8(\?|$)/i.test(activeSource.url));
   const pipSupported =
     typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
+
+  useEffect(() => {
+    if (hlsInstanceRef.current) {
+      hlsInstanceRef.current.destroy();
+      hlsInstanceRef.current = null;
+    }
+    setHlsLevels([]);
+    setActiveHlsLevel(-1);
+
+    const video = videoRef.current;
+    if (!video || !activeSource?.url || !isHlsSource) return undefined;
+
+    let cancelled = false;
+    loadHlsLibrary().then((Hls) => {
+      if (cancelled || !videoRef.current) return;
+      if (Hls && Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, startLevel: -1 });
+        hlsInstanceRef.current = hls;
+        hls.loadSource(activeSource.url);
+        hls.attachMedia(videoRef.current);
+        hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+          const levels = (data?.levels || [])
+            .map((lvl, idx) => ({
+              index: idx,
+              height: lvl.height || 0,
+              label: lvl.height ? `${lvl.height}p` : `Level ${idx + 1}`,
+            }))
+            .sort((a, b) => b.height - a.height);
+          setHlsLevels(levels);
+          const saved = getSavedQuality();
+          if (saved !== 'auto') {
+            const match = levels.find((l) => l.label.toLowerCase() === saved.toLowerCase());
+            if (match) {
+              hls.currentLevel = match.index;
+              setActiveHlsLevel(match.index);
+            }
+          }
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (hlsInstanceRef.current) {
+        hlsInstanceRef.current.destroy();
+        hlsInstanceRef.current = null;
+      }
+    };
+  }, [activeSource?.url, isHlsSource]);
 
   useEffect(() => {
     const saved = getSavedQuality();
@@ -224,6 +303,14 @@ export default function DirectVideoPlayer({
     } catch {
       // ignore
     }
+
+    if (hlsInstanceRef.current && hlsLevels.length > 0) {
+      const levelIdx = mode === 'auto' ? -1 : idx;
+      hlsInstanceRef.current.currentLevel = levelIdx;
+      setActiveHlsLevel(levelIdx);
+      return;
+    }
+
     const targetIdx = mode === 'auto' ? pickAutoSourceIdx : idx;
     if (targetIdx === selectedIdx) return;
     const video = videoRef.current;
@@ -300,7 +387,7 @@ export default function DirectVideoPlayer({
       <video
         ref={videoRef}
         key={activeSource.url}
-        src={activeSource.url}
+        src={isHlsSource ? undefined : activeSource.url}
         poster={poster}
         playsInline
         preload="metadata"
@@ -517,10 +604,12 @@ export default function DirectVideoPlayer({
                 <Settings className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {qualityMode === 'auto'
-                    ? detectedHeight
-                      ? `Auto (${detectedHeight}p)`
+                    ? normalizeDetectedResolution(detectedHeight)
+                      ? `Auto (${normalizeDetectedResolution(detectedHeight)})`
                       : 'Auto'
-                    : formatQualityOption(activeSource.quality).short}
+                    : hlsLevels.length > 0 && activeHlsLevel >= 0
+                      ? hlsLevels.find((l) => l.index === activeHlsLevel)?.label || 'Auto'
+                      : formatQualityOption(activeSource.quality).short}
                 </span>
               </button>
 
@@ -544,34 +633,58 @@ export default function DirectVideoPlayer({
                     }`}
                   >
                     <span>
-                      Auto{detectedHeight ? ` (${detectedHeight}p)` : ''}
+                      Auto
+                      {normalizeDetectedResolution(detectedHeight)
+                        ? ` (${normalizeDetectedResolution(detectedHeight)})`
+                        : ''}
                     </span>
                     {qualityMode === 'auto' && <Check className="h-3.5 w-3.5" />}
                   </button>
 
-                  {sources.map((src, idx) => {
-                    const fmt = formatQualityOption(src.quality);
-                    const isActive = qualityMode !== 'auto' && idx === selectedIdx;
-                    return (
-                      <button
-                        key={`${src.quality}-${idx}`}
-                        type="button"
-                        onClick={() => handleQualitySelect(fmt.short, idx)}
-                        className={`mt-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
-                          isActive
-                            ? 'bg-[#D4FF24]/15 text-[#D4FF24]'
-                            : 'text-[#CBD5E8] hover:bg-white/10'
-                        }`}
-                      >
-                        <span>
-                          {sources.length === 1 && detectedHeight && fmt.short === 'Auto (Original)'
-                            ? `${detectedHeight}p – Original`
-                            : fmt.label}
-                        </span>
-                        {isActive && <Check className="h-3.5 w-3.5" />}
-                      </button>
-                    );
-                  })}
+                  {hlsLevels.length > 0
+                    ? hlsLevels.map((lvl) => {
+                        const fmt = formatQualityOption(lvl.label);
+                        const isActive = qualityMode !== 'auto' && activeHlsLevel === lvl.index;
+                        return (
+                          <button
+                            key={lvl.index}
+                            type="button"
+                            onClick={() => handleQualitySelect(fmt.short, lvl.index)}
+                            className={`mt-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                              isActive
+                                ? 'bg-[#D4FF24]/15 text-[#D4FF24]'
+                                : 'text-[#CBD5E8] hover:bg-white/10'
+                            }`}
+                          >
+                            <span>{fmt.label}</span>
+                            {isActive && <Check className="h-3.5 w-3.5" />}
+                          </button>
+                        );
+                      })
+                    : sources.map((src, idx) => {
+                        const fmt = formatQualityOption(src.quality);
+                        const detectedRes = normalizeDetectedResolution(detectedHeight);
+                        const isActive = qualityMode !== 'auto' && idx === selectedIdx;
+                        return (
+                          <button
+                            key={`${src.quality}-${idx}`}
+                            type="button"
+                            onClick={() => handleQualitySelect(fmt.short, idx)}
+                            className={`mt-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                              isActive
+                                ? 'bg-[#D4FF24]/15 text-[#D4FF24]'
+                                : 'text-[#CBD5E8] hover:bg-white/10'
+                            }`}
+                          >
+                            <span>
+                              {sources.length === 1 && detectedRes && fmt.short === 'Auto (Original)'
+                                ? `${detectedRes} – Original`
+                                : fmt.label}
+                            </span>
+                            {isActive && <Check className="h-3.5 w-3.5" />}
+                          </button>
+                        );
+                      })}
                 </div>
               )}
             </div>
