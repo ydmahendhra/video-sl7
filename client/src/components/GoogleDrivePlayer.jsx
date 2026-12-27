@@ -5,6 +5,8 @@ export function extractGoogleDriveFileId(rawUrl) {
   const input = String(rawUrl || '').trim();
   if (!input) return '';
   if (/^[a-zA-Z0-9_-]{18,128}$/.test(input)) return input;
+  const localStreamMatch = input.match(/\/api\/media\/(?:stream|file)\/([a-zA-Z0-9_-]{10,128})/);
+  if (localStreamMatch?.[1]) return localStreamMatch[1];
   try {
     const parsed = new URL(input);
     const host = parsed.hostname.toLowerCase();
