@@ -497,8 +497,8 @@ export default function WatchPage({ isMovieMode = false }) {
   const commentTargetId = isMovieMode ? item.slug : activeEpisodeMeta?.id || '';
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-24 pt-4 sm:px-6 sm:pb-16 lg:px-8">
-      <div className="grid gap-8 lg:grid-cols-12">
+    <main className="watch-page mx-auto max-w-7xl px-3 pb-24 pt-4 sm:px-6 sm:pb-16 lg:px-8">
+      <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
         {/* Left: Player + Episode Details + Comments */}
         <div className="min-w-0 w-full lg:col-span-8">
           {verifyingAccess ? (
@@ -677,7 +677,7 @@ export default function WatchPage({ isMovieMode = false }) {
           </h1>
 
           {/* Controls & Episode Metadata Bar */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-cardBlue">
+          <div className="episode-info mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-3.5 shadow-cardBlue sm:p-4">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded bg-[#1558C9]/20 px-2.5 py-0.5 text-xs font-bold text-[#6DA2FF]">

@@ -80,12 +80,15 @@ export function AdsterraUnit({
   label = 'Sponsored',
   immediate = false,
   placement = 'banner',
+  onLoad,
 }) {
   const { adEligibility } = useAuth();
   const isAllowed =
-    placement === 'native-player'
-      ? adEligibility?.canShowNativeBelowPlayer
-      : adEligibility?.canShowBannerUnits;
+    placement === 'preroll'
+      ? adEligibility?.canShowPreRoll
+      : placement === 'native-player'
+        ? adEligibility?.canShowNativeBelowPlayer
+        : adEligibility?.canShowBannerUnits;
 
   const unit = ADSTERRA_UNITS[unitKey];
   const containerRef = useRef(null);
@@ -133,8 +136,8 @@ export function AdsterraUnit({
         </span>
       )}
       <div
-        className="overflow-hidden rounded-xl border border-[#1C2640]/80 bg-[#0B0E17]/80 shadow-cardBlue"
-        style={{ width: unit.width, height: unit.height, maxWidth: '100%' }}
+        className="flex items-center justify-center overflow-hidden rounded-xl border border-[#1C2640]/80 bg-[#0B0E17]/80 shadow-cardBlue"
+        style={{ width: '100%', maxWidth: unit.width, height: unit.height }}
       >
         {visible ? (
           <iframe
@@ -143,9 +146,10 @@ export function AdsterraUnit({
             width={unit.width}
             height={unit.height}
             scrolling="no"
-            loading="lazy"
+            loading={immediate ? 'eager' : 'lazy'}
+            onLoad={() => onLoad?.()}
             sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
-            className="block border-0 bg-transparent"
+            className="block max-w-full border-0 bg-transparent"
           />
         ) : (
           <div

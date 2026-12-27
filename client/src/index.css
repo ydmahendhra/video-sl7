@@ -31,6 +31,12 @@ html.light {
 }
 
 @layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
   html {
     background-color: var(--brand-bg);
     color: var(--brand-text);
@@ -44,6 +50,16 @@ html.light {
     overflow-x: clip;
     transition: background-color 0.2s ease, color 0.2s ease;
   }
+}
+
+.watch-page,
+.video-container,
+.ad-container,
+.episode-info,
+.featured-section {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 /* Global Light Mode Surface & Typography Adaptation (preserves black video player) */

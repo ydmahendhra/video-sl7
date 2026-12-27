@@ -174,8 +174,8 @@ async function getEffectivePaymentConfig() {
       dailyClaimLimit: p.dailyClaimLimit,
     }));
 
-  const bannersDisabled = doc?.bannersDisabled !== undefined ? Boolean(doc.bannersDisabled) : true;
-  const socialBarEnabled = doc?.socialBarEnabled !== undefined ? Boolean(doc.socialBarEnabled) : false;
+  const bannersDisabled = false;
+  const socialBarEnabled = true;
   const popunderEnabled = doc?.popunderEnabled !== undefined ? Boolean(doc.popunderEnabled) : true;
   const popunderIntervalHours = Math.min(168, Math.max(1, Number(doc?.popunderIntervalHours) || 24));
   const nativeBannerBelowPlayer =
