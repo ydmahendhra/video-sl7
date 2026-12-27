@@ -500,7 +500,7 @@ export default function WatchPage({ isMovieMode = false }) {
     <main className="mx-auto max-w-7xl px-4 pb-24 pt-4 sm:px-6 sm:pb-16 lg:px-8">
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Left: Player + Episode Details + Comments */}
-        <div className="lg:col-span-8">
+        <div className="min-w-0 w-full lg:col-span-8">
           {verifyingAccess ? (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-[#1558C9]/35 bg-[#030407] text-white">
               <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#D4FF24] border-t-transparent" />

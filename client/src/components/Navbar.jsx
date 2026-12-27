@@ -26,12 +26,12 @@ export default function Navbar() {
           : 'border-blue-900/50 bg-[#05070C]/95 text-white shadow-blue-950/15'
       }`}
     >
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
         {/* Donghua Tamil Logo */}
         <Link
           to="/"
-          className={`flex shrink-0 items-center transition-opacity hover:opacity-90 ${
-            isLight ? 'rounded-xl bg-[#05070C] px-2.5 py-1 shadow-sm' : ''
+          className={`flex min-w-0 shrink items-center transition-opacity hover:opacity-90 ${
+            isLight ? 'rounded-xl bg-[#05070C] px-2 py-1 shadow-sm sm:px-2.5' : ''
           }`}
         >
           <img
@@ -40,12 +40,12 @@ export default function Navbar() {
             onError={(e) => {
               e.currentTarget.src = '/logo.png';
             }}
-            className="h-6 w-auto object-contain sm:h-7"
+            className="h-5 w-auto max-w-[140px] object-contain sm:h-7 sm:max-w-none"
           />
         </Link>
 
         {/* Right Controls: Theme Toggle + Admin (if admin) / Login (if guest) */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <div className="relative">
             <button
               type="button"
@@ -112,9 +112,9 @@ export default function Navbar() {
           ) : (
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-[#1558C9]/20 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-full bg-[#1D4ED8] px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1E40AF] sm:px-4"
             >
-              <LogIn className="h-3.5 w-3.5 text-[#1558C9]" />
+              <LogIn className="h-3.5 w-3.5" />
               Login
             </Link>
           )}
