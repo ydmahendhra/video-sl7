@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useEffect } from 'react';
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AdminRoute, ArtistRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -148,7 +149,8 @@ class AppErrorBoundary extends Component {
 export default function App() {
   return (
     <AppErrorBoundary>
-      <AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
         <div className="flex min-h-screen flex-col bg-[#030407] pb-20 text-[#F1F5FF] md:pb-24">
           <ScrollToTop />
           <Navbar />
@@ -399,7 +401,8 @@ export default function App() {
           <Footer />
           <MobileBottomNav />
         </div>
-      </AuthProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </AppErrorBoundary>
   );
 }

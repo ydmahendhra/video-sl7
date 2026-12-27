@@ -497,30 +497,7 @@ export default function WatchPage({ isMovieMode = false }) {
   const commentTargetId = isMovieMode ? item.slug : activeEpisodeMeta?.id || '';
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-      {/* Breadcrumb */}
-      <nav className="mb-4 flex flex-wrap items-center gap-2 text-xs text-[#8496B8]">
-        <Link to="/" className="hover:text-[#1558C9]">
-          Home
-        </Link>
-        <span>/</span>
-        <Link to={isMovieMode ? '/movies' : '/donghua'} className="hover:text-[#1558C9]">
-          {isMovieMode ? 'Donghua Movies' : 'Donghua'}
-        </Link>
-        <span>/</span>
-        <Link to={detailPath} className="hover:text-[#1558C9]">
-          {item.title}
-        </Link>
-        {!isMovieMode && activeEpisodeMeta && (
-          <>
-            <span>/</span>
-            <span className="font-bold text-[#1558C9]">
-              Episode {activeEpisodeMeta.episodeNumber}
-            </span>
-          </>
-        )}
-      </nav>
-
+    <main className="mx-auto max-w-7xl px-4 pb-16 pt-4 sm:px-6 lg:px-8">
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Left: Player + Episode Details + Comments */}
         <div className="lg:col-span-8">
@@ -687,6 +664,17 @@ export default function WatchPage({ isMovieMode = false }) {
               </p>
             </div>
           )}
+
+          {/* Bold Series & Episode Title directly below video player (before sponsored ads) */}
+          <h1 className="mt-4 font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl lg:text-[26px]">
+            <span>{item.title}</span>
+            <span className="mx-2 text-[#64748B]">–</span>
+            <span className="text-[#D4FF24]">
+              {isMovieMode
+                ? `Movie Part ${String(currentEpNum).padStart(2, '0')}`
+                : `Episode ${activeEpisodeMeta?.episodeNumber || currentEpNum || 1}`}
+            </span>
+          </h1>
 
           {/* Single clean Native Banner below video player for eligible non-subscribed users only */}
           {adEligibility?.canShowNativeBelowPlayer && (

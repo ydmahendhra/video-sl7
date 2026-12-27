@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   Maximize,
   Minimize,
@@ -524,10 +525,15 @@ export default function DirectVideoPlayer({
               </button>
 
               {qualityMenuOpen && (
-                <div className="absolute bottom-10 right-0 z-40 w-48 overflow-hidden rounded-xl border border-[#1C2640] bg-[#0B0E17]/95 p-1.5 shadow-2xl backdrop-blur-md">
-                  <p className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#8496B8]">
-                    Video Quality
-                  </p>
+                <div className="absolute bottom-10 right-0 z-40 w-52 overflow-hidden rounded-xl border border-white/15 bg-[#12151C]/95 p-1.5 shadow-2xl backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={() => setQualityMenuOpen(false)}
+                    className="mb-1 flex w-full items-center gap-2 border-b border-white/10 px-2.5 py-1.5 text-left text-xs font-bold text-white hover:bg-white/5"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Settings</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleQualitySelect('auto', pickAutoSourceIdx)}
@@ -538,7 +544,7 @@ export default function DirectVideoPlayer({
                     }`}
                   >
                     <span>
-                      Auto – Recommended{detectedHeight ? ` (${detectedHeight}p)` : ''}
+                      Auto{detectedHeight ? ` (${detectedHeight}p)` : ''}
                     </span>
                     {qualityMode === 'auto' && <Check className="h-3.5 w-3.5" />}
                   </button>

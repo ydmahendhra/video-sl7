@@ -3,16 +3,29 @@
 @tailwind utilities;
 
 :root {
-  --brand-obsidian: #030407;
-  --brand-surface: #0b0e17;
-  --brand-surface-elevated: #111624;
-  --brand-cobalt: #1558c9;
+  --brand-obsidian: #05070c;
+  --brand-surface: #101522;
+  --brand-surface-elevated: #141b2d;
+  --brand-cobalt: #2563eb;
   --brand-cobalt-dark: #1045a1;
-  --brand-volt: #d4ff24;
+  --brand-volt: #d4ff00;
   --brand-border: #1c2640;
-  --brand-bg: #030407;
-  --brand-text: #f1f5ff;
-  --brand-muted: #94a3c0;
+  --brand-bg: #05070c;
+  --brand-text: #ffffff;
+  --brand-muted: #a4aec2;
+}
+
+html.light {
+  --brand-obsidian: #f7f8fa;
+  --brand-surface: #ffffff;
+  --brand-surface-elevated: #eef0f4;
+  --brand-cobalt: #2563eb;
+  --brand-cobalt-dark: #1d4ed8;
+  --brand-volt: #d4ff00;
+  --brand-border: #dfe3e8;
+  --brand-bg: #f7f8fa;
+  --brand-text: #101114;
+  --brand-muted: #626978;
 }
 
 @layer base {
@@ -23,8 +36,85 @@
 
   body {
     background-color: var(--brand-bg);
+    color: var(--brand-text);
     min-height: 100vh;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
+}
+
+/* Global Light Mode Surface & Typography Adaptation (preserves black video player) */
+html.light body,
+html.light .bg-\[\#030407\],
+html.light .bg-\[\#030407\]\/95,
+html.light .bg-\[\#030407\]\/90 {
+  background-color: #f7f8fa !important;
+  color: #101114;
+}
+
+html.light .bg-\[\#0B0E17\],
+html.light .bg-\[\#0B0E17\]\/95,
+html.light .bg-\[\#070A12\] {
+  background-color: #ffffff !important;
+  color: #101114;
+}
+
+html.light .bg-\[\#111624\],
+html.light .bg-\[\#030407\]\/50,
+html.light .bg-\[\#030407\]\/60,
+html.light .bg-\[\#030407\]\/70,
+html.light .bg-\[\#030407\]\/80 {
+  background-color: #eef0f4 !important;
+}
+
+html.light .border-\[\#1C2640\],
+html.light .border-blue-900\/50,
+html.light .border-white\/10 {
+  border-color: #dfe3e8 !important;
+}
+
+html.light .text-white {
+  color: #101114 !important;
+}
+
+html.light .text-\[\#CBD5E8\],
+html.light .text-\[\#E2E8F0\],
+html.light .text-blue-100,
+html.light .text-slate-200 {
+  color: #27303f !important;
+}
+
+html.light .text-\[\#8496B8\],
+html.light .text-\[\#94A3C0\],
+html.light .text-\[\#6E7FA3\],
+html.light .text-slate-400 {
+  color: #626978 !important;
+}
+
+html.light .bg-\[\#1558C9\].text-white,
+html.light .bg-\[\#1045A1\].text-white,
+html.light .bg-emerald-600.text-white,
+html.light .bg-rose-600.text-white,
+html.light .bg-gradient-to-r.text-white {
+  color: #ffffff !important;
+}
+
+html.light .skeleton-shimmer {
+  background: linear-gradient(90deg, #eef0f4 25%, #e2e6ed 50%, #eef0f4 75%);
+  background-size: 200% 100%;
+}
+
+/* Always keep video player & overlays dark/black in both Light and Dark themes */
+html.light .video-player-container,
+html.light .video-player-container .bg-\[\#030407\],
+html.light .video-player-container .bg-\[\#0B0E17\]\/95 {
+  background-color: #030407 !important;
+  color: #ffffff !important;
+}
+
+html.light .video-player-container .text-white,
+html.light .video-player-container .text-blue-100,
+html.light .video-player-container .text-slate-200 {
+  color: #ffffff !important;
 }
 
 /* Custom #030407 / #1558C9 / #D4FF24 scrollbars */
@@ -33,8 +123,13 @@
   height: 8px;
 }
 
+/* Light/Dark Scrollbar Track */
+html.light ::-webkit-scrollbar-track {
+  background: #eef0f4;
+}
+
 ::-webkit-scrollbar-track {
-  background: #030407;
+  background: #05070c;
 }
 
 ::-webkit-scrollbar-thumb {

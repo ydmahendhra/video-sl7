@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DONGHUA TAMIL — Watch Donghua &amp; Donghua Movies Online</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('donghua_theme') || 'dark';
+          var r = t === 'system'
+            ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : (t === 'light' ? 'light' : 'dark');
+          document.documentElement.classList.add(r);
+          document.documentElement.style.colorScheme = r;
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="dns-prefetch" href="https://rumble.com" />
     <link rel="dns-prefetch" href="https://www.youtube.com" />
