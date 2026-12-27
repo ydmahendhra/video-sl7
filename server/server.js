@@ -16,6 +16,7 @@ const { getQueueStats } = require('./utils/jobQueue');
 const authRoutes = require('./routes/authRoutes');
 const { router: publicRoutes } = require('./routes/publicRoutes');
 const watchRoutes = require('./routes/watchRoutes');
+const driveStreamRoutes = require('./routes/driveStreamRoutes');
 const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const artistRoutes = require('./routes/artistRoutes');
@@ -168,6 +169,9 @@ app.use('/api', publicRoutes);
 
 // Protected Watch verification API
 app.use('/api/watch', watchRoutes);
+
+// Feature-flagged Google Drive MP4 range-streaming endpoint
+app.use('/api/episodes', driveStreamRoutes);
 
 // Authenticated User profile, history, watchlist
 app.use('/api/user', userRoutes);

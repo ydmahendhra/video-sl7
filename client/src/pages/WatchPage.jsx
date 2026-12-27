@@ -654,6 +654,7 @@ export default function WatchPage({ isMovieMode = false }) {
               />
             ) : (
               <VideoPlayer
+                episodeId={isMovieMode ? '' : activeEpisodeMeta?.id || ''}
                 provider={activePlaybackDoc.videoProvider}
                 videoUrl={activePlaybackDoc.videoUrl}
                 videoId={activePlaybackDoc.videoId}
