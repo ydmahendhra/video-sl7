@@ -258,7 +258,7 @@ export default function AdminPaymentsTab({ onNotice }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="payment-admin space-y-6">
       {/* Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-2xl border border-white/10 bg-[#0b1120] p-4 shadow-sm">
@@ -550,7 +550,9 @@ export default function AdminPaymentsTab({ onNotice }) {
                 </div>
               </div>
               <p className="text-[11px] text-slate-400">
-                Razorpay credentials are read strictly from backend environment variables (`.env` / Vercel Environment Variables) and are never exposed to the frontend.
+                The secret key stays on the server. In Razorpay → Account &amp; Settings → Business website detail,
+                confirm the live checkout origin is approved for this merchant account. Current website{' '}
+                <strong className="break-all">{window.location.origin}</strong>.
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0b1120] px-3 py-2 text-xs">
                 <div className="min-w-0">

@@ -170,7 +170,7 @@ export default function CoinPurchasePage() {
   return (
     <main className="coin-shop mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
       {/* Header Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#030407] via-[#0E1E3F] to-[#1558C9] p-6 text-white shadow-blueGlow sm:p-10">
+      <section className="coin-store-banner relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#030407] via-[#0E1E3F] to-[#1558C9] p-6 text-white shadow-blueGlow sm:p-10">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">

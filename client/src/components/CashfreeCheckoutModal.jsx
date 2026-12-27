@@ -71,6 +71,14 @@ function loadRazorpaySdk() {
   return sdkRequest;
 }
 
+function paymentMessage(reason) {
+  if (/registered website|website does not match/i.test(reason || '')) {
+    return 'Razorpay has blocked payments on ' + window.location.hostname +
+      '. Please contact support with your order ID before retrying.';
+  }
+  return reason;
+}
+
 function formatCountdown(expiresAt) {
   if (!expiresAt) return '15:00';
   const remaining = Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
@@ -97,6 +105,7 @@ export default function CashfreeCheckoutModal({
   );
   const [checking, setChecking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [receiptEmail, setReceiptEmail] = useState('');
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState(checkoutData?.gatewayError || '');
 
@@ -125,8 +134,11 @@ export default function CashfreeCheckoutModal({
   useEffect(() => {
     if (!order?.orderId || !['pending', 'processing'].includes(order.status)) return undefined;
     let cancelled = false;
+    let polling = false;
 
     async function pollStatus() {
+      if (polling) return;
+      polling = true;
       try {
         const res = await api.getCoinOrderStatus(order.orderId);
         if (cancelled || !res?.order) return;
@@ -137,16 +149,22 @@ export default function CashfreeCheckoutModal({
         }
       } catch {
         // Keep polling gracefully on transient hiccups
+      } finally {
+        polling = false;
       }
     }
 
     function refreshWhenVisible() {
       if (!document.hidden) pollStatus();
     }
+    window.addEventListener('pageshow', refreshWhenVisible);
+    window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     const interval = setInterval(refreshWhenVisible, 4000);
     return () => {
       cancelled = true;
+      window.removeEventListener('pageshow', refreshWhenVisible);
+      window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       clearInterval(interval);
     };
@@ -179,12 +197,15 @@ export default function CashfreeCheckoutModal({
     }
   }, [razorpayConfigured, razorpayOrderId, razorpayKeyId]);
 
-  async function handleLaunchRazorpay() {
+  async function handleLaunchRazorpay(event) {
+    event.preventDefault();
     if (!razorpayConfigured || !razorpayKeyId || !razorpayOrderId || launching) return;
     setLaunching(true);
     setError('');
     try {
       const RazorpayCtor = window.Razorpay || await loadRazorpaySdk();
+      const email = (checkoutData.customer?.email || receiptEmail).trim();
+      const contact = checkoutData.customer?.contact?.trim() || '';
       const rzp = new RazorpayCtor({
         key: razorpayKeyId,
         amount: amountPaise,
@@ -202,8 +223,9 @@ export default function CashfreeCheckoutModal({
         }),
         prefill: {
           name: checkoutData?.customer?.name || '',
-          email: checkoutData?.customer?.email || '',
-          contact: checkoutData?.customer?.contact || '',
+          email,
+          contact,
+          ...(order.currency === 'INR' && email && contact && { method: 'upi' }),
         },
         theme: {
           color: '#1558C9',
@@ -234,7 +256,7 @@ export default function CashfreeCheckoutModal({
         },
       });
       rzp.on('payment.failed', (resp) => {
-        setError(resp?.error?.description || 'Payment failed. Please try again.');
+        setError(paymentMessage(resp?.error?.description) || 'Payment failed. Please try again.');
         setLaunching(false);
       });
       rzp.open();
@@ -348,7 +370,7 @@ export default function CashfreeCheckoutModal({
               Payment {statusMeta.label}
             </h3>
             <p className="mt-1 text-xs text-rose-200">
-              {order.failureReason ||
+              {paymentMessage(order.failureReason) ||
                 'No coins were deducted or credited. Please try again.'}
             </p>
             <button
@@ -371,7 +393,7 @@ export default function CashfreeCheckoutModal({
               <p className="mt-1 text-xs text-[#94A3C0]">
                 {order.paymentCountry === 'LK'
                   ? 'Supports international cards and approved payment methods.'
-                  : 'Choose UPI in Razorpay, then select Google Pay on your phone. On desktop, scan the UPI QR code. Other payment methods are also available.'}
+                  : 'On mobile, select Google Pay under UPI. On desktop, scan the UPI QR code. Return here for confirmation.'}
               </p>
 
               {razorpayKeyId.startsWith('rzp_test_') && (
@@ -380,17 +402,30 @@ export default function CashfreeCheckoutModal({
                 </p>
               )}
               {razorpayConfigured && razorpayKeyId && razorpayOrderId ? (
-                <button
-                  type="button"
-                  disabled={launching}
-                  onClick={handleLaunchRazorpay}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  {launching
-                    ? 'Processing Payment...'
-                    : `Pay Now — ${formatAmount(order.amount, order.currency)}`}
-                </button>
+                <form onSubmit={handleLaunchRazorpay}>
+                  {order.currency === 'INR' && !checkoutData.customer?.email && (
+                    <label className="mt-3 block text-left text-xs font-semibold">
+                      Email for Razorpay (optional)
+                      <input
+                        type="email"
+                        autoComplete="email"
+                        value={receiptEmail}
+                        onChange={(event) => setReceiptEmail(event.target.value)}
+                        className="mt-1 block w-full rounded-lg border border-[#1C2640] bg-[#030407] px-3 py-2 text-base text-white"
+                      />
+                    </label>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={launching}
+                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-[#030407] shadow-sm transition hover:brightness-95 disabled:opacity-60"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    {launching
+                      ? 'Processing Payment...'
+                      : `Pay Now — ${formatAmount(order.amount, order.currency)}`}
+                  </button>
+                </form>
               ) : (
                 <div className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/10 p-3 text-xs text-white">
                   {razorpayConfigured

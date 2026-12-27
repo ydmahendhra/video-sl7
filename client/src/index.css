@@ -534,3 +534,29 @@ html.light .coin-checkout .text-amber-300 {
 html.light .coin-checkout .text-emerald-200 {
   color: #065f46 !important;
 }
+
+/* Keep dark light-mode labels on pale surfaces, including nested wallet totals. */
+html.light .coin-store-banner {
+  background: linear-gradient(120deg, #ffffff, #e1ecff);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 4px 18px rgb(15 23 42 / 7%);
+}
+
+html.light .coin-store-banner a {
+  background-color: white;
+  border: 1px solid #bfdbfe;
+}
+
+html.light :is(.silver-card-light, .gold-card-light) .bg-\[\#030407\]\/45,
+html.light .payment-admin .bg-\[\#0b1120\] {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+html.light .payment-admin :is(.text-slate-500, .text-slate-400) {
+  color: #475569 !important;
+}
+
+html.light .payment-admin :is(.text-rose-300, .text-red-400) {
+  color: #991b1b;
+}
