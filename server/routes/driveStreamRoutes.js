@@ -5,7 +5,25 @@ const { getDriveAccessToken } = require('../utils/googleDrive');
 
 const router = express.Router();
 
+const VERCEL_MAX_CHUNK_BYTES = 4 * 1024 * 1024;
 let serveDrivePromise = null;
+
+function normalizeRangeForVercel(rawRange) {
+  if (!process.env.VERCEL) return rawRange || '';
+  if (!rawRange || !String(rawRange).startsWith('bytes=')) {
+    return `bytes=0-${VERCEL_MAX_CHUNK_BYTES - 1}`;
+  }
+  const [startStr, endStr] = String(rawRange).replace('bytes=', '').split(',')[0].split('-');
+  const start = Number.parseInt(startStr, 10);
+  if (!Number.isFinite(start) || start < 0) {
+    return `bytes=0-${VERCEL_MAX_CHUNK_BYTES - 1}`;
+  }
+  const requestedEnd = Number.parseInt(endStr, 10);
+  const maxEnd = start + VERCEL_MAX_CHUNK_BYTES - 1;
+  const finalEnd =
+    Number.isFinite(requestedEnd) && requestedEnd >= start ? Math.min(requestedEnd, maxEnd) : maxEnd;
+  return `bytes=${start}-${finalEnd}`;
+}
 
 async function getServeDrive() {
   if (!serveDrivePromise) {
@@ -36,6 +54,9 @@ router.get('/:episodeId/drive', async (req, res) => {
       if (v === undefined) continue;
       if (Array.isArray(v)) headers.set(k, v.join(', '));
       else headers.set(k, String(v));
+    }
+    if (process.env.VERCEL) {
+      headers.set('range', normalizeRangeForVercel(req.headers?.range));
     }
 
     const webRequest = new Request(url, {

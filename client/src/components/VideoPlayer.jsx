@@ -2,12 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Maximize, Minimize, RotateCw, Scaling } from 'lucide-react';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
-import { extractGoogleDriveFileId } from './GoogleDrivePlayer';
+import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
-import { mountDrive } from '../utils/drivePlayer.mjs';
-import '../styles/drive.css';
-
-const ENABLE_DRIVE_MOBILE_PLAYER = import.meta.env.VITE_ENABLE_DRIVE_MOBILE_PLAYER === 'true';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
 
@@ -85,10 +81,6 @@ export default function VideoPlayer({
   showBrandOverlay = true,
 }) {
   const wrapperRef = useRef(null);
-  const driveHostRef = useRef(null);
-  const disposeDriveRef = useRef(null);
-  const lastDriveProgressAtRef = useRef(0);
-  const driveEndedSentRef = useRef(false);
   const hideTimerRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
@@ -341,59 +333,23 @@ export default function VideoPlayer({
     return normalized ? [{ quality: 'Auto', url: normalized }] : [];
   }, [sources, rawUrl, embedUrl]);
 
-  const isCustomDriveBranch = Boolean(
-    ENABLE_DRIVE_MOBILE_PLAYER &&
-      episodeId &&
+  const isNativeDriveBranch = Boolean(
+    episodeId &&
       activeProvider === 'direct' &&
       (extractGoogleDriveFileId(rawUrl) || videoId)
   );
 
-  useEffect(() => {
-    disposeDriveRef.current?.();
-    disposeDriveRef.current = null;
-    driveEndedSentRef.current = false;
-
-    if (!isCustomDriveBranch || !driveHostRef.current) {
-      return undefined;
-    }
-
-    const throttledProgress = (currentTime, duration) => {
-      const now = Date.now();
-      if (now - lastDriveProgressAtRef.current >= 4000 && typeof resolvedOnProgress === 'function') {
-        lastDriveProgressAtRef.current = now;
-        resolvedOnProgress(currentTime, duration);
-      }
-      if (
-        !driveEndedSentRef.current &&
-        Number.isFinite(duration) &&
-        duration > 0 &&
-        currentTime >= duration - 0.5
-      ) {
-        driveEndedSentRef.current = true;
-        if (typeof resolvedOnProgress === 'function') {
-          resolvedOnProgress(duration, duration);
-        }
-        onEnded?.();
-      }
-    };
-
-    disposeDriveRef.current = mountDrive(
-      driveHostRef.current,
-      episodeId,
-      Number(initialTime) || 0,
-      throttledProgress
-    );
-
-    return () => {
-      disposeDriveRef.current?.();
-      disposeDriveRef.current = null;
-    };
-  }, [isCustomDriveBranch, episodeId, initialTime, resolvedOnProgress, onEnded]);
-
-  if (isCustomDriveBranch) {
+  if (isNativeDriveBranch) {
     return (
       <div className="w-full min-w-0">
-        <div ref={driveHostRef} className="w-full min-w-0" />
+        <GoogleDrivePlayer
+          episodeId={episodeId}
+          videoUrl={rawUrl}
+          poster={poster}
+          initialTime={initialTime}
+          onProgress={resolvedOnProgress}
+          onEnded={onEnded}
+        />
       </div>
     );
   }

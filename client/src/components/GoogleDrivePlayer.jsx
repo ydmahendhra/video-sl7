@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 
 export function extractGoogleDriveFileId(rawUrl) {
@@ -23,62 +23,53 @@ export function extractGoogleDriveFileId(rawUrl) {
   return '';
 }
 
-export function buildGoogleDrivePreviewUrl(rawUrl, fileIdOverride = '') {
-  const fileId = fileIdOverride || extractGoogleDriveFileId(rawUrl);
-  if (!fileId) return '';
-  let resourceKey = '';
-  try {
-    const parsed = new URL(String(rawUrl || '').trim());
-    resourceKey = parsed.searchParams.get('resourcekey') || '';
-  } catch {
-    // ignore
-  }
-  const base = `https://drive.google.com/file/d/${fileId}/preview`;
-  return resourceKey ? `${base}?resourcekey=${encodeURIComponent(resourceKey)}` : base;
-}
-
-export default function GoogleDrivePlayer({ videoId = '', videoUrl = '', embedUrl = '', title = 'Video Player' }) {
-  const [loaded, setLoaded] = useState(false);
-  const [timedOut, setTimedOut] = useState(false);
-  const [failed, setFailed] = useState(false);
+export default function GoogleDrivePlayer({
+  episodeId = '',
+  videoUrl = '',
+  poster = '',
+  initialTime = 0,
+  onProgress,
+  onEnded,
+}) {
+  const videoRef = useRef(null);
+  const lastProgressAtRef = useRef(0);
+  const endedSentRef = useRef(false);
+  const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
 
-  const previewUrl = useMemo(() => {
-    if (embedUrl && embedUrl.includes('drive.google.com')) {
-      return buildGoogleDrivePreviewUrl(embedUrl, videoId) || embedUrl;
-    }
-    return buildGoogleDrivePreviewUrl(videoUrl, videoId);
-  }, [embedUrl, videoUrl, videoId]);
+  const streamSrc = episodeId
+    ? `/api/episodes/${encodeURIComponent(episodeId)}/drive${retryKey > 0 ? `?r=${retryKey}` : ''}`
+    : videoUrl;
 
   useEffect(() => {
-    setLoaded(false);
-    setTimedOut(false);
-    setFailed(false);
-    if (!previewUrl) return undefined;
-    const timer = setTimeout(() => {
-      setTimedOut(true);
-    }, 12000);
-    return () => clearTimeout(timer);
-  }, [previewUrl, retryKey]);
+    setError('');
+    endedSentRef.current = false;
+    const video = videoRef.current;
+    return () => {
+      if (video) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+    };
+  }, [streamSrc]);
 
-  function handleRetry() {
-    setRetryKey((k) => k + 1);
-  }
-
-  if (!previewUrl || failed) {
+  if (!streamSrc || error) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center bg-[#030407] p-6 text-center">
+      <div className="google-drive-player-container flex flex-col items-center justify-center p-6 text-center">
         <AlertCircle className="mb-3 h-10 w-10 text-amber-400" />
         <p className="font-display text-base font-bold text-white sm:text-lg">
           Google Drive Video Unavailable
         </p>
         <p className="mt-1.5 max-w-md text-xs text-[#8496B8]">
-          Ensure the Google Drive file is shared as &ldquo;Anyone with the link&rdquo; (Viewer) and
-          has not exceeded Google Drive&apos;s playback quota.
+          {error || 'Unable to load this episode stream. Please check access and retry.'}
         </p>
         <button
           type="button"
-          onClick={handleRetry}
+          onClick={() => {
+            setError('');
+            setRetryKey((k) => k + 1);
+          }}
           className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#1558C9] px-5 py-2 text-xs font-bold text-white hover:bg-[#1045A1]"
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -89,48 +80,55 @@ export default function GoogleDrivePlayer({ videoId = '', videoUrl = '', embedUr
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black">
-      {!loaded && !timedOut && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#030407]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#D4FF24] border-t-transparent" />
-          <p className="mt-3 text-xs font-semibold text-blue-100">Loading Google Drive Stream...</p>
-        </div>
-      )}
-
-      {!loaded && timedOut && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#030407]/95 p-6 text-center">
-          <AlertCircle className="mb-2 h-8 w-8 text-amber-400" />
-          <p className="font-display text-sm font-bold text-white">
-            Taking longer than expected to load
-          </p>
-          <p className="mt-1 max-w-sm text-xs text-[#8496B8]">
-            The file may be restricted, processing, or temporarily rate-limited by Google Drive.
-          </p>
-          <button
-            type="button"
-            onClick={handleRetry}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#D4FF24] px-4 py-2 text-xs font-extrabold text-[#030407]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Retry
-          </button>
-        </div>
-      )}
-
-      <iframe
-        key={`${previewUrl}-${retryKey}`}
-        src={previewUrl}
-        title={title || 'Google Drive Video Player'}
-        className="h-full w-full border-0"
-        sandbox="allow-scripts allow-same-origin allow-presentation"
-        allow="autoplay; fullscreen"
-        allowFullScreen
-        referrerPolicy="strict-origin-when-cross-origin"
-        onLoad={() => {
-          setLoaded(true);
-          setTimedOut(false);
+    <div className="google-drive-player-container">
+      <video
+        ref={videoRef}
+        id="google-drive-player"
+        src={streamSrc}
+        poster={poster || undefined}
+        controls
+        playsinline="true"
+        preload="metadata"
+        controlsList="nodownload"
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'contain',
+          background: '#000',
+          display: 'block',
         }}
-        onError={() => setFailed(true)}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          if (initialTime > 0 && Number.isFinite(v.duration) && initialTime < v.duration) {
+            try {
+              v.currentTime = initialTime;
+            } catch {
+              // ignore seek error before ready
+            }
+          }
+        }}
+        onTimeUpdate={(e) => {
+          const v = e.currentTarget;
+          if (v.readyState < 1) return;
+          const now = Date.now();
+          if (now - lastProgressAtRef.current >= 4000 && typeof onProgress === 'function') {
+            lastProgressAtRef.current = now;
+            onProgress(v.currentTime, v.duration);
+          }
+        }}
+        onEnded={(e) => {
+          const v = e.currentTarget;
+          if (!endedSentRef.current) {
+            endedSentRef.current = true;
+            if (typeof onProgress === 'function' && Number.isFinite(v.duration)) {
+              onProgress(v.duration, v.duration);
+            }
+            onEnded?.();
+          }
+        }}
+        onError={() => {
+          setError('Unable to stream this Google Drive video. Check permissions or retry.');
+        }}
       />
     </div>
   );

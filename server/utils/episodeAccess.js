@@ -83,9 +83,6 @@ async function checkAccess(doc, targetType, account) {
  * or the episode is not a Google Drive source.
  */
 async function resolveEpisode(request, episodeId) {
-  if (process.env.ENABLE_DRIVE_STREAM_PROXY !== 'true') {
-    return null;
-  }
   if (!mongoose.Types.ObjectId.isValid(String(episodeId || ''))) {
     return null;
   }
