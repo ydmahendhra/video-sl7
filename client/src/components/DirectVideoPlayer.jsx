@@ -4,6 +4,7 @@ import {
   Maximize,
   Minimize,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
@@ -44,31 +45,43 @@ export default function DirectVideoPlayer({
   onProgress,
   onEnded,
   hideFullscreenButton = false,
+  screenFit = 'fit',
+  controlsVisible = true,
 }) {
   const containerRef = useRef(null);
   const videoRef = useRef(null);
   const pendingSeekRef = useRef(initialTime || 0);
   const shouldResumePlayRef = useRef(false);
+  const retryTimerRef = useRef(null);
 
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(getSavedSpeed);
 
   const activeSource = sources[selectedIdx] || sources[0] || null;
   const hasMultipleQualities = sources.length > 1;
+  const pipSupported =
+    typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
 
   useEffect(() => {
     setSelectedIdx(0);
     setVideoError(false);
+    setIsBuffering(false);
+    setRetryCount(0);
     setIsPlaying(false);
     pendingSeekRef.current = initialTime || 0;
     shouldResumePlayRef.current = false;
+    return () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
   }, [sources, initialTime]);
 
   useEffect(() => {
@@ -160,9 +173,36 @@ export default function DirectVideoPlayer({
     }
   }
 
+  async function togglePiP(e) {
+    e?.stopPropagation();
+    const video = videoRef.current;
+    if (!video || !pipSupported) return;
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else {
+        await video.requestPictureInPicture();
+      }
+    } catch {
+      // Ignore PiP denial
+    }
+  }
+
+  function handleRetryManual(e) {
+    e?.stopPropagation();
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    setVideoError(false);
+    setIsBuffering(true);
+    setRetryCount(0);
+    if (videoRef.current) {
+      pendingSeekRef.current = videoRef.current.currentTime || pendingSeekRef.current;
+      videoRef.current.load();
+    }
+  }
+
   if (!activeSource) {
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-white/10 bg-[#070A12] p-6 text-center">
+      <div className="flex h-full w-full flex-col items-center justify-center bg-[#070A12] p-6 text-center">
         <AlertCircle className="mb-3 h-10 w-10 text-amber-400" />
         <p className="font-display text-lg font-bold text-white">Unable to play this video.</p>
         <p className="mt-1 text-sm text-[#6E7FA3]">
@@ -172,103 +212,135 @@ export default function DirectVideoPlayer({
     );
   }
 
+  const videoObjectClass =
+    screenFit === 'fill'
+      ? 'object-cover'
+      : screenFit === 'zoom'
+        ? 'object-contain scale-[1.18]'
+        : 'object-contain';
+
+  const showOverlayBar = !isPlaying || controlsVisible;
+
   return (
-    <div
-      ref={containerRef}
-      className="group overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl"
-    >
-      <div className="relative bg-black">
-        <video
-          ref={videoRef}
-          key={activeSource.url}
-          src={activeSource.url}
-          poster={poster}
-          playsInline
-          preload="metadata"
-          controlsList="nodownload"
-          onContextMenu={(e) => e.preventDefault()}
-          onClick={togglePlay}
-          onLoadedMetadata={(e) => {
-            const video = e.currentTarget;
-            video.playbackRate = playbackSpeed;
-            setDuration(video.duration || 0);
-            if (pendingSeekRef.current > 0 && pendingSeekRef.current < (video.duration || Infinity)) {
-              video.currentTime = pendingSeekRef.current;
-              pendingSeekRef.current = 0;
-            }
-            if (shouldResumePlayRef.current) {
-              shouldResumePlayRef.current = false;
-              video.play().catch(() => {});
-            }
-          }}
-          onTimeUpdate={(e) => {
-            const video = e.currentTarget;
-            setCurrentTime(video.currentTime);
-            if (onProgress && Math.floor(video.currentTime) % 3 === 0) {
-              onProgress(video.currentTime, video.duration);
-            }
-          }}
-          onPlay={() => setIsPlaying(true)}
-          onPause={(e) => {
-            setIsPlaying(false);
-            if (onProgress) {
-              onProgress(e.currentTarget.currentTime, e.currentTarget.duration);
-            }
-          }}
-          onEnded={() => {
-            setIsPlaying(false);
-            if (onEnded) onEnded();
-          }}
-          onError={() => {
-            console.error('[DirectVideoPlayer] Playback Error', {
-              videoProvider: 'direct',
-              originalUrl: activeSource.url,
-              playbackError: 'HTML5 video element failed to load media',
-            });
-            setVideoError(true);
-          }}
-          className="aspect-video w-full cursor-pointer bg-black object-contain"
-        />
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-black">
+      <video
+        ref={videoRef}
+        key={activeSource.url}
+        src={activeSource.url}
+        poster={poster}
+        playsInline
+        preload="metadata"
+        controlsList="nodownload"
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.stopPropagation();
+          togglePlay();
+        }}
+        onWaiting={() => setIsBuffering(true)}
+        onCanPlay={() => setIsBuffering(false)}
+        onLoadedMetadata={(e) => {
+          const video = e.currentTarget;
+          video.playbackRate = playbackSpeed;
+          setIsBuffering(false);
+          setVideoError(false);
+          setDuration(video.duration || 0);
+          if (pendingSeekRef.current > 0 && pendingSeekRef.current < (video.duration || Infinity)) {
+            video.currentTime = pendingSeekRef.current;
+            pendingSeekRef.current = 0;
+          }
+          if (shouldResumePlayRef.current) {
+            shouldResumePlayRef.current = false;
+            video.play().catch(() => {});
+          }
+        }}
+        onTimeUpdate={(e) => {
+          const video = e.currentTarget;
+          setCurrentTime(video.currentTime);
+          if (onProgress && Math.floor(video.currentTime) % 3 === 0) {
+            onProgress(video.currentTime, video.duration);
+          }
+        }}
+        onPlay={() => {
+          setIsPlaying(true);
+          setIsBuffering(false);
+        }}
+        onPlaying={() => setIsBuffering(false)}
+        onPause={(e) => {
+          setIsPlaying(false);
+          if (onProgress) {
+            onProgress(e.currentTarget.currentTime, e.currentTarget.duration);
+          }
+        }}
+        onEnded={() => {
+          setIsPlaying(false);
+          if (onEnded) onEnded();
+        }}
+        onError={() => {
+          setIsBuffering(false);
+          if (retryCount < 2) {
+            const delayMs = 1500 * (retryCount + 1);
+            setRetryCount((c) => c + 1);
+            if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+            retryTimerRef.current = setTimeout(() => {
+              if (videoRef.current) {
+                pendingSeekRef.current = videoRef.current.currentTime || pendingSeekRef.current;
+                videoRef.current.load();
+              }
+            }, delayMs);
+            return;
+          }
+          setVideoError(true);
+        }}
+        className={`h-full w-full cursor-pointer bg-black transition-transform duration-200 ${videoObjectClass}`}
+      />
 
-        {videoError && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0B0F19]/95 p-6 text-center">
-            <AlertCircle className="mb-3 h-10 w-10 text-rose-400" />
-            <p className="font-display text-base font-bold text-white">
-              Unable to play this video.
-            </p>
-            <p className="mt-1 max-w-md text-xs text-[#6E7FA3]">
-              The video source ({activeSource.quality}) could not be loaded. Please try again
-              later.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setVideoError(false);
-                videoRef.current?.load();
-              }}
-              className="mt-4 rounded-full bg-[#7B2CFF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#8F4BFF]"
-            >
-              Retry Playback
-            </button>
-          </div>
-        )}
+      {isBuffering && !videoError && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/30">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#D4FF24] border-t-transparent" />
+        </div>
+      )}
 
-        {!isPlaying && !videoError && (
+      {videoError && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0B0F19]/95 p-6 text-center">
+          <AlertCircle className="mb-3 h-10 w-10 text-rose-400" />
+          <p className="font-display text-base font-bold text-white">Unable to play this video.</p>
+          <p className="mt-1 max-w-md text-xs text-[#6E7FA3]">
+            The video source ({activeSource.quality}) could not be loaded or is restricted. Please
+            check permissions or try again.
+          </p>
           <button
             type="button"
-            onClick={togglePlay}
-            aria-label={`Play ${title || 'video'}`}
-            className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#1558C9]/95 text-white shadow-blueGlow transition duration-200 hover:scale-110 hover:bg-[#1045A1]"
+            onClick={handleRetryManual}
+            className="mt-4 rounded-full bg-[#1558C9] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#1045A1]"
           >
-            <Play className="h-7 w-7 fill-white ml-1" />
+            Retry Playback
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Controls Bar */}
-      <div className="bg-gradient-to-t from-[#030407] via-[#030407]/95 to-transparent px-4 pb-3 pt-4">
-        <div className="mb-2 flex items-center gap-3">
-          <span className="w-12 text-right font-mono text-[11px] text-blue-100">
+      {!isPlaying && !videoError && !isBuffering && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            togglePlay();
+          }}
+          aria-label={`Play ${title || 'video'}`}
+          className="absolute left-1/2 top-1/2 z-10 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#1558C9]/95 text-white shadow-blueGlow transition duration-200 hover:scale-110 hover:bg-[#1045A1] sm:h-16 sm:w-16"
+        >
+          <Play className="ml-1 h-6 w-6 fill-white sm:h-7 sm:w-7" />
+        </button>
+      )}
+
+      {/* Bottom Controls Overlay */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#030407] via-[#030407]/90 to-transparent px-3 pb-2.5 pt-8 transition-opacity duration-300 sm:px-4 sm:pb-3 ${
+          showOverlayBar ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        <div className="mb-2 flex items-center gap-2 sm:gap-3">
+          <span className="w-10 text-right font-mono text-[10px] text-blue-100 sm:w-12 sm:text-[11px]">
             {formatTime(currentTime)}
           </span>
           <input
@@ -279,20 +351,20 @@ export default function DirectVideoPlayer({
             value={currentTime}
             onChange={handleSeek}
             aria-label="Seek video"
-            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-white/20 accent-[#D4FF24]"
+            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-white/25 accent-[#D4FF24]"
           />
-          <span className="w-12 font-mono text-[11px] text-blue-200">
+          <span className="w-10 font-mono text-[10px] text-blue-200 sm:w-12 sm:text-[11px]">
             {formatTime(duration)}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#1558C9]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#1558C9] sm:h-9 sm:w-9"
             >
               {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-white" />}
             </button>
@@ -301,7 +373,7 @@ export default function DirectVideoPlayer({
               type="button"
               onClick={() => skipBy(-10)}
               aria-label="Rewind 10 seconds"
-              className="flex h-9 items-center gap-1 rounded-lg bg-white/5 px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/15"
+              className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-xs font-semibold text-slate-200 transition hover:bg-white/20 sm:h-9 sm:px-2.5"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
@@ -311,13 +383,13 @@ export default function DirectVideoPlayer({
               type="button"
               onClick={() => skipBy(10)}
               aria-label="Forward 10 seconds"
-              className="flex h-9 items-center gap-1 rounded-lg bg-white/5 px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/15"
+              className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-xs font-semibold text-slate-200 transition hover:bg-white/20 sm:h-9 sm:px-2.5"
             >
               <RotateCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
             </button>
 
-            <div className="flex items-center gap-2 rounded-lg bg-white/5 px-2.5 py-1.5">
+            <div className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2 py-1 sm:gap-2 sm:px-2.5 sm:py-1.5">
               <button
                 type="button"
                 onClick={toggleMute}
@@ -338,17 +410,17 @@ export default function DirectVideoPlayer({
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
                 aria-label="Volume"
-                className="w-16 sm:w-20 cursor-pointer accent-[#1558C9]"
+                className="w-12 cursor-pointer accent-[#1558C9] sm:w-20"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <select
               value={playbackSpeed}
               onChange={(e) => handleSpeedChange(Number(e.target.value))}
               aria-label="Playback speed"
-              className="rounded-lg border border-blue-400/20 bg-[#030407] px-2 py-1 text-xs font-bold text-blue-100 focus:outline-none"
+              className="rounded-lg border border-blue-400/25 bg-[#030407]/90 px-2 py-1 text-[11px] font-bold text-blue-100 focus:outline-none sm:text-xs"
             >
               {SPEED_OPTIONS.map((spd) => (
                 <option key={spd} value={spd}>
@@ -357,19 +429,16 @@ export default function DirectVideoPlayer({
               ))}
             </select>
 
-            {hasMultipleQualities && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-blue-400/20 bg-[#030407] px-2 py-1">
+            {hasMultipleQualities ? (
+              <div className="flex items-center gap-1 rounded-lg border border-blue-400/25 bg-[#030407]/90 px-1.5 py-1">
                 <Settings className="h-3.5 w-3.5 text-[#D4FF24]" />
-                <span className="hidden text-[11px] font-medium text-blue-200 sm:inline">
-                  Quality:
-                </span>
                 <div className="flex items-center gap-1">
                   {sources.map((src, idx) => (
                     <button
                       key={`${src.quality}-${idx}`}
                       type="button"
                       onClick={() => handleQualityChange(idx)}
-                      className={`rounded-md px-2 py-0.5 text-xs font-bold transition ${
+                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold transition sm:px-2 sm:text-xs ${
                         idx === selectedIdx
                           ? 'bg-[#1558C9] text-white'
                           : 'text-blue-100 hover:bg-white/10'
@@ -380,6 +449,23 @@ export default function DirectVideoPlayer({
                   ))}
                 </div>
               </div>
+            ) : (
+              <span className="hidden items-center gap-1 rounded-lg border border-blue-400/20 bg-[#030407]/85 px-2 py-1 text-[11px] font-bold text-[#D4FF24] sm:inline-flex">
+                <Settings className="h-3 w-3" />
+                {activeSource.quality || 'Auto'}
+              </span>
+            )}
+
+            {pipSupported && (
+              <button
+                type="button"
+                onClick={togglePiP}
+                title="Picture-in-Picture"
+                aria-label="Picture-in-Picture"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#1558C9] sm:h-9 sm:w-9"
+              >
+                <PictureInPicture2 className="h-4 w-4" />
+              </button>
             )}
 
             {!hideFullscreenButton && (
@@ -387,7 +473,7 @@ export default function DirectVideoPlayer({
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#1558C9]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-[#1558C9] sm:h-9 sm:w-9"
               >
                 {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
               </button>

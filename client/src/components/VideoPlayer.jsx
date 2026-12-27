@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Maximize, Minimize, RotateCw, Scaling } from 'lucide-react';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
-import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer';
+import { extractGoogleDriveFileId } from './GoogleDrivePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
@@ -224,19 +224,7 @@ export default function VideoPlayer({
     if (activeFullscreen) {
       document.body.style.overflow = 'hidden';
       void lockOrientationSafe('landscape');
-    } else if (
-    (embedUrl && embedUrl.includes('drive.google.com')) ||
-    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
-  ) {
-    playerElement = (
-      <GoogleDrivePlayer
-        videoId={videoId}
-        videoUrl={rawUrl}
-        embedUrl={embedUrl}
-        title={title}
-      />
-    );
-  } else {
+    } else {
       document.body.style.overflow = '';
       setFallbackLandscape(false);
       unlockOrientationSafe();
@@ -293,34 +281,10 @@ export default function VideoPlayer({
       const locked = await lockOrientationSafe('landscape');
       if (!locked) {
         setFallbackLandscape(true);
-      } else if (
-    (embedUrl && embedUrl.includes('drive.google.com')) ||
-    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
-  ) {
-    playerElement = (
-      <GoogleDrivePlayer
-        videoId={videoId}
-        videoUrl={rawUrl}
-        embedUrl={embedUrl}
-        title={title}
-      />
-    );
-  } else {
+      } else {
         setFallbackLandscape(false);
       }
-    } else if (
-    (embedUrl && embedUrl.includes('drive.google.com')) ||
-    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
-  ) {
-    playerElement = (
-      <GoogleDrivePlayer
-        videoId={videoId}
-        videoUrl={rawUrl}
-        embedUrl={embedUrl}
-        title={title}
-      />
-    );
-  } else {
+    } else {
       setFallbackLandscape(false);
       const locked = await lockOrientationSafe('portrait');
       if (!locked) {
@@ -328,6 +292,34 @@ export default function VideoPlayer({
       }
     }
   }
+
+  const resolvedDirectSources = useMemo(() => {
+    const normalizeUrl = (url) => {
+      const str = String(url || '').trim();
+      if (!str) return '';
+      if (str.startsWith('/api/media/stream/')) return str;
+      const driveId = extractGoogleDriveFileId(str);
+      if (!driveId) return str;
+      let rk = '';
+      try {
+        rk = new URL(str, 'https://donghuatamil.site').searchParams.get('resourcekey') || '';
+      } catch {
+        // ignore
+      }
+      return rk
+        ? `/api/media/stream/${driveId}?resourcekey=${encodeURIComponent(rk)}`
+        : `/api/media/stream/${driveId}`;
+    };
+
+    if (Array.isArray(sources) && sources.length > 0) {
+      return sources
+        .filter((s) => s && s.url)
+        .map((s) => ({ quality: s.quality || 'Auto (Original)', url: normalizeUrl(s.url) }));
+    }
+    const candidate = rawUrl || embedUrl;
+    const normalized = normalizeUrl(candidate);
+    return normalized ? [{ quality: 'Auto (Original)', url: normalized }] : [];
+  }, [sources, rawUrl, embedUrl]);
 
   let playerElement = null;
 
@@ -352,30 +344,20 @@ export default function VideoPlayer({
         title={title}
       />
     );
-  } else if (
-    (embedUrl && embedUrl.includes('drive.google.com')) ||
-    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
-  ) {
-    playerElement = (
-      <GoogleDrivePlayer
-        videoId={videoId}
-        videoUrl={rawUrl}
-        embedUrl={embedUrl}
-        title={title}
-      />
-    );
   } else {
     const DirectComponent = PROVIDER_PLAYERS.direct;
     playerElement = (
-      <Suspense fallback={<div className="aspect-video w-full bg-[#030407]" />}>
+      <Suspense fallback={<div className="h-full w-full bg-[#030407]" />}>
         <DirectComponent
-          sources={sources}
+          sources={resolvedDirectSources}
           poster={poster}
           title={title}
           initialTime={initialTime}
           onProgress={resolvedOnProgress}
           onEnded={onEnded}
           hideFullscreenButton
+          screenFit={screenFit}
+          controlsVisible={controlsVisible}
         />
       </Suspense>
     );
@@ -560,9 +542,15 @@ export default function VideoPlayer({
           </div>
         )}
 
-        {/* Compact Bottom-Right Donghua Tamil Logo Overlay (auto-hides in fullscreen with controls) */}
+        {/* Compact Donghua Tamil Logo Overlay (top-left for direct/Drive so bottom-right controls stay unobstructed; bottom-right for Rumble/YouTube) */}
         {showBrandOverlay && isPlayable && (!activeFullscreen || controlsVisible) && (
-          <PlayerBrandOverlay />
+          <PlayerBrandOverlay
+            className={
+              activeProvider === 'direct'
+                ? '!bottom-auto !right-auto left-2 top-2 !rounded-lg !border !border-white/10 !pointer-events-none opacity-85'
+                : ''
+            }
+          />
         )}
       </div>
     </div>

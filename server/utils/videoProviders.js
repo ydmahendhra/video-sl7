@@ -183,15 +183,15 @@ async function resolveYouTubeEmbed(rawUrl, cachedEmbedUrl = '', skipRemoteCheck 
   }
 }
 
-function buildGoogleDrivePreviewUrl(rawUrl, driveId) {
+function buildGoogleDriveStreamUrl(rawUrl, driveId) {
   let resourceKey = '';
   try {
-    const parsed = new URL(String(rawUrl || '').trim());
+    const parsed = new URL(String(rawUrl || '').trim(), 'https://donghuatamil.site');
     resourceKey = parsed.searchParams.get('resourcekey') || '';
   } catch {
     // ignore
   }
-  const base = `https://drive.google.com/file/d/${driveId}/preview`;
+  const base = `/api/media/stream/${driveId}`;
   return resourceKey ? `${base}?resourcekey=${encodeURIComponent(resourceKey)}` : base;
 }
 
@@ -203,7 +203,7 @@ function normalizeDirectSourceUrl(rawUrl) {
   }
   const driveId = extractDriveFileIdFromUrl(trimmed);
   if (driveId) {
-    return buildGoogleDrivePreviewUrl(trimmed, driveId);
+    return buildGoogleDriveStreamUrl(trimmed, driveId);
   }
   return trimmed;
 }
@@ -298,14 +298,13 @@ async function processVideoInput(body = {}) {
     }
     const primaryUrl = directSources[0].url;
     const driveId = extractDriveFileIdFromUrl(rawUrl) || extractDriveFileIdFromUrl(primaryUrl) || '';
-    const isDriveEmbed = Boolean(driveId && !rawUrl.startsWith('/api/media/stream/'));
-    const embedUrl = isDriveEmbed ? buildGoogleDrivePreviewUrl(rawUrl, driveId) : '';
+    const streamUrl = driveId ? buildGoogleDriveStreamUrl(rawUrl || primaryUrl, driveId) : primaryUrl;
     return {
       ok: true,
       videoProvider: 'direct',
       videoId: driveId,
-      videoUrl: isDriveEmbed ? embedUrl : primaryUrl,
-      embedUrl,
+      videoUrl: streamUrl,
+      embedUrl: '',
       embedError: '',
       thumbnailHint: '',
       sources: directSources,

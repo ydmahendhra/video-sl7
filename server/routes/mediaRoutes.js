@@ -101,11 +101,17 @@ router.get('/stream/:fileId', async (req, res) => {
 
   try {
     const rangeHeader = normalizeRangeForEnvironment(req.headers.range);
-    const driveRes = await fetchDriveMediaStream(fileId, rangeHeader);
+    const resourceKey = String(req.query?.resourcekey || '').trim();
+    const driveRes = await fetchDriveMediaStream(fileId, rangeHeader, resourceKey);
 
     if (!driveRes.ok && driveRes.status !== 206) {
-      return res.status(driveRes.status === 404 ? 404 : 502).json({
-        error: 'Unable to stream video from Google Drive',
+      const status =
+        driveRes.status === 404 ? 404 : driveRes.status === 403 || driveRes.status === 401 ? 403 : 502;
+      return res.status(status).json({
+        error:
+          status === 403
+            ? 'Google Drive file access restricted or playback quota exceeded.'
+            : 'Unable to stream video from Google Drive',
       });
     }
 

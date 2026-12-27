@@ -467,13 +467,16 @@ async function deleteDriveFile(fileId) {
   }
 }
 
-async function fetchDriveMediaStream(fileId, rangeHeader = '') {
+async function fetchDriveMediaStream(fileId, rangeHeader = '', resourceKey = '') {
   const token = await getDriveAccessToken();
   const headers = {
     Authorization: `Bearer ${token}`,
   };
   if (rangeHeader) {
     headers.Range = rangeHeader;
+  }
+  if (resourceKey) {
+    headers['X-Goog-Drive-Resource-Keys'] = `${fileId}/${resourceKey}`;
   }
 
   const res = await fetch(
@@ -501,7 +504,7 @@ function extractDriveFileIdFromUrl(rawUrl) {
     if (host === 'drive.google.com' || host === 'docs.google.com') {
       const idParam = parsed.searchParams.get('id');
       if (idParam && /^[a-zA-Z0-9_-]+$/.test(idParam)) return idParam;
-      const pathMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const pathMatch = parsed.pathname.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]+)/);
       if (pathMatch?.[1]) return pathMatch[1];
     }
   } catch {
