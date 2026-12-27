@@ -33,6 +33,9 @@ export default function GoogleDrivePlayer({
   const videoRef = useRef(null);
   const frame = useRef(null);
   const timer = useRef(null);
+  const [starting, setStarting] = useState(false);
+  const started = useRef(false);
+  const retries = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -65,13 +68,26 @@ export default function GoogleDrivePlayer({
     }
   }
 
+  function start(v) {
+    setNotice('');
+    setFailed(false);
+    setStarting(true);
+    v.play().catch(error => {
+      if (v !== videoRef.current || v.error || error.name === 'AbortError') return;
+      setStarting(false);
+      setNotice('Tap Play to resume.');
+    });
+  }
+
   function toggle() {
     const v = videoRef.current;
-    if (v.paused) {
-      setNotice('');
-      v.play().catch(() => {
-        if (v === videoRef.current && !v.error) setNotice('Tap Play to resume.');
-      });
+    if (failed || v.error) {
+      retries.current = 0;
+      v.load();
+      start(v);
+    } else if (v.paused) {
+      retries.current = 0;
+      start(v);
     } else v.pause();
   }
 
@@ -96,13 +112,40 @@ export default function GoogleDrivePlayer({
     ? `/api/episodes/${encodeURIComponent(episodeId)}/drive?quality=${quality}&r=${attempt}`
     : previewId ? '/api/media/stream/' + previewId : videoUrl;
 
-  function switchTo(next, message = '') {
+  // A play request can stay pending forever if Drive stops sending data.
+  // Retry only startup, never restart an episode during ordinary buffering.
+  useEffect(() => {
+    if (!starting || started.current) return;
+    const v = videoRef.current;
+    const timeout = setTimeout(() => {
+      if (v !== videoRef.current || v.paused || started.current) return;
+      if (retries.current === 0) {
+        retries.current++;
+        switchTo(quality, 'Drive is slow. Retrying…', true);
+      } else {
+        v.pause();
+        setStarting(false);
+        setFailed(true);
+        setNotice('Video did not start. Check your connection and retry.');
+      }
+    }, 12000);
+    return () => clearTimeout(timeout);
+  }, [starting, src]);
+
+  useEffect(() => {
+    started.current = false;
+    if (restore.current.playing) start(videoRef.current);
+  }, [src]);
+
+  function switchTo(next, message = '', resume = false) {
     const v = videoRef.current;
     if (v && v.readyState >= 1 && !v.error) {
       restore.current = { time: v.currentTime, playing: !v.paused, rate: v.playbackRate,
         volume: v.volume, muted: v.muted };
       v.pause();
     }
+    if (resume) restore.current.playing = true;
+    setStarting(false);
     setPlaying(false);
     setHidden(false);
     setDimensions('');
@@ -113,6 +156,14 @@ export default function GoogleDrivePlayer({
   }
 
   function unavailable() {
+    setStarting(false);
+    setPlaying(false);
+    setHidden(false);
+    if (!started.current && starting && retries.current === 0) {
+      retries.current++;
+      switchTo('Original', 'Retrying video…', true);
+      return;
+    }
     if (quality !== 'Original') {
       switchTo('Original', quality + ' unavailable. Using Original.');
     } else {
@@ -126,10 +177,16 @@ export default function GoogleDrivePlayer({
       <div className="google-drive-player-container" ref={frame}
         onPointerMove={e => { if (e.pointerType === 'mouse') reveal(); }} onKeyDown={reveal} onFocus={reveal}>
         <video key={src} ref={videoRef} id="google-drive-player" src={src}
-          poster={poster || undefined} playsInline preload="metadata" controlsList="nodownload"
+          poster={poster || undefined} playsInline preload={episodeId ? "auto" : "metadata"} controlsList="nodownload"
           onClick={() => hidden && playing ? reveal() : toggle()}
-          onPlay={() => { setPlaying(true); reveal(); }}
-          onPause={() => { setPlaying(false); reveal(); }}
+          onPlaying={() => {
+            started.current = true;
+            setStarting(false);
+            setPlaying(true);
+            setNotice('');
+            reveal();
+          }}
+          onPause={() => { setStarting(false); setPlaying(false); reveal(); }}
           onVolumeChange={e => setMuted(e.currentTarget.muted)}
           onDurationChange={e => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
           onLoadedMetadata={e => {
@@ -140,9 +197,7 @@ export default function GoogleDrivePlayer({
             v.muted = saved.muted;
             if (v.volume !== saved.volume) v.volume = saved.volume;
             if (saved.time > 0 && saved.time < v.duration) v.currentTime = saved.time;
-            if (saved.playing) v.play().catch(() => {
-              if (v === videoRef.current) setNotice('Tap Play to resume.');
-            });
+            saved.playing = false;
           }}
           onRateChange={e => setRate(e.currentTarget.playbackRate)}
           onTimeUpdate={e => {
@@ -160,8 +215,8 @@ export default function GoogleDrivePlayer({
           }}
           onError={unavailable}
         />
-        {notice && <div className="drive-note" role="status">{notice}
-          {failed && <button type="button" onClick={() => switchTo('Original')}>Retry</button>}
+        {(notice || starting) && <div className="drive-note" role="status">{notice || 'Loading video…'}
+          {failed && <button type="button" onClick={toggle}>Retry</button>}
         </div>}
         <div className="drive-controls" data-hidden={playing && hidden} onPointerDown={reveal}>
           <div className="drive-track">
@@ -171,8 +226,8 @@ export default function GoogleDrivePlayer({
             <span>{clock(duration)}</span>
           </div>
           <div className="drive-actions">
-            <button type="button" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
-              {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+            <button type="button" aria-label={starting ? 'Cancel loading' : playing ? 'Pause' : 'Play'} onClick={toggle}>
+              {starting ? <RotateCw className="animate-spin" /> : playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
             </button>
             <button type="button" aria-label="Back 10 seconds" onClick={() => seek(videoRef.current.currentTime - 10)}>
               <RotateCcw /><b>10</b>

@@ -89,3 +89,20 @@ test('worker creates real widescreen renditions and saves only file pointers', {
   assert.equal(selectVariant(state,url+'?quality=720p').id,'generated_file_id_1280');
   assert.equal(selectVariant(state,url+'?quality=360p').id,'generated_file_id_640');
 });
+
+test('Drive startup keeps MP4 tail probes and bounds the first open-ended request', t => {
+  const {normalizeRangeForVercel: range} = require('../routes/driveStreamRoutes');
+  const previous = process.env.VERCEL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  });
+  process.env.VERCEL = '1';
+  assert.equal(range('bytes=-65536'), 'bytes=-65536');
+  assert.equal(range('bytes=-9999999'), 'bytes=-4194304');
+  assert.equal(range('bytes=0-1'), 'bytes=0-1');
+  assert.equal(range('bytes=0-'), 'bytes=0-262143');
+  assert.equal(range('bytes=262144-'), 'bytes=262144-4456447');
+  delete process.env.VERCEL;
+  assert.equal(range('bytes=0-'), 'bytes=0-');
+});

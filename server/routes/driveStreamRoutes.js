@@ -10,6 +10,11 @@ let serveDrivePromise = null;
 
 function normalizeRangeForVercel(rawRange) {
   if (!process.env.VERCEL) return rawRange || '';
+  // MP4 metadata can live at the end. A suffix request must read the tail.
+  const suffix = /^bytes=-(\d+)$/.exec(rawRange || '');
+  if (suffix) return 'bytes=-' + Math.min(Number(suffix[1]), VERCEL_MAX_CHUNK_BYTES);
+  // Let the browser inspect the MP4 header without waiting on a 4 MiB response.
+  if (rawRange === 'bytes=0-') return 'bytes=0-262143';
   if (!rawRange || !String(rawRange).startsWith('bytes=')) {
     return `bytes=0-${VERCEL_MAX_CHUNK_BYTES - 1}`;
   }
@@ -89,3 +94,4 @@ router.get('/:episodeId/drive', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.normalizeRangeForVercel = normalizeRangeForVercel;
