@@ -2721,6 +2721,8 @@ router.get('/reward-providers', requirePermission('payments'), async (req, res) 
         shortUrl: p.shortUrl || '',
         apiEndpoint: p.apiEndpoint || '',
         apiKeyConfigured: Boolean(p.apiKey),
+        secretKeyConfigured: Boolean(p.secretKey),
+        callbackUrl: p.callbackUrl || '',
         silverReward: Math.round((Number(p.silverReward) || 0) * 100) / 100,
         verificationMethod: p.verificationMethod || 'redirect_return',
         verificationDurationSec: p.verificationDurationSec || 15,
@@ -2754,6 +2756,8 @@ router.post('/reward-providers', requirePermission('payments'), async (req, res)
       shortUrl: String(body.shortUrl || '').trim(),
       apiEndpoint: String(body.apiEndpoint || '').trim(),
       apiKey: String(body.apiKey || '').trim(),
+      secretKey: String(body.secretKey || '').trim(),
+      callbackUrl: String(body.callbackUrl || '').trim(),
       silverReward,
       verificationMethod: ['redirect_return', 'api_callback', 'postback'].includes(body.verificationMethod)
         ? body.verificationMethod
@@ -2785,6 +2789,12 @@ router.put('/reward-providers/:id', requirePermission('payments'), async (req, r
     if (body.apiEndpoint !== undefined) doc.apiEndpoint = String(body.apiEndpoint).trim();
     if (body.apiKey !== undefined && String(body.apiKey).trim()) {
       doc.apiKey = String(body.apiKey).trim();
+    }
+    if (body.secretKey !== undefined && String(body.secretKey).trim()) {
+      doc.secretKey = String(body.secretKey).trim();
+    }
+    if (body.callbackUrl !== undefined) {
+      doc.callbackUrl = String(body.callbackUrl).trim();
     }
     if (body.silverReward !== undefined) {
       const val = Math.round(Number(body.silverReward) * 100) / 100;
@@ -2850,36 +2860,6 @@ router.post('/reward-providers/:id/test', requirePermission('payments'), async (
     });
   } catch {
     res.status(500).json({ error: 'Failed to test provider configuration' });
-  }
-});
-
-/**
- * PUT /api/admin/ad-settings
- * Updates Adsterra optimization flags (banners, Social Bar, Popunder 24h cap, Native below player).
- */
-router.put('/ad-settings', requirePermission('payments'), async (req, res) => {
-  try {
-    const { PaymentConfig } = getAdminModels();
-    const body = req.body || {};
-    const update = {};
-    if (body.bannersDisabled !== undefined) update.bannersDisabled = Boolean(body.bannersDisabled);
-    if (body.socialBarEnabled !== undefined) update.socialBarEnabled = Boolean(body.socialBarEnabled);
-    if (body.popunderEnabled !== undefined) update.popunderEnabled = Boolean(body.popunderEnabled);
-    if (body.popunderIntervalHours !== undefined) {
-      update.popunderIntervalHours = Math.min(168, Math.max(1, Number(body.popunderIntervalHours) || 24));
-    }
-    if (body.nativeBannerBelowPlayer !== undefined) {
-      update.nativeBannerBelowPlayer = Boolean(body.nativeBannerBelowPlayer);
-    }
-    await PaymentConfig.findOneAndUpdate(
-      { key: 'default' },
-      { $setOnInsert: { key: 'default' }, $set: update },
-      { upsert: true }
-    );
-    invalidateCatalogCache();
-    res.json({ ok: true, ...update });
-  } catch {
-    res.status(500).json({ error: 'Failed to update advertisement settings' });
   }
 });
 

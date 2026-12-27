@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../api/client';
+import AdminRewardProvidersTab from './AdminRewardProvidersTab';
 
 const STATUS_FILTERS = [
   { id: '', label: 'All' },
@@ -452,163 +453,15 @@ export default function AdminPaymentsTab({ onNotice }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-xs font-extrabold uppercase tracking-wider text-white">
-                      Independent Smart Link Management (3 Providers)
+                      Dynamic URL Shortener &amp; Smart Link Providers
                     </h4>
                     <p className="text-[11px] text-slate-400">
-                      Each link operates independently with its own coin reward and cooldown timer. Watching Link 1 does not lock Links 2 or 3.
+                      All active and inactive reward providers are synchronized directly with the centralized database (VPLink, Arolinks, GPLinks, InShortURL, EarnSip, NowShort, and any custom providers).
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  {[
-                    {
-                      idx: 1,
-                      urlKey: 'watchAdShortUrl1',
-                      enabledKey: 'watchAdEnabled1',
-                      rewardKey: 'adReward1',
-                      cooldownKey: 'adCooldownMinutes1',
-                      label: 'Link 1 – Provider 1',
-                    },
-                    {
-                      idx: 2,
-                      urlKey: 'watchAdShortUrl2',
-                      enabledKey: 'watchAdEnabled2',
-                      rewardKey: 'adReward2',
-                      cooldownKey: 'adCooldownMinutes2',
-                      label: 'Link 2 – Provider 2',
-                    },
-                    {
-                      idx: 3,
-                      urlKey: 'watchAdShortUrl3',
-                      enabledKey: 'watchAdEnabled3',
-                      rewardKey: 'adReward3',
-                      cooldownKey: 'adCooldownMinutes3',
-                      label: 'Link 3 – Provider 3',
-                    },
-                  ].map((provider) => {
-                    const isEnabled = Boolean(config[provider.enabledKey]);
-                    const mins = Number(config[provider.cooldownKey] ?? 720);
-                    const hrsLabel =
-                      mins >= 60
-                        ? `${Math.floor(mins / 60)}h ${mins % 60}m`
-                        : `${mins}m`;
-                    return (
-                      <div
-                        key={provider.idx}
-                        className="rounded-xl border border-white/10 bg-[#030407]/80 p-3 space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#6DA2FF]">
-                            {provider.label}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            {(provider.idx === 1 || provider.idx === 2) && (
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  (provider.idx === 1
-                                    ? adApiStatus.slot1Configured
-                                    : adApiStatus.slot2Configured)
-                                    ? 'bg-[#D4FF24]/15 text-[#D4FF24] border border-[#D4FF24]/40'
-                                    : 'bg-white/5 text-slate-400 border border-white/10'
-                                }`}
-                              >
-                                {(provider.idx === 1
-                                  ? adApiStatus.slot1Configured
-                                  : adApiStatus.slot2Configured)
-                                  ? 'API Key Active'
-                                  : 'API Key Missing'}
-                              </span>
-                            )}
-                            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                              <input
-                                type="checkbox"
-                                checked={isEnabled}
-                                onChange={(e) =>
-                                  setConfig((c) => ({ ...c, [provider.enabledKey]: e.target.checked }))
-                                }
-                                className="h-3.5 w-3.5 accent-[#1558C9]"
-                              />
-                              {isEnabled ? 'Enabled' : 'Disabled'}
-                            </label>
-                          </div>
-                        </div>
-                        <input
-                          type="url"
-                          value={config[provider.urlKey] || ''}
-                          onChange={(e) =>
-                            setConfig((c) => ({
-                              ...c,
-                              [provider.urlKey]: e.target.value,
-                              ...(provider.idx === 1 ? { watchAdShortUrl: e.target.value } : {}),
-                            }))
-                          }
-                          placeholder={`https://shortener${provider.idx}.example/link`}
-                          className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
-                        />
-                        {(provider.idx === 1 || provider.idx === 2) && (
-                          <input
-                            type="url"
-                            value={
-                              config[
-                                provider.idx === 1 ? 'watchAdApiEndpoint1' : 'watchAdApiEndpoint2'
-                              ] || ''
-                            }
-                            onChange={(e) =>
-                              setConfig((c) => ({
-                                ...c,
-                                [provider.idx === 1
-                                  ? 'watchAdApiEndpoint1'
-                                  : 'watchAdApiEndpoint2']: e.target.value,
-                              }))
-                            }
-                            placeholder="API Endpoint (e.g. https://vplink.in/api)"
-                            className="w-full rounded-lg border border-white/10 bg-[#0b1120] px-3 py-1.5 text-[11px] text-slate-200 placeholder-slate-500 focus:border-[#1558C9] focus:outline-none"
-                          />
-                        )}
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                              Reward (0 = Default)
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={1000}
-                              value={config[provider.rewardKey] ?? 0}
-                              onChange={(e) =>
-                                setConfig((c) => ({
-                                  ...c,
-                                  [provider.rewardKey]: Math.max(0, Number(e.target.value || 0)),
-                                }))
-                              }
-                              className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-2.5 py-1.5 text-xs text-white focus:border-[#1558C9] focus:outline-none"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                              Cooldown ({hrsLabel})
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={10080}
-                              title="Cooldown in minutes"
-                              value={mins}
-                              onChange={(e) =>
-                                setConfig((c) => ({
-                                  ...c,
-                                  [provider.cooldownKey]: Math.max(0, Number(e.target.value || 0)),
-                                }))
-                              }
-                              className="w-full rounded-lg border border-white/15 bg-[#0b1120] px-2.5 py-1.5 text-xs text-white focus:border-[#1558C9] focus:outline-none"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <AdminRewardProvidersTab showNotice={onNotice} />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">

@@ -656,14 +656,6 @@ export const api = {
     });
   },
 
-  updateAdminAdSettings(payload) {
-    invalidatePublicCache('/coins/payment-config');
-    return request('/admin/ad-settings', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-  },
-
   getAdminUserDetail(userId) {
     return request(`/admin/users/${encodeURIComponent(userId)}`);
   },

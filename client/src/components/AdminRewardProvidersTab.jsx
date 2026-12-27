@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Edit3, PlusCircle, Shield, Trash2 } from 'lucide-react';
+import { CheckCircle2, Edit3, PlusCircle, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 
 const EMPTY_PROVIDER = {
@@ -7,6 +7,8 @@ const EMPTY_PROVIDER = {
   shortUrl: '',
   apiEndpoint: '',
   apiKey: '',
+  secretKey: '',
+  callbackUrl: '',
   silverReward: 5,
   verificationMethod: 'redirect_return',
   verificationDurationSec: 15,
@@ -18,13 +20,6 @@ const EMPTY_PROVIDER = {
 
 export default function AdminRewardProvidersTab({ showNotice }) {
   const [providers, setProviders] = useState([]);
-  const [adSettings, setAdSettings] = useState({
-    bannersDisabled: true,
-    socialBarEnabled: false,
-    popunderEnabled: true,
-    popunderIntervalHours: 24,
-    nativeBannerBelowPlayer: true,
-  });
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_PROVIDER);
@@ -33,20 +28,8 @@ export default function AdminRewardProvidersTab({ showNotice }) {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, cfg] = await Promise.all([
-        api.getAdminRewardProviders(),
-        api.getAdminPaymentConfig().catch(() => null),
-      ]);
+      const list = await api.getAdminRewardProviders();
       setProviders(Array.isArray(list) ? list : []);
-      if (cfg) {
-        setAdSettings({
-          bannersDisabled: cfg.bannersDisabled ?? true,
-          socialBarEnabled: cfg.socialBarEnabled ?? false,
-          popunderEnabled: cfg.popunderEnabled ?? true,
-          popunderIntervalHours: cfg.popunderIntervalHours ?? 24,
-          nativeBannerBelowPlayer: cfg.nativeBannerBelowPlayer ?? true,
-        });
-      }
     } catch (err) {
       showNotice?.('error', err.message || 'Failed to load reward providers');
     } finally {
@@ -88,86 +71,8 @@ export default function AdminRewardProvidersTab({ showNotice }) {
     }
   }
 
-  async function handleSaveAdSettings() {
-    try {
-      await api.updateAdminAdSettings(adSettings);
-      showNotice?.('success', 'Saved website-wide Advertisement Optimization settings.');
-    } catch (err) {
-      showNotice?.('error', err.message || 'Failed to save ad settings');
-    }
-  }
-
   return (
     <section className="space-y-6">
-      {/* Ad Optimization Panel */}
-      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
-        <div className="mb-3 flex items-center gap-2">
-          <Shield className="h-5 w-5 text-[#D4FF24]" />
-          <h2 className="font-display text-lg font-extrabold text-white">
-            Advertisement Revenue &amp; Frequency Optimization (Non-Subscribed Users)
-          </h2>
-        </div>
-        <p className="mb-4 text-xs text-[#8496B8]">
-          Ad-Free subscribers (₹69 Base Combo &amp; ₹99 Plus Combo) automatically have all general ads disabled.
-        </p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="flex items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2.5 text-xs text-white">
-            <input
-              type="checkbox"
-              checked={adSettings.bannersDisabled}
-              onChange={(e) => setAdSettings({ ...adSettings, bannersDisabled: e.target.checked })}
-            />
-            Disable Low-CPM Banners (320×50, 300×250, 728×90, 468×60, 160×600)
-          </label>
-          <label className="flex items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2.5 text-xs text-white">
-            <input
-              type="checkbox"
-              checked={adSettings.socialBarEnabled}
-              onChange={(e) => setAdSettings({ ...adSettings, socialBarEnabled: e.target.checked })}
-            />
-            Enable Social Bar (Disabled for 48h test)
-          </label>
-          <label className="flex items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2.5 text-xs text-white">
-            <input
-              type="checkbox"
-              checked={adSettings.nativeBannerBelowPlayer}
-              onChange={(e) =>
-                setAdSettings({ ...adSettings, nativeBannerBelowPlayer: e.target.checked })
-              }
-            />
-            Single Native Banner Below Video Player
-          </label>
-          <label className="flex items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2.5 text-xs text-white">
-            <input
-              type="checkbox"
-              checked={adSettings.popunderEnabled}
-              onChange={(e) => setAdSettings({ ...adSettings, popunderEnabled: e.target.checked })}
-            />
-            Enable Popunder (Capped per user)
-          </label>
-          <div className="flex items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white">
-            <span>Popunder Interval (hrs):</span>
-            <input
-              type="number"
-              min={1}
-              max={168}
-              value={adSettings.popunderIntervalHours}
-              onChange={(e) =>
-                setAdSettings({ ...adSettings, popunderIntervalHours: e.target.value })
-              }
-              className="w-16 rounded border border-[#1C2640] bg-[#0B0E17] px-2 py-1 text-xs text-white"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={handleSaveAdSettings}
-            className="rounded-xl bg-[#1558C9] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#1045A1]"
-          >
-            Save Ad Optimization Rules
-          </button>
-        </div>
-      </div>
-
       {/* Add / Edit URL Shortener Provider */}
       <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-6 shadow-cardBlue">
         <div className="mb-4 flex items-center justify-between">
@@ -237,6 +142,32 @@ export default function AdminRewardProvidersTab({ showNotice }) {
               className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
             />
             <input
+              type="password"
+              placeholder="Secret Key (Optional, stored server-side)"
+              value={form.secretKey}
+              onChange={(e) => setForm({ ...form, secretKey: e.target.value })}
+              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+            />
+            <input
+              type="url"
+              placeholder="Callback URL (Optional)"
+              value={form.callbackUrl}
+              onChange={(e) => setForm({ ...form, callbackUrl: e.target.value })}
+              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <select
+              value={form.verificationMethod}
+              onChange={(e) => setForm({ ...form, verificationMethod: e.target.value })}
+              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+            >
+              <option value="redirect_return">Redirect Return Verification</option>
+              <option value="callback">Server Callback Verification</option>
+              <option value="token">Signed Token Verification</option>
+              <option value="api_verify">Provider API Verification</option>
+            </select>
+            <input
               type="number"
               min={0}
               placeholder="Cooldown (minutes)"
@@ -250,6 +181,14 @@ export default function AdminRewardProvidersTab({ showNotice }) {
               placeholder="Daily Claim Limit"
               value={form.dailyClaimLimit}
               onChange={(e) => setForm({ ...form, dailyClaimLimit: e.target.value })}
+              className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+            />
+            <input
+              type="number"
+              min={0}
+              placeholder="Display Order"
+              value={form.displayOrder}
+              onChange={(e) => setForm({ ...form, displayOrder: e.target.value })}
               className="rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
             />
           </div>
@@ -302,6 +241,15 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                       <div className="max-w-[200px] truncate text-[10px] font-normal text-[#8496B8]">
                         {p.shortUrl || 'Not configured yet'}
                       </div>
+                      <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-normal text-[#8496B8]">
+                        <span>Order #{p.displayOrder ?? 0}</span>
+                        <span>•</span>
+                        <span>{p.verificationMethod || 'redirect_return'}</span>
+                        <span>•</span>
+                        <span>API: {p.apiKeyConfigured ? 'Set' : 'Not Set'}</span>
+                        <span>•</span>
+                        <span>Secret: {p.secretKeyConfigured ? 'Set' : 'Not Set'}</span>
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 font-extrabold text-[#D4FF24]">
                       +{p.silverReward} Silver
@@ -345,6 +293,8 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                               shortUrl: p.shortUrl || '',
                               apiEndpoint: p.apiEndpoint || '',
                               apiKey: '',
+                              secretKey: '',
+                              callbackUrl: p.callbackUrl || '',
                               silverReward: p.silverReward,
                               verificationMethod: p.verificationMethod || 'redirect_return',
                               verificationDurationSec: p.verificationDurationSec || 15,

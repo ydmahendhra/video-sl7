@@ -241,6 +241,8 @@ const rewardProviderSchema = new mongoose.Schema(
     shortUrl: { type: String, default: '', trim: true },
     apiEndpoint: { type: String, default: '', trim: true },
     apiKey: { type: String, default: '', trim: true },
+    secretKey: { type: String, default: '', trim: true },
+    callbackUrl: { type: String, default: '', trim: true },
     silverReward: { type: Number, required: true, min: 0.01, max: 1000, default: 5 },
     verificationMethod: {
       type: String,
