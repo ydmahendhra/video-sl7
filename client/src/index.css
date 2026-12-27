@@ -92,7 +92,11 @@ html.light .bg-\[\#030407\]\/80 {
   background-color: #edf2f7 !important;
 }
 
-html.light footer {
+html.light footer,
+html.light footer > div,
+html.light footer .bg-\[\#030407\],
+html.light footer .bg-\[\#080D17\],
+html.light footer .bg-\[\#0B0E17\] {
   background-color: #e8eef5 !important;
   color: #334155 !important;
   border-color: #cbd5e1 !important;
