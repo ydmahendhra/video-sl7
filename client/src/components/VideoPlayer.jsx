@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Maximize, Minimize, RotateCw, Scaling } from 'lucide-react';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
+import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
@@ -108,7 +109,7 @@ export default function VideoPlayer({
       ? Boolean(embedUrl || videoId || rawUrl)
       : activeProvider === 'rumble'
         ? Boolean(embedUrl)
-        : Array.isArray(sources) && sources.length > 0;
+        : Boolean(embedUrl || extractGoogleDriveFileId(rawUrl) || (Array.isArray(sources) && sources.length > 0));
 
   useEffect(() => {
     function syncViewport() {
@@ -223,7 +224,19 @@ export default function VideoPlayer({
     if (activeFullscreen) {
       document.body.style.overflow = 'hidden';
       void lockOrientationSafe('landscape');
-    } else {
+    } else if (
+    (embedUrl && embedUrl.includes('drive.google.com')) ||
+    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
+  ) {
+    playerElement = (
+      <GoogleDrivePlayer
+        videoId={videoId}
+        videoUrl={rawUrl}
+        embedUrl={embedUrl}
+        title={title}
+      />
+    );
+  } else {
       document.body.style.overflow = '';
       setFallbackLandscape(false);
       unlockOrientationSafe();
@@ -280,10 +293,34 @@ export default function VideoPlayer({
       const locked = await lockOrientationSafe('landscape');
       if (!locked) {
         setFallbackLandscape(true);
-      } else {
+      } else if (
+    (embedUrl && embedUrl.includes('drive.google.com')) ||
+    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
+  ) {
+    playerElement = (
+      <GoogleDrivePlayer
+        videoId={videoId}
+        videoUrl={rawUrl}
+        embedUrl={embedUrl}
+        title={title}
+      />
+    );
+  } else {
         setFallbackLandscape(false);
       }
-    } else {
+    } else if (
+    (embedUrl && embedUrl.includes('drive.google.com')) ||
+    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
+  ) {
+    playerElement = (
+      <GoogleDrivePlayer
+        videoId={videoId}
+        videoUrl={rawUrl}
+        embedUrl={embedUrl}
+        title={title}
+      />
+    );
+  } else {
       setFallbackLandscape(false);
       const locked = await lockOrientationSafe('portrait');
       if (!locked) {
@@ -312,6 +349,18 @@ export default function VideoPlayer({
         originalUrl={rawUrl}
         embedUrl={embedUrl}
         embedError={resolvedError}
+        title={title}
+      />
+    );
+  } else if (
+    (embedUrl && embedUrl.includes('drive.google.com')) ||
+    (extractGoogleDriveFileId(rawUrl) && !rawUrl.startsWith('/api/media/stream/'))
+  ) {
+    playerElement = (
+      <GoogleDrivePlayer
+        videoId={videoId}
+        videoUrl={rawUrl}
+        embedUrl={embedUrl}
         title={title}
       />
     );

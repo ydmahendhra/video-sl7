@@ -42,6 +42,7 @@ import AdminArtistsRbacTab from '../components/AdminArtistsRbacTab';
 import AdminPerformanceTab from '../components/AdminPerformanceTab';
 import AdminCoinPlansTab from '../components/AdminCoinPlansTab';
 import AdminRewardProvidersTab from '../components/AdminRewardProvidersTab';
+import GoogleDrivePlayer, { extractGoogleDriveFileId } from '../components/GoogleDrivePlayer';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3, group: 'Dashboard' },
@@ -294,6 +295,8 @@ function VideoProviderField({
   const videoFileRef = useRef(null);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [showDrivePreview, setShowDrivePreview] = useState(false);
+  const extractedDriveId = useMemo(() => extractGoogleDriveFileId(videoUrl), [videoUrl]);
 
   function handleUrlInput(nextUrl) {
     onUrlChange(nextUrl);
@@ -402,9 +405,29 @@ function VideoProviderField({
           />
 
           {videoUrl.trim() && (
-            <p className="text-[11px] font-medium text-emerald-400">
-              Google Drive video stream ready for playback &amp; seeking.
-            </p>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-medium text-emerald-400">
+                  {extractedDriveId
+                    ? `Drive File ID: ${extractedDriveId} (External & Connected Drive supported)`
+                    : 'Google Drive video stream ready for playback & seeking.'}
+                </p>
+                {extractedDriveId && !videoUrl.startsWith('/api/media/stream/') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDrivePreview((v) => !v)}
+                    className="rounded-lg border border-[#1558C9] bg-[#1558C9]/20 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#1558C9]/40"
+                  >
+                    {showDrivePreview ? 'Hide Preview' : 'Test Playback'}
+                  </button>
+                )}
+              </div>
+              {showDrivePreview && extractedDriveId && (
+                <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#1C2640] bg-black">
+                  <GoogleDrivePlayer videoId={extractedDriveId} videoUrl={videoUrl} title="Drive Test Preview" />
+                </div>
+              )}
+            </div>
           )}
         </div>
       ) : (

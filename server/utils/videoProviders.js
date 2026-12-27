@@ -183,11 +183,27 @@ async function resolveYouTubeEmbed(rawUrl, cachedEmbedUrl = '', skipRemoteCheck 
   }
 }
 
+function buildGoogleDrivePreviewUrl(rawUrl, driveId) {
+  let resourceKey = '';
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    resourceKey = parsed.searchParams.get('resourcekey') || '';
+  } catch {
+    // ignore
+  }
+  const base = `https://drive.google.com/file/d/${driveId}/preview`;
+  return resourceKey ? `${base}?resourcekey=${encodeURIComponent(resourceKey)}` : base;
+}
+
 function normalizeDirectSourceUrl(rawUrl) {
   const trimmed = String(rawUrl || '').trim();
+  // Keep explicit internal stream paths for connected-account uploads
+  if (trimmed.startsWith('/api/media/stream/')) {
+    return trimmed;
+  }
   const driveId = extractDriveFileIdFromUrl(trimmed);
   if (driveId) {
-    return `/api/media/stream/${driveId}`;
+    return buildGoogleDrivePreviewUrl(trimmed, driveId);
   }
   return trimmed;
 }
@@ -280,12 +296,16 @@ async function processVideoInput(body = {}) {
         error: 'Invalid video URL. Please check the URL and try again.',
       };
     }
+    const primaryUrl = directSources[0].url;
+    const driveId = extractDriveFileIdFromUrl(rawUrl) || extractDriveFileIdFromUrl(primaryUrl) || '';
+    const isDriveEmbed = Boolean(driveId && !rawUrl.startsWith('/api/media/stream/'));
+    const embedUrl = isDriveEmbed ? buildGoogleDrivePreviewUrl(rawUrl, driveId) : '';
     return {
       ok: true,
       videoProvider: 'direct',
-      videoId: '',
-      videoUrl: directSources[0].url,
-      embedUrl: '',
+      videoId: driveId,
+      videoUrl: isDriveEmbed ? embedUrl : primaryUrl,
+      embedUrl,
       embedError: '',
       thumbnailHint: '',
       sources: directSources,

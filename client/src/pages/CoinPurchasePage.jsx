@@ -265,7 +265,13 @@ export default function CoinPurchasePage() {
               const isSelected = selectedPkg?.id === pkg.id;
               const bonus = Number(pkg.bonusCoins) || 0;
               const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
-              const isBestValue = pkg.badge === 'Best Value' || Number(pkg.priceInr) === 119;
+              const silverTotal = Number(pkg.silverCoins) || 0;
+              const silverBase = Number(pkg.baseSilverCoins) > 0 ? Number(pkg.baseSilverCoins) : silverTotal;
+              const silverBonus = Number(pkg.bonusSilverCoins) || 0;
+              const isTopPick =
+                String(pkg.badge || '').toUpperCase().includes('TOP PICK') ||
+                Number(pkg.priceInr) === 69;
+              const hasAdFree = Boolean(pkg.adFree);
               return (
                 <div
                   key={pkg.id}
@@ -273,21 +279,32 @@ export default function CoinPurchasePage() {
                   className={`relative flex cursor-pointer flex-col justify-between rounded-2xl border p-6 transition ${
                     isSelected
                       ? 'border-amber-400 bg-gradient-to-b from-amber-400/15 to-[#0B0E17] ring-2 ring-amber-400/40 shadow-lg'
-                      : isBestValue
-                        ? 'border-amber-400/60 bg-gradient-to-b from-amber-400/10 to-[#0B0E17] shadow-cardBlue hover:border-amber-400'
+                      : isTopPick
+                        ? 'border-[#D4FF24]/60 bg-gradient-to-b from-[#1558C9]/15 to-[#0B0E17] shadow-cardBlue hover:border-[#D4FF24]'
                         : 'border-[#1C2640] bg-[#0B0E17] shadow-cardBlue hover:border-amber-400/50'
                   }`}
                 >
-                  {(pkg.badge || isBestValue) && (
-                    <span
-                      className={`absolute -top-3 right-4 rounded-full px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wide shadow ${
-                        isBestValue
-                          ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407]'
-                          : 'bg-amber-400/20 border border-amber-400/50 text-amber-300'
-                      }`}
-                    >
-                      {isBestValue ? 'Best Value' : pkg.badge}
-                    </span>
+                  {/* Top Badges — never overlap, supports multiple badges simultaneously */}
+                  {(pkg.badge || hasAdFree) && (
+                    <div className="mb-3 flex flex-wrap items-center justify-end gap-1.5">
+                      {pkg.badge && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shadow ${
+                            isTopPick
+                              ? 'bg-gradient-to-r from-amber-400 to-[#D4FF24] text-[#030407]'
+                              : 'border border-amber-400/50 bg-amber-400/20 text-amber-300'
+                          }`}
+                        >
+                          {pkg.badge}
+                        </span>
+                      )}
+                      {hasAdFree && !String(pkg.badge || '').toUpperCase().includes('AD-FREE') && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-300 shadow">
+                          <ShieldCheck className="h-3 w-3" />
+                          {pkg.adFreeDays || 30}-DAY AD-FREE
+                        </span>
+                      )}
+                    </div>
                   )}
 
                   <div>
@@ -300,22 +317,27 @@ export default function CoinPurchasePage() {
                       </span>
                     </div>
 
-                    <p className="mt-4 text-xs font-bold uppercase tracking-wider text-amber-200/80">
-                      {pkg.name}
-                    </p>
-                    <h3 className="mt-1 font-display text-2xl font-extrabold text-amber-300">
+                    <h3 className="mt-4 font-display text-2xl font-extrabold text-amber-300">
                       {pkg.name}
                     </h3>
-                    {pkg.adFree && (
-                      <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                        <ShieldCheck className="h-3 w-3" />
-                        {pkg.adFreeDays || 30} Days Ad-Free Access
-                      </span>
+
+                    {hasAdFree ? (
+                      <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-extrabold text-emerald-300">
+                        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                        <span>{pkg.adFreeDays || 30} Days Website-Wide Ad-Free Access</span>
+                      </div>
+                    ) : (
+                      <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407]/50 px-3 py-2 text-xs font-semibold text-[#64748B]">
+                        <span>Standard Ad-Supported Access (No Ad-Free)</span>
+                      </div>
                     )}
 
                     <div className="mt-4 space-y-2 rounded-xl border border-white/10 bg-[#030407]/60 p-3 text-xs">
                       <div className="flex items-center justify-between text-[#94A3C0]">
-                        <span>Base Gold Coins</span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Coins className="h-3.5 w-3.5 text-amber-400" />
+                          Base Gold Coins
+                        </span>
                         <span className="font-bold text-white">{base}</span>
                       </div>
                       <div className="flex items-center justify-between text-[#94A3C0]">
@@ -329,41 +351,49 @@ export default function CoinPurchasePage() {
                         </span>
                       </div>
                       <div className="flex items-center justify-between border-t border-white/10 pt-2 font-bold">
-                        <span className="text-amber-200">Total Gold Coins</span>
+                        <span className="inline-flex items-center gap-1.5 text-amber-200">
+                          <Coins className="h-3.5 w-3.5 text-amber-300" />
+                          Total Gold Coins
+                        </span>
                         <span className="text-amber-300">{pkg.coins} Gold</span>
                       </div>
-                      {(Number(pkg.silverCoins) > 0 || Number(pkg.baseSilverCoins) > 0) && (
+
+                      {silverTotal > 0 ? (
                         <>
                           <div className="flex items-center justify-between border-t border-white/10 pt-2 text-[#94A3C0]">
-                            <span>Base Silver Coins</span>
-                            <span className="font-bold text-slate-200">
-                              {pkg.baseSilverCoins ?? pkg.silverCoins}
+                            <span className="inline-flex items-center gap-1.5">
+                              <Coins className="h-3.5 w-3.5 text-slate-300" />
+                              Base Silver Coins
+                            </span>
+                            <span className="font-bold text-slate-200">{silverBase}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[#94A3C0]">
+                            <span>Bonus Silver Coins</span>
+                            <span
+                              className={`font-extrabold ${
+                                silverBonus > 0 ? 'text-[#D4FF24]' : 'text-[#64748B]'
+                              }`}
+                            >
+                              {silverBonus > 0 ? `+${silverBonus}` : '0'}
                             </span>
                           </div>
-                          {Number(pkg.bonusSilverCoins) > 0 && (
-                            <div className="flex items-center justify-between text-[#94A3C0]">
-                              <span>Bonus Silver Coins</span>
-                              <span className="font-extrabold text-[#D4FF24]">
-                                +{pkg.bonusSilverCoins}
-                              </span>
-                            </div>
-                          )}
                           <div className="flex items-center justify-between font-bold">
-                            <span className="text-slate-200">Total Silver Coins</span>
-                            <span className="text-white">{pkg.silverCoins} Silver</span>
+                            <span className="inline-flex items-center gap-1.5 text-slate-200">
+                              <Coins className="h-3.5 w-3.5 text-slate-200" />
+                              Total Silver Coins
+                            </span>
+                            <span className="text-white">{silverTotal} Silver</span>
                           </div>
                         </>
+                      ) : (
+                        <div className="flex items-center justify-between border-t border-white/10 pt-2 text-[#64748B]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Coins className="h-3.5 w-3.5 text-slate-500" />
+                            Silver Coins
+                          </span>
+                          <span>0</span>
+                        </div>
                       )}
-                      <div className="flex items-center justify-between border-t border-white/10 pt-2">
-                        <span className="text-[#94A3C0]">Ad-Free Access</span>
-                        <span
-                          className={`font-extrabold ${
-                            pkg.adFree ? 'text-emerald-400' : 'text-[#64748B]'
-                          }`}
-                        >
-                          {pkg.adFree ? `${pkg.adFreeDays || 30} Days` : 'No'}
-                        </span>
-                      </div>
                     </div>
                   </div>
 
@@ -376,7 +406,7 @@ export default function CoinPurchasePage() {
                         handleStartAirpayCheckout(pkg);
                       }}
                       className={`w-full rounded-xl py-3 text-xs font-extrabold transition ${
-                        isSelected || isBestValue
+                        isSelected || isTopPick
                           ? 'bg-amber-400 text-[#030407] hover:brightness-95'
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
                       }`}

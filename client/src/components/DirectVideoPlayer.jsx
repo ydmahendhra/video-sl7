@@ -23,6 +23,19 @@ function formatTime(seconds) {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
+const SPEED_OPTIONS = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+const SPEED_STORAGE_KEY = 'donghua_playback_speed';
+
+function getSavedSpeed() {
+  try {
+    const val = Number(localStorage.getItem(SPEED_STORAGE_KEY));
+    if (SPEED_OPTIONS.includes(val)) return val;
+  } catch {
+    // ignore
+  }
+  return 1.0;
+}
+
 export default function DirectVideoPlayer({
   sources = [],
   poster,
@@ -45,6 +58,7 @@ export default function DirectVideoPlayer({
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(getSavedSpeed);
 
   const activeSource = sources[selectedIdx] || sources[0] || null;
   const hasMultipleQualities = sources.length > 1;
@@ -134,6 +148,18 @@ export default function DirectVideoPlayer({
     setSelectedIdx(idx);
   }
 
+  function handleSpeedChange(nextSpeed) {
+    setPlaybackSpeed(nextSpeed);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = nextSpeed;
+    }
+    try {
+      localStorage.setItem(SPEED_STORAGE_KEY, String(nextSpeed));
+    } catch {
+      // ignore
+    }
+  }
+
   if (!activeSource) {
     return (
       <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-white/10 bg-[#070A12] p-6 text-center">
@@ -164,6 +190,7 @@ export default function DirectVideoPlayer({
           onClick={togglePlay}
           onLoadedMetadata={(e) => {
             const video = e.currentTarget;
+            video.playbackRate = playbackSpeed;
             setDuration(video.duration || 0);
             if (pendingSeekRef.current > 0 && pendingSeekRef.current < (video.duration || Infinity)) {
               video.currentTime = pendingSeekRef.current;
@@ -317,6 +344,19 @@ export default function DirectVideoPlayer({
           </div>
 
           <div className="flex items-center gap-2">
+            <select
+              value={playbackSpeed}
+              onChange={(e) => handleSpeedChange(Number(e.target.value))}
+              aria-label="Playback speed"
+              className="rounded-lg border border-blue-400/20 bg-[#030407] px-2 py-1 text-xs font-bold text-blue-100 focus:outline-none"
+            >
+              {SPEED_OPTIONS.map((spd) => (
+                <option key={spd} value={spd}>
+                  {spd}x
+                </option>
+              ))}
+            </select>
+
             {hasMultipleQualities && (
               <div className="flex items-center gap-1.5 rounded-lg border border-blue-400/20 bg-[#030407] px-2 py-1">
                 <Settings className="h-3.5 w-3.5 text-[#D4FF24]" />

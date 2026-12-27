@@ -141,14 +141,19 @@ async function buildPlaybackPayload(doc, ModelToBackfill = null) {
     };
   }
 
+  const rawDirectUrl = doc.videoUrl || doc.sources?.[0]?.url || '';
+  const isDrivePreview =
+    Boolean(doc.embedUrl && doc.embedUrl.includes('drive.google.com')) ||
+    /^https?:\/\/drive\.google\.com\/file\/d\/[a-zA-Z0-9_-]+\/preview/i.test(rawDirectUrl);
+
   return {
     videoProvider: 'direct',
-    videoId: '',
-    videoUrl: doc.videoUrl || doc.sources?.[0]?.url || '',
-    embedUrl: '',
+    videoId: doc.videoId || '',
+    videoUrl: rawDirectUrl,
+    embedUrl: doc.embedUrl || (isDrivePreview ? rawDirectUrl : ''),
     sources: doc.sources || [],
     playbackError:
-      doc.sources && doc.sources.length > 0
+      doc.embedUrl || rawDirectUrl || (doc.sources && doc.sources.length > 0)
         ? null
         : 'No playable video source available for this item.',
   };
