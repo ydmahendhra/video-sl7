@@ -109,8 +109,17 @@ async function getEffectivePaymentConfig() {
   let adProviders = [];
   if (Array.isArray(dbProviders) && dbProviders.length > 0) {
     adProviders = dbProviders.map((prov, idx) => {
+      const slugKey = String(prov.slug || prov.name || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+      const envKeyName = slugKey ? `${slugKey}_API_KEY` : '';
       const slotApiKey = String(
-        prov.apiKey || process.env[`AD_SLOT_${idx + 1}_API_KEY`] || ''
+        prov.apiKey ||
+          (envKeyName ? process.env[envKeyName] : '') ||
+          process.env[`AD_SLOT_${idx + 1}_API_KEY`] ||
+          ''
       ).trim();
       return {
         id: String(prov._id),

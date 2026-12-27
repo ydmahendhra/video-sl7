@@ -5,6 +5,8 @@ import { api } from '../api/client';
 const EMPTY_PROVIDER = {
   name: '',
   shortUrl: '',
+  apiKey: '',
+  apiEndpoint: '',
   silverReward: 5,
   active: true,
 };
@@ -47,6 +49,10 @@ export default function AdminRewardProvidersTab({ showNotice }) {
         shortUrl: trimmedUrl,
         silverReward: Number(form.silverReward),
         active: Boolean(form.active),
+        ...(String(form.apiKey || '').trim() ? { apiKey: String(form.apiKey).trim() } : {}),
+        ...(String(form.apiEndpoint || '').trim()
+          ? { apiEndpoint: String(form.apiEndpoint).trim() }
+          : {}),
       };
       if (editingId) {
         await api.updateAdminRewardProvider(editingId, payload);
@@ -79,7 +85,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
               {editingId ? `Edit Provider — ${form.name}` : 'Add New Reward Advertisement'}
             </h2>
             <p className="text-xs text-[#8496B8]">
-              Configure the redirect link and Silver Coin reward. API keys are managed securely via Vercel Environment Variables.
+              Configure the redirect link, API key, and Silver Coin reward. API keys are stored privately on the server and never exposed publicly.
             </p>
           </div>
           {editingId && (
@@ -97,7 +103,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Provider Name
@@ -121,6 +127,19 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                 value={form.shortUrl}
                 onChange={(e) => setForm({ ...form, shortUrl: e.target.value })}
                 className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Provider API Key {editingId ? '(leave blank to keep)' : ''}
+              </label>
+              <input
+                type="password"
+                autoComplete="new-password"
+                placeholder={editingId ? '•••••••• (unchanged if blank)' : 'Paste provider API key'}
+                value={form.apiKey}
+                onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+                className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 font-mono text-xs text-white focus:border-[#1558C9] focus:outline-none"
               />
             </div>
             <div>
@@ -254,6 +273,8 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                       setForm({
                         name: p.name,
                         shortUrl: p.shortUrl || '',
+                        apiKey: '',
+                        apiEndpoint: '',
                         silverReward: p.silverReward,
                         active: p.active,
                       });
