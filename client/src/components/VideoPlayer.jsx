@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Maximize, Minimize, RotateCw, Scaling } from 'lucide-react';
 import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
-import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer';
+import { extractGoogleDriveFileId } from './GoogleDrivePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
@@ -332,9 +332,33 @@ export default function VideoPlayer({
     return normalized ? [{ quality: 'Auto (Original)', url: normalized }] : [];
   }, [sources, rawUrl, embedUrl]);
 
-  const isGoogleDriveSource =
-    (embedUrl && embedUrl.includes('drive.google.com')) ||
-    Boolean(extractGoogleDriveFileId(rawUrl));
+  const resolvedDirectSources = useMemo(() => {
+    const normalizeUrl = (url) => {
+      const str = String(url || '').trim();
+      if (!str) return '';
+      if (str.startsWith('/api/media/stream/')) return str;
+      const driveId = extractGoogleDriveFileId(str);
+      if (!driveId) return str;
+      let rk = '';
+      try {
+        rk = new URL(str, 'https://donghuatamil.site').searchParams.get('resourcekey') || '';
+      } catch {
+        // ignore
+      }
+      return rk
+        ? `/api/media/stream/${driveId}?resourcekey=${encodeURIComponent(rk)}`
+        : `/api/media/stream/${driveId}`;
+    };
+
+    if (Array.isArray(sources) && sources.length > 0) {
+      return sources
+        .filter((s) => s && s.url)
+        .map((s) => ({ quality: s.quality || 'Auto', url: normalizeUrl(s.url) }));
+    }
+    const candidate = rawUrl || embedUrl;
+    const normalized = normalizeUrl(candidate);
+    return normalized ? [{ quality: 'Auto', url: normalized }] : [];
+  }, [sources, rawUrl, embedUrl]);
 
   let playerElement = null;
 
@@ -356,15 +380,6 @@ export default function VideoPlayer({
         originalUrl={rawUrl}
         embedUrl={embedUrl}
         embedError={resolvedError}
-        title={title}
-      />
-    );
-  } else if (isGoogleDriveSource) {
-    playerElement = (
-      <GoogleDrivePlayer
-        videoId={videoId}
-        videoUrl={rawUrl}
-        embedUrl={embedUrl}
         title={title}
       />
     );
@@ -468,9 +483,7 @@ export default function VideoPlayer({
         className={
           activeFullscreen
             ? 'relative overflow-hidden bg-black opacity-100'
-            : isGoogleDriveSource
-              ? 'video-wrapper video-wrapper--gdrive'
-              : 'video-wrapper'
+            : 'video-wrapper'
         }
         style={fullscreenStageStyle}
       >
@@ -568,8 +581,8 @@ export default function VideoPlayer({
           </div>
         )}
 
-        {/* Compact Donghua Tamil Logo Overlay (Rumble/YouTube/Direct only — omitted on Google Drive so native mobile controls are unobstructed) */}
-        {showBrandOverlay && isPlayable && !isGoogleDriveSource && (!activeFullscreen || controlsVisible) && (
+        {/* Compact Donghua Tamil Logo Overlay (top-left for direct/Drive so bottom-right controls stay unobstructed; bottom-right for Rumble/YouTube) */}
+        {showBrandOverlay && isPlayable && (!activeFullscreen || controlsVisible) && (
           <PlayerBrandOverlay
             className={
               activeProvider === 'direct'
