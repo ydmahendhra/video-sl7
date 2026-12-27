@@ -1,11 +1,15 @@
 const crypto = require('crypto');
 
 function getRazorpayEnvStatus() {
-  const keyIdSet = Boolean(process.env.RAZORPAY_KEY_ID);
-  const keySecretSet = Boolean(process.env.RAZORPAY_KEY_SECRET);
-  const webhookSecretSet = Boolean(process.env.RAZORPAY_WEBHOOK_SECRET);
+  const key = process.env.RAZORPAY_KEY_ID?.trim() || '';
+  const keyIdSet = Boolean(key);
+  const razorpayMode = key.startsWith('rzp_live_') ? 'Live'
+    : key.startsWith('rzp_test_') ? 'Test' : 'Unknown';
+  const keySecretSet = Boolean(process.env.RAZORPAY_KEY_SECRET?.trim());
+  const webhookSecretSet = Boolean(process.env.RAZORPAY_WEBHOOK_SECRET?.trim());
   return {
     razorpayConfigured: keyIdSet && keySecretSet,
+    razorpayMode,
     keyIdSet,
     keySecretSet,
     webhookSecretSet,

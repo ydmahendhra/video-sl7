@@ -48,6 +48,7 @@ export default function UserPage() {
   const [buyingPkgId, setBuyingPkgId] = useState('');
   const [checkoutData, setCheckoutData] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [purchaseError, setPurchaseError] = useState(null);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -154,12 +155,13 @@ export default function UserPage() {
   async function handleBuyGoldPackage(pkg) {
     if (!pkg || buyingPkgId) return;
     setBuyingPkgId(pkg.id);
+    setPurchaseError(null);
     setMessage('');
     try {
       const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
       setCheckoutData(res);
     } catch (err) {
-      setMessage(err.message || 'Unable to start Gold Coin checkout.');
+      setPurchaseError({ id: pkg.id, message: err.message || 'Unable to start Gold Coin checkout.' });
     } finally {
       setBuyingPkgId('');
     }
@@ -660,12 +662,17 @@ export default function UserPage() {
                       >
                         <button
                           type="button"
-                          disabled={buyingPkgId === pkg.id}
+                          disabled={Boolean(buyingPkgId)}
                           onClick={() => handleBuyGoldPackage(pkg)}
                           className="w-full rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
                         >
                           {buyingPkgId === pkg.id ? 'Preparing...' : 'Buy Now'}
                         </button>
+                        {purchaseError?.id === pkg.id && (
+                          <p role="alert" className={isLight ? 'mt-2 text-xs text-red-800' : 'mt-2 text-xs text-red-200'}>
+                            {purchaseError.message}
+                          </p>
+                        )}
                       </div>
                     </div>
                   );

@@ -116,7 +116,7 @@ export default function AdminPaymentsTab({ onNotice }) {
       );
       setPayments(Array.isArray(data.payments) ? data.payments : []);
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to load Cashfree transactions');
+      onNotice?.('error', err.message || 'Failed to load Razorpay transactions');
     } finally {
       setLoadingPayments(false);
     }
@@ -170,7 +170,7 @@ export default function AdminPaymentsTab({ onNotice }) {
       setPackages(Array.isArray(pkgs) ? pkgs : []);
       setCoinStats(stats);
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to load Cashfree configuration');
+      onNotice?.('error', err.message || 'Failed to load Razorpay configuration');
     } finally {
       setLoadingConfig(false);
     }
@@ -223,9 +223,9 @@ export default function AdminPaymentsTab({ onNotice }) {
       if (res.envSecrets) {
         setEnvSecrets(res.envSecrets);
       }
-      onNotice?.('success', 'Cashfree & Smart Link Ad settings saved.');
+      onNotice?.('success', 'Razorpay & Smart Link Ad settings saved.');
     } catch (err) {
-      onNotice?.('error', err.message || 'Failed to save Cashfree settings');
+      onNotice?.('error', err.message || 'Failed to save Razorpay settings');
     } finally {
       setSavingConfig(false);
     }
@@ -339,14 +339,10 @@ export default function AdminPaymentsTab({ onNotice }) {
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
                   Razorpay Environment
                 </label>
-                <select
-                  value={config.cashfreeMode}
-                  onChange={(e) => setConfig((c) => ({ ...c, cashfreeMode: e.target.value }))}
-                  className="w-full rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white focus:border-[#1558C9] focus:outline-none"
-                >
-                  <option value="production">Production (Live)</option>
-                  <option value="sandbox">Sandbox (Testing)</option>
-                </select>
+                <output className="block rounded-xl border border-white/15 bg-[#030407] px-3.5 py-2.5 text-sm text-white">
+                  {envSecrets.razorpayConfigured ? envSecrets.razorpayMode : 'Keys missing'}
+                </output>
+                <p className="mt-1 text-xs text-slate-400">Mode comes from the server key ID. Check UPI availability in Razorpay.</p>
               </div>
 
               <div>

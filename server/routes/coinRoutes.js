@@ -406,13 +406,14 @@ async function verifyAndCompleteCoinPurchase(
 
 /**
  * GET /api/coins/payment-config
- * Public Cashfree configuration (never exposes secret keys).
+ * Public payment configuration (never exposes secret keys).
  */
 router.get('/payment-config', async (req, res) => {
   try {
     const config = await getEffectivePaymentConfig();
     res.json({
       gateway: 'razorpay',
+      razorpayConfigured: config.razorpayConfigured,
       cashfreeConfigured: config.cashfreeConfigured,
       cashfreeMode: config.cashfreeMode,
       indiaEnabled: config.indiaEnabled,
@@ -1408,29 +1409,24 @@ router.post('/orders', requireAuth, async (req, res) => {
     const transactionRef = `RZREF-${ts}-${randB}`;
     const expiresAt = new Date(Date.now() + config.orderExpiryMinutes * 60 * 1000);
 
-    let gatewayOrderId = '';
-    let amountSubunits = Math.round(orderAmount * 100);
-    let gatewayError = '';
-
-    if (config.razorpayConfigured) {
-      const rzp = await createRazorpayOrder({
-        receipt: orderId,
-        amount: orderAmount,
-        currency: currencyMeta.currency,
-        notes: {
-          orderId,
-          userId: String(req.account.id),
-          packageId: String(pkg._id),
-          coins: String(pkg.coins),
-        },
-      });
-      if (rzp.ok) {
-        gatewayOrderId = rzp.rzpOrderId;
-        amountSubunits = rzp.amountSubunits;
-      } else {
-        gatewayError = rzp.error || 'Razorpay order creation failed.';
-      }
+    if (!config.razorpayConfigured) {
+      return res.status(503).json({ error: 'Online payments are currently unavailable. Razorpay keys are missing.' });
     }
+    const rzp = await createRazorpayOrder({
+      receipt: orderId,
+      amount: orderAmount,
+      currency: currencyMeta.currency,
+      notes: {
+        orderId,
+        userId: String(req.account.id),
+        packageId: String(pkg._id),
+        coins: String(pkg.coins),
+      },
+    });
+    if (!rzp.ok) {
+      return res.status(502).json({ error: rzp.error || 'Razorpay order creation failed.' });
+    }
+    const { rzpOrderId: gatewayOrderId, amountSubunits } = rzp;
 
     const { CoinPurchase } = getUserModels();
     const order = await CoinPurchase.create({
@@ -1455,7 +1451,6 @@ router.post('/orders', requireAuth, async (req, res) => {
       status: 'pending',
       gatewayProvider: 'razorpay',
       gatewayOrderId,
-      failureReason: gatewayError,
       expiresAt,
     });
 
@@ -1463,7 +1458,7 @@ router.post('/orders', requireAuth, async (req, res) => {
     res.status(201).json({
       order: serialized,
       razorpayConfigured: config.razorpayConfigured,
-      razorpayKeyId: config.razorpayConfigured ? String(process.env.RAZORPAY_KEY_ID || '').trim() : '',
+      razorpayKeyId: process.env.RAZORPAY_KEY_ID.trim(),
       razorpayOrderId: gatewayOrderId,
       amountPaise: amountSubunits,
       currency: currencyMeta.currency,
@@ -1472,12 +1467,7 @@ router.post('/orders', requireAuth, async (req, res) => {
         email: req.account.email || '',
         contact: req.account.mobileNumber || '',
       },
-      gatewayError,
-      message: config.razorpayConfigured
-        ? gatewayOrderId
-          ? 'Payment order created. Click Pay Now to complete your purchase.'
-          : gatewayError || 'Unable to start payment right now.'
-        : 'Online payments are temporarily unavailable. Please try again later.',
+      message: 'Payment order created. Click Pay Now to complete your purchase.',
     });
   } catch (err) {
     console.error('Create coin order error:', err);

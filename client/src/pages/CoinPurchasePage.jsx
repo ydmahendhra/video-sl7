@@ -168,7 +168,7 @@ export default function CoinPurchasePage() {
   );
 
   return (
-    <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
+    <main className="coin-shop mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
       {/* Header Banner */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#030407] via-[#0E1E3F] to-[#1558C9] p-6 text-white shadow-blueGlow sm:p-10">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
@@ -646,13 +646,13 @@ export default function CoinPurchasePage() {
                 </p>
 
                 <div className="mt-4 space-y-2.5">
-                  <div className="flex items-center justify-between rounded-xl border border-[#1558C9] bg-[#0B0E17] px-4 py-3 text-xs font-bold text-[#E8EEFF]">
+                  <div className="flex items-center justify-between rounded-xl border border-[#1558C9] bg-[#0B0E17] px-4 py-3 text-xs font-bold text-white">
                     <span className="inline-flex items-center gap-2">
                       <CreditCard className="h-4 w-4 text-amber-300" />
                       Secure Online Payment
                     </span>
                     <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] text-[#6DA2FF]">
-                      {paymentConfig?.cashfreeConfigured ? 'Ready' : 'Unavailable'}
+                      {paymentConfig?.razorpayConfigured && paymentConfig.indiaEnabled ? 'Ready' : 'Unavailable'}
                     </span>
                   </div>
                 </div>

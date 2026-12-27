@@ -518,3 +518,19 @@ html.light ::-webkit-scrollbar-track {
   .google-drive-player-container .drive-actions select:first-of-type { width: 72px; }
   .drive-actions svg { width: 20px; }
 }
+
+html.light :is(.coin-shop, .coin-checkout) :is(.text-rose-200, .text-rose-300, .text-rose-400) {
+  color: #991b1b;
+}
+
+html.light .coin-checkout .text-slate-300 {
+  color: #334155;
+}
+
+html.light .coin-checkout .text-amber-300 {
+  color: #854d0e !important;
+}
+
+html.light .coin-checkout .text-emerald-200 {
+  color: #065f46 !important;
+}

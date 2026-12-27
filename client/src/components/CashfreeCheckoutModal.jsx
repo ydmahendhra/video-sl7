@@ -41,27 +41,34 @@ const STATUS_META = {
   },
 };
 
+let sdkRequest;
+
 function loadRazorpaySdk() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
   if (typeof window.Razorpay === 'function') return Promise.resolve(window.Razorpay);
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-razorpay-sdk="v1"]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(window.Razorpay));
-      existing.addEventListener('error', () => reject(new Error('Failed to load Razorpay SDK')));
-      return;
-    }
+  if (sdkRequest) return sdkRequest;
+  sdkRequest = new Promise((resolve, reject) => {
     const script = document.createElement('script');
+    const timeout = setTimeout(fail, 15000);
+    function fail() {
+      clearTimeout(timeout);
+      script.onload = script.onerror = null;
+      script.remove();
+      reject(new Error('Razorpay could not load. Check your connection and tap Pay Now again.'));
+    }
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
-    script.dataset.razorpaySdk = 'v1';
     script.onload = () => {
-      if (typeof window.Razorpay === 'function') resolve(window.Razorpay);
-      else reject(new Error('Razorpay SDK unavailable'));
+      if (typeof window.Razorpay !== 'function') return fail();
+      clearTimeout(timeout);
+      resolve(window.Razorpay);
     };
-    script.onerror = () => reject(new Error('Failed to load Razorpay SDK'));
+    script.onerror = fail;
     document.head.appendChild(script);
+  }).catch((err) => {
+    sdkRequest = undefined;
+    throw err;
   });
+  return sdkRequest;
 }
 
 function formatCountdown(expiresAt) {
@@ -133,9 +140,14 @@ export default function CashfreeCheckoutModal({
       }
     }
 
-    const interval = setInterval(pollStatus, 4000);
+    function refreshWhenVisible() {
+      if (!document.hidden) pollStatus();
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    const interval = setInterval(refreshWhenVisible, 4000);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
       clearInterval(interval);
     };
   }, [order?.orderId, order?.status, onPaymentSuccess, onOrderUpdated]);
@@ -160,12 +172,19 @@ export default function CashfreeCheckoutModal({
     }
   }
 
+  // Warm up checkout while the user reviews the order. Retry on tap if blocked.
+  useEffect(() => {
+    if (razorpayConfigured && razorpayOrderId && razorpayKeyId) {
+      loadRazorpaySdk().catch(() => {});
+    }
+  }, [razorpayConfigured, razorpayOrderId, razorpayKeyId]);
+
   async function handleLaunchRazorpay() {
     if (!razorpayConfigured || !razorpayKeyId || !razorpayOrderId || launching) return;
     setLaunching(true);
     setError('');
     try {
-      const RazorpayCtor = await loadRazorpaySdk();
+      const RazorpayCtor = window.Razorpay || await loadRazorpaySdk();
       const rzp = new RazorpayCtor({
         key: razorpayKeyId,
         amount: amountPaise,
@@ -173,6 +192,14 @@ export default function CashfreeCheckoutModal({
         name: 'Donghua Tamil',
         description: `${order.packageName} — ${order.coins} Gold Coins`,
         order_id: razorpayOrderId,
+        ...(order.currency === 'INR' && {
+          config: {
+            display: {
+              sequence: ['upi'],
+              preferences: { show_default_blocks: true },
+            },
+          },
+        }),
         prefill: {
           name: checkoutData?.customer?.name || '',
           email: checkoutData?.customer?.email || '',
@@ -245,12 +272,12 @@ export default function CashfreeCheckoutModal({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="coin-checkout fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Payment Details"
     >
-      <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#1558C9]/50 bg-[#0B0E17] p-6 text-white shadow-blueGlow sm:p-7">
+      <div className="relative min-w-0 max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#1558C9]/50 bg-[#0B0E17] p-6 text-white shadow-blueGlow sm:p-7">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#1C2640] pb-4">
           <div>
@@ -344,9 +371,14 @@ export default function CashfreeCheckoutModal({
               <p className="mt-1 text-xs text-[#94A3C0]">
                 {order.paymentCountry === 'LK'
                   ? 'Supports international cards and approved payment methods.'
-                  : 'Supports UPI, Debit/Credit Cards, NetBanking, and Wallets.'}
+                  : 'Choose UPI in Razorpay, then select Google Pay on your phone. On desktop, scan the UPI QR code. Other payment methods are also available.'}
               </p>
 
+              {razorpayKeyId.startsWith('rzp_test_') && (
+                <p role="status" className="mt-2 text-xs font-bold text-amber-300">
+                  Test mode — payments are simulated. Google Pay will not open for a live payment.
+                </p>
+              )}
               {razorpayConfigured && razorpayKeyId && razorpayOrderId ? (
                 <button
                   type="button"
@@ -360,7 +392,7 @@ export default function CashfreeCheckoutModal({
                     : `Pay Now — ${formatAmount(order.amount, order.currency)}`}
                 </button>
               ) : (
-                <div className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/10 p-3 text-xs text-[#E8EEFF]">
+                <div className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/10 p-3 text-xs text-white">
                   {razorpayConfigured
                     ? error || 'Unable to start payment right now. Please try again.'
                     : 'Online payments are temporarily unavailable. Please try again later.'}
@@ -372,11 +404,11 @@ export default function CashfreeCheckoutModal({
             <div className="space-y-1.5 rounded-xl border border-[#1C2640] bg-[#030407] px-4 py-3 text-[11px] text-[#94A3C0]">
               <div className="flex justify-between gap-2">
                 <span>Order ID</span>
-                <span className="font-mono font-semibold text-white">{order.orderId}</span>
+                <span className="break-all text-right font-mono font-semibold text-white">{order.orderId}</span>
               </div>
               <div className="flex justify-between gap-2">
                 <span>Transaction Ref</span>
-                <span className="font-mono font-semibold text-[#D4FF24]">{order.transactionRef}</span>
+                <span className="break-all text-right font-mono font-semibold text-[#D4FF24]">{order.transactionRef}</span>
               </div>
               <div className="flex justify-between gap-2">
                 <span>Region / Currency</span>
