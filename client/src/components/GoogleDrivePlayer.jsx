@@ -87,7 +87,7 @@ export default function GoogleDrivePlayer({
         src={streamSrc}
         poster={poster || undefined}
         controls
-        playsinline="true"
+        playsInline
         preload="metadata"
         controlsList="nodownload"
         style={{

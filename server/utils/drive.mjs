@@ -27,13 +27,17 @@ export function driveHandler(resolveEpisode, getToken, send = fetch) {
           ...(range ? { Range: range } : {}),
         },
         signal: request.signal,
-        redirect: 'error',
+        redirect: 'follow',
       });
       const reject = async (code) => {
         await src.body?.cancel();
         return fail(code);
       };
       const cr = src.headers.get('content-range') || '';
+      const rawType = (src.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const isPlayableVideoType =
+        /^video\/(mp4|webm|x-matroska|quicktime|ogg)$/.test(rawType) ||
+        rawType === 'application/octet-stream';
       if (src.status === 416) {
         if (/^bytes \*\/\d+$/.test(cr)) headers.set('Content-Range', cr);
         return reject(416);
@@ -43,11 +47,11 @@ export function driveHandler(resolveEpisode, getToken, send = fetch) {
       if (
         src.status !== (range ? 206 : 200) ||
         (range && !/^bytes \d+-\d+\/\d+$/.test(cr)) ||
-        !/^video\/mp4(?:;|$)/i.test(src.headers.get('content-type') || '')
+        !isPlayableVideoType
       ) {
         return reject(502);
       }
-      headers.set('Content-Type', 'video/mp4');
+      headers.set('Content-Type', rawType.startsWith('video/') ? rawType : 'video/mp4');
       headers.set('Accept-Ranges', 'bytes');
       if (range) headers.set('Content-Range', cr);
       const length = src.headers.get('content-length');
