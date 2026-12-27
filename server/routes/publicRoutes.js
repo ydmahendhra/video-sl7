@@ -5,10 +5,12 @@ const { publicApiCache, getOrSetCatalogCache } = require('../utils/cache');
 const { escapeRegex } = require('../middleware/security');
 
 const router = express.Router();
-const PUBLIC_CACHE_TTL_MS = 5 * 60 * 1000;
+const PUBLIC_CACHE_TTL_MS = 60 * 1000;
 
-function setPublicCacheHeaders(res, maxAgeSec = 300, swrSec = 600) {
-  res.set('Cache-Control', `public, max-age=${maxAgeSec}, s-maxage=${maxAgeSec}, stale-while-revalidate=${swrSec}`);
+function setPublicCacheHeaders(res) {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
 }
 
 function isValidObjectId(value) {
@@ -339,28 +341,25 @@ router.get('/donghua', async (req, res) => {
     const cacheKey = search
       ? null
       : `donghua:${status || ''}:${featured || ''}:${popular || ''}:${parsedPage}:${parsedLimit}`;
-    if (cacheKey) {
-      const cached = publicApiCache.get(cacheKey);
-      if (cached) {
-        setPublicCacheHeaders(res);
-        return res.json(cached);
-      }
-    }
 
-    let q = Donghua.find(query)
-      .select(
-        'slug title altTitle description genres releaseYear rating totalEpisodes episodeCount status subDub poster cover banner duration featured popular createdAt'
-      )
-      .sort({ featured: -1, createdAt: -1 });
-    if (parsedLimit > 0) {
-      q = q.skip((parsedPage - 1) * parsedLimit).limit(parsedLimit);
-    }
-    const list = await q.lean();
-    const payload = list.map(serializeDonghua);
-    if (cacheKey) {
-      publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
-      setPublicCacheHeaders(res);
-    }
+    const fetchDonghuaList = async () => {
+      let q = Donghua.find(query)
+        .select(
+          'slug title altTitle description genres releaseYear rating totalEpisodes episodeCount status subDub poster cover banner duration featured popular createdAt'
+        )
+        .sort({ featured: -1, createdAt: -1 });
+      if (parsedLimit > 0) {
+        q = q.skip((parsedPage - 1) * parsedLimit).limit(parsedLimit);
+      }
+      const list = await q.lean();
+      return list.map(serializeDonghua);
+    };
+
+    const payload = cacheKey
+      ? await getOrSetCatalogCache(cacheKey, fetchDonghuaList, { ttlMs: PUBLIC_CACHE_TTL_MS })
+      : await fetchDonghuaList();
+
+    setPublicCacheHeaders(res);
     res.json(payload);
   } catch (err) {
     console.error('Get donghua list error:', err);
@@ -374,27 +373,31 @@ router.get('/donghua', async (req, res) => {
 router.get('/donghua/:id', async (req, res) => {
   try {
     const cacheKey = `donghua_detail:${req.params.id}`;
-    const cached = publicApiCache.get(cacheKey);
-    if (cached) {
-      setPublicCacheHeaders(res);
-      return res.json(cached);
-    }
+    const payload = await getOrSetCatalogCache(
+      cacheKey,
+      async () => {
+        const donghua = await findDonghuaByIdentifier(req.params.id, { lean: true });
+        if (!donghua) {
+          return null;
+        }
+        const { Episode } = getAdminModels();
+        const episodes = await Episode.find({ donghuaId: donghua._id })
+          .sort({ episodeNumber: 1 })
+          .select('-sources -videoUrl -embedUrl -videoId')
+          .lean();
+        return {
+          ...serializeDonghua(donghua),
+          episodeCount: episodes.length,
+          episodes: episodes.map(serializeEpisodeMeta),
+        };
+      },
+      { ttlMs: PUBLIC_CACHE_TTL_MS }
+    );
 
-    const donghua = await findDonghuaByIdentifier(req.params.id, { lean: true });
-    if (!donghua) {
+    if (!payload) {
+      setPublicCacheHeaders(res);
       return res.status(404).json({ error: 'Donghua not found' });
     }
-    const { Episode } = getAdminModels();
-    const episodes = await Episode.find({ donghuaId: donghua._id })
-      .sort({ episodeNumber: 1 })
-      .select('-sources -videoUrl -embedUrl -videoId')
-      .lean();
-    const payload = {
-      ...serializeDonghua(donghua),
-      episodeCount: episodes.length,
-      episodes: episodes.map(serializeEpisodeMeta),
-    };
-    publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
     setPublicCacheHeaders(res);
     res.json(payload);
   } catch {
@@ -423,20 +426,16 @@ router.get('/movies', async (req, res) => {
     }
 
     const cacheKey = search ? null : `movies:${featured || ''}`;
-    if (cacheKey) {
-      const cached = publicApiCache.get(cacheKey);
-      if (cached) {
-        setPublicCacheHeaders(res);
-        return res.json(cached);
-      }
-    }
+    const fetchMoviesList = async () => {
+      const list = await DonghuaMovie.find(query).sort({ featured: -1, createdAt: -1 }).lean();
+      return list.map(serializeMovie);
+    };
 
-    const list = await DonghuaMovie.find(query).sort({ featured: -1, createdAt: -1 }).lean();
-    const payload = list.map(serializeMovie);
-    if (cacheKey) {
-      publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
-      setPublicCacheHeaders(res);
-    }
+    const payload = cacheKey
+      ? await getOrSetCatalogCache(cacheKey, fetchMoviesList, { ttlMs: PUBLIC_CACHE_TTL_MS })
+      : await fetchMoviesList();
+
+    setPublicCacheHeaders(res);
     res.json(payload);
   } catch (err) {
     console.error('Get donghua movies list error:', err);
@@ -470,51 +469,55 @@ function serializeMoviePartMeta(part) {
 router.get('/movies/:id', async (req, res) => {
   try {
     const cacheKey = `movie_detail:${req.params.id}`;
-    const cached = publicApiCache.get(cacheKey);
-    if (cached) {
-      setPublicCacheHeaders(res);
-      return res.json(cached);
-    }
+    const payload = await getOrSetCatalogCache(
+      cacheKey,
+      async () => {
+        const movie = await findMovieByIdentifier(req.params.id, { lean: true });
+        if (!movie) {
+          return null;
+        }
+        const { MoviePart } = getAdminModels();
+        const partsRaw = await MoviePart.find({ movieId: movie._id })
+          .sort({ partNumber: 1 })
+          .select('-sources -videoUrl -embedUrl -videoId')
+          .lean();
 
-    const movie = await findMovieByIdentifier(req.params.id, { lean: true });
-    if (!movie) {
+        let parts = partsRaw.map(serializeMoviePartMeta);
+        if (parts.length === 0 && (movie.videoUrl || movie.embedUrl || movie.videoId)) {
+          parts = [
+            {
+              id: String(movie._id),
+              _id: String(movie._id),
+              movieId: String(movie._id),
+              movieSlug: movie.slug,
+              partNumber: 1,
+              title: 'Part 01',
+              duration: movie.duration || '1h 45m',
+              accessType: movie.accessType === 'premium' ? 'premium' : 'free',
+              coinType: movie.accessType === 'premium' && movie.coinType === 'silver' ? 'silver' : 'gold',
+              coinPrice:
+                movie.accessType === 'premium'
+                  ? Math.max(1, Math.floor(Number(movie.coinPrice) || 10))
+                  : 0,
+              videoProvider: movie.videoProvider || 'youtube',
+              isLegacyFallback: true,
+            },
+          ];
+        }
+
+        return {
+          ...serializeMovie(movie),
+          partCount: parts.length,
+          parts,
+        };
+      },
+      { ttlMs: PUBLIC_CACHE_TTL_MS }
+    );
+
+    if (!payload) {
+      setPublicCacheHeaders(res);
       return res.status(404).json({ error: 'Donghua Movie not found' });
     }
-    const { MoviePart } = getAdminModels();
-    const partsRaw = await MoviePart.find({ movieId: movie._id })
-      .sort({ partNumber: 1 })
-      .select('-sources -videoUrl -embedUrl -videoId')
-      .lean();
-
-    let parts = partsRaw.map(serializeMoviePartMeta);
-    if (parts.length === 0 && (movie.videoUrl || movie.embedUrl || movie.videoId)) {
-      parts = [
-        {
-          id: String(movie._id),
-          _id: String(movie._id),
-          movieId: String(movie._id),
-          movieSlug: movie.slug,
-          partNumber: 1,
-          title: 'Part 01',
-          duration: movie.duration || '1h 45m',
-          accessType: movie.accessType === 'premium' ? 'premium' : 'free',
-          coinType: movie.accessType === 'premium' && movie.coinType === 'silver' ? 'silver' : 'gold',
-          coinPrice:
-            movie.accessType === 'premium'
-              ? Math.max(1, Math.floor(Number(movie.coinPrice) || 10))
-              : 0,
-          videoProvider: movie.videoProvider || 'youtube',
-          isLegacyFallback: true,
-        },
-      ];
-    }
-
-    const payload = {
-      ...serializeMovie(movie),
-      partCount: parts.length,
-      parts,
-    };
-    publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
     setPublicCacheHeaders(res);
     res.json(payload);
   } catch {
@@ -527,38 +530,37 @@ router.get('/movies/:id', async (req, res) => {
  */
 router.get('/episodes/recent', async (req, res) => {
   try {
-    const cached = publicApiCache.get('episodes_recent');
-    if (cached) {
-      setPublicCacheHeaders(res);
-      return res.json(cached);
-    }
+    const payload = await getOrSetCatalogCache(
+      'episodes_recent',
+      async () => {
+        const { Donghua, Episode } = getAdminModels();
+        const recentEpisodes = await Episode.find()
+          .sort({ createdAt: -1 })
+          .limit(12)
+          .select('-sources -videoUrl -embedUrl -videoId')
+          .lean();
+        const donghuaIds = [...new Set(recentEpisodes.map((e) => String(e.donghuaId)))];
+        const donghuas = await Donghua.find({ _id: { $in: donghuaIds } })
+          .select('slug title poster cover')
+          .lean();
+        const donghuaMap = new Map(donghuas.map((d) => [String(d._id), serializeDonghua(d)]));
 
-    const { Donghua, Episode } = getAdminModels();
-    const recentEpisodes = await Episode.find()
-      .sort({ createdAt: -1 })
-      .limit(12)
-      .select('-sources -videoUrl -embedUrl -videoId')
-      .lean();
-    const donghuaIds = [...new Set(recentEpisodes.map((e) => String(e.donghuaId)))];
-    const donghuas = await Donghua.find({ _id: { $in: donghuaIds } })
-      .select('slug title poster cover')
-      .lean();
-    const donghuaMap = new Map(donghuas.map((d) => [String(d._id), serializeDonghua(d)]));
+        return recentEpisodes
+          .map((ep) => {
+            const donghua = donghuaMap.get(String(ep.donghuaId));
+            if (!donghua) return null;
+            return {
+              ...serializeEpisodeMeta(ep),
+              donghuaTitle: donghua.title,
+              donghuaPoster: donghua.poster,
+              donghuaSlug: donghua.slug,
+            };
+          })
+          .filter(Boolean);
+      },
+      { ttlMs: PUBLIC_CACHE_TTL_MS }
+    );
 
-    const payload = recentEpisodes
-      .map((ep) => {
-        const donghua = donghuaMap.get(String(ep.donghuaId));
-        if (!donghua) return null;
-        return {
-          ...serializeEpisodeMeta(ep),
-          donghuaTitle: donghua.title,
-          donghuaPoster: donghua.poster,
-          donghuaSlug: donghua.slug,
-        };
-      })
-      .filter(Boolean);
-
-    publicApiCache.set('episodes_recent', payload, PUBLIC_CACHE_TTL_MS);
     setPublicCacheHeaders(res);
     res.json(payload);
   } catch {
@@ -572,23 +574,27 @@ router.get('/episodes/recent', async (req, res) => {
 router.get('/episodes/:donghuaId', async (req, res) => {
   try {
     const cacheKey = `episodes_list:${req.params.donghuaId}`;
-    const cached = publicApiCache.get(cacheKey);
-    if (cached) {
-      setPublicCacheHeaders(res);
-      return res.json(cached);
-    }
+    const payload = await getOrSetCatalogCache(
+      cacheKey,
+      async () => {
+        const donghua = await findDonghuaByIdentifier(req.params.donghuaId, { lean: true });
+        if (!donghua) {
+          return null;
+        }
+        const { Episode } = getAdminModels();
+        const episodes = await Episode.find({ donghuaId: donghua._id })
+          .sort({ episodeNumber: 1 })
+          .select('-sources -videoUrl -embedUrl -videoId')
+          .lean();
+        return episodes.map(serializeEpisodeMeta);
+      },
+      { ttlMs: PUBLIC_CACHE_TTL_MS }
+    );
 
-    const donghua = await findDonghuaByIdentifier(req.params.donghuaId, { lean: true });
-    if (!donghua) {
+    if (!payload) {
+      setPublicCacheHeaders(res);
       return res.status(404).json({ error: 'Donghua not found' });
     }
-    const { Episode } = getAdminModels();
-    const episodes = await Episode.find({ donghuaId: donghua._id })
-      .sort({ episodeNumber: 1 })
-      .select('-sources -videoUrl -embedUrl -videoId')
-      .lean();
-    const payload = episodes.map(serializeEpisodeMeta);
-    publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
     setPublicCacheHeaders(res);
     res.json(payload);
   } catch {
@@ -609,123 +615,122 @@ router.get('/top-views', async (req, res) => {
     const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 10));
 
     const cacheKey = `top_views:${period}:${type}:${limit}`;
-    const cached = publicApiCache.get(cacheKey);
-    if (cached) {
-      setPublicCacheHeaders(res);
-      return res.json(cached);
-    }
+    const payload = await getOrSetCatalogCache(
+      cacheKey,
+      async () => {
+        const { Donghua, DonghuaMovie } = getAdminModels();
+        const { getUserModels } = require('../models/userModels');
+        const { WatchAnalyticsSession } = getUserModels();
+        const approvedFilter = { approvalStatus: { $nin: ['pending', 'rejected'] } };
 
-    const { Donghua, DonghuaMovie } = getAdminModels();
-    const { getUserModels } = require('../models/userModels');
-    const { WatchAnalyticsSession } = getUserModels();
-    const approvedFilter = { approvalStatus: { $nin: ['pending', 'rejected'] } };
+        let results = [];
 
-    let results = [];
+        if (period === 'all') {
+          const [donghuas, movies] = await Promise.all([
+            type === 'movie'
+              ? Promise.resolve([])
+              : Donghua.find(approvedFilter)
+                  .sort({ viewsCount: -1, uniqueViewersCount: -1, likesCount: -1, createdAt: -1 })
+                  .limit(limit)
+                  .lean(),
+            type === 'donghua'
+              ? Promise.resolve([])
+              : DonghuaMovie.find(approvedFilter)
+                  .sort({ viewsCount: -1, uniqueViewersCount: -1, likesCount: -1, createdAt: -1 })
+                  .limit(limit)
+                  .lean(),
+          ]);
 
-    if (period === 'all') {
-      const [donghuas, movies] = await Promise.all([
-        type === 'movie'
-          ? Promise.resolve([])
-          : Donghua.find(approvedFilter)
-              .sort({ viewsCount: -1, uniqueViewersCount: -1, likesCount: -1, createdAt: -1 })
-              .limit(limit)
-              .lean(),
-        type === 'donghua'
-          ? Promise.resolve([])
-          : DonghuaMovie.find(approvedFilter)
-              .sort({ viewsCount: -1, uniqueViewersCount: -1, likesCount: -1, createdAt: -1 })
-              .limit(limit)
-              .lean(),
-      ]);
+          results = [
+            ...donghuas.map((d) => ({
+              ...serializeDonghua(d),
+              contentType: 'donghua',
+              periodViews: Math.max(0, Number(d.viewsCount) || 0),
+            })),
+            ...movies.map((m) => ({
+              ...serializeMovie(m),
+              contentType: 'movie',
+              periodViews: Math.max(0, Number(m.viewsCount) || 0),
+            })),
+          ]
+            .sort((a, b) => b.periodViews - a.periodViews || (b.likesCount || 0) - (a.likesCount || 0))
+            .slice(0, limit);
+        } else {
+          const now = new Date();
+          const since =
+            period === 'today'
+              ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
+              : period === '7d'
+                ? new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+                : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-      results = [
-        ...donghuas.map((d) => ({
-          ...serializeDonghua(d),
-          contentType: 'donghua',
-          periodViews: Math.max(0, Number(d.viewsCount) || 0),
-        })),
-        ...movies.map((m) => ({
-          ...serializeMovie(m),
-          contentType: 'movie',
-          periodViews: Math.max(0, Number(m.viewsCount) || 0),
-        })),
-      ]
-        .sort((a, b) => b.periodViews - a.periodViews || (b.likesCount || 0) - (a.likesCount || 0))
-        .slice(0, limit);
-    } else {
-      const now = new Date();
-      const since =
-        period === 'today'
-          ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
-          : period === '7d'
-            ? new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-            : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+          const match = { startedAt: { $gte: since } };
+          if (type !== 'all') match.contentType = type;
 
-      const match = { startedAt: { $gte: since } };
-      if (type !== 'all') match.contentType = type;
+          const agg = await WatchAnalyticsSession.aggregate([
+            { $match: match },
+            {
+              $group: {
+                _id: { contentType: '$contentType', contentId: '$contentId' },
+                periodViews: { $sum: { $add: [1, { $ifNull: ['$replayCount', 0] }] } },
+                periodWatchSeconds: { $sum: '$watchSeconds' },
+                uniqueViewers: { $addToSet: '$viewerKey' },
+              },
+            },
+            { $sort: { periodViews: -1, periodWatchSeconds: -1 } },
+            { $limit: limit * 2 },
+          ]);
 
-      const agg = await WatchAnalyticsSession.aggregate([
-        { $match: match },
-        {
-          $group: {
-            _id: { contentType: '$contentType', contentId: '$contentId' },
-            periodViews: { $sum: { $add: [1, { $ifNull: ['$replayCount', 0] }] } },
-            periodWatchSeconds: { $sum: '$watchSeconds' },
-            uniqueViewers: { $addToSet: '$viewerKey' },
-          },
-        },
-        { $sort: { periodViews: -1, periodWatchSeconds: -1 } },
-        { $limit: limit * 2 },
-      ]);
+          const dIds = agg.filter((r) => r._id.contentType === 'donghua').map((r) => r._id.contentId);
+          const mIds = agg.filter((r) => r._id.contentType === 'movie').map((r) => r._id.contentId);
 
-      const dIds = agg.filter((r) => r._id.contentType === 'donghua').map((r) => r._id.contentId);
-      const mIds = agg.filter((r) => r._id.contentType === 'movie').map((r) => r._id.contentId);
+          const [dDocs, mDocs] = await Promise.all([
+            dIds.length ? Donghua.find({ _id: { $in: dIds }, ...approvedFilter }).lean() : [],
+            mIds.length ? DonghuaMovie.find({ _id: { $in: mIds }, ...approvedFilter }).lean() : [],
+          ]);
 
-      const [dDocs, mDocs] = await Promise.all([
-        dIds.length ? Donghua.find({ _id: { $in: dIds }, ...approvedFilter }).lean() : [],
-        mIds.length ? DonghuaMovie.find({ _id: { $in: mIds }, ...approvedFilter }).lean() : [],
-      ]);
+          const dMap = new Map(dDocs.map((d) => [String(d._id), serializeDonghua(d)]));
+          const mMap = new Map(mDocs.map((m) => [String(m._id), serializeMovie(m)]));
 
-      const dMap = new Map(dDocs.map((d) => [String(d._id), serializeDonghua(d)]));
-      const mMap = new Map(mDocs.map((m) => [String(m._id), serializeMovie(m)]));
+          for (const row of agg) {
+            const doc =
+              row._id.contentType === 'movie'
+                ? mMap.get(String(row._id.contentId))
+                : dMap.get(String(row._id.contentId));
+            if (!doc) continue;
+            results.push({
+              ...doc,
+              contentType: row._id.contentType,
+              periodViews: row.periodViews || 0,
+              periodUniqueViewers: Array.isArray(row.uniqueViewers) ? row.uniqueViewers.length : 0,
+              periodWatchSeconds: row.periodWatchSeconds || 0,
+            });
+            if (results.length >= limit) break;
+          }
 
-      for (const row of agg) {
-        const doc =
-          row._id.contentType === 'movie'
-            ? mMap.get(String(row._id.contentId))
-            : dMap.get(String(row._id.contentId));
-        if (!doc) continue;
-        results.push({
-          ...doc,
-          contentType: row._id.contentType,
-          periodViews: row.periodViews || 0,
-          periodUniqueViewers: Array.isArray(row.uniqueViewers) ? row.uniqueViewers.length : 0,
-          periodWatchSeconds: row.periodWatchSeconds || 0,
-        });
-        if (results.length >= limit) break;
-      }
+          if (results.length === 0) {
+            const [fallbackD, fallbackM] = await Promise.all([
+              type === 'movie'
+                ? []
+                : Donghua.find(approvedFilter).sort({ viewsCount: -1, createdAt: -1 }).limit(limit).lean(),
+              type === 'donghua'
+                ? []
+                : DonghuaMovie.find(approvedFilter).sort({ viewsCount: -1, createdAt: -1 }).limit(limit).lean(),
+            ]);
+            results = [
+              ...fallbackD.map((d) => ({ ...serializeDonghua(d), contentType: 'donghua', periodViews: 0 })),
+              ...fallbackM.map((m) => ({ ...serializeMovie(m), contentType: 'movie', periodViews: 0 })),
+            ]
+              .sort((a, b) => (b.viewsCount || 0) - (a.viewsCount || 0))
+              .slice(0, limit);
+          }
+        }
 
-      // If no period views yet (e.g., fresh window), backfill with overall top-viewed so UI stays populated
-      if (results.length === 0) {
-        const [fallbackD, fallbackM] = await Promise.all([
-          type === 'movie'
-            ? []
-            : Donghua.find(approvedFilter).sort({ viewsCount: -1, createdAt: -1 }).limit(limit).lean(),
-          type === 'donghua'
-            ? []
-            : DonghuaMovie.find(approvedFilter).sort({ viewsCount: -1, createdAt: -1 }).limit(limit).lean(),
-        ]);
-        results = [
-          ...fallbackD.map((d) => ({ ...serializeDonghua(d), contentType: 'donghua', periodViews: 0 })),
-          ...fallbackM.map((m) => ({ ...serializeMovie(m), contentType: 'movie', periodViews: 0 })),
-        ]
-          .sort((a, b) => (b.viewsCount || 0) - (a.viewsCount || 0))
-          .slice(0, limit);
-      }
-    }
+        return { period, type, items: results };
+      },
+      { ttlMs: PUBLIC_CACHE_TTL_MS }
+    );
 
-    const payload = { period, type, items: results };
-    publicApiCache.set(cacheKey, payload, PUBLIC_CACHE_TTL_MS);
     setPublicCacheHeaders(res);
     res.json(payload);
   } catch (err) {

@@ -84,12 +84,18 @@ export default function WatchPage({ isMovieMode = false }) {
     : Number(episodeNumber) || episodes[0]?.episodeNumber || 1;
   const activeMoviePart = useMemo(() => {
     if (!isMovieMode) return null;
-    return movieParts.find((p) => p.partNumber === currentEpNum) || movieParts[0] || null;
-  }, [isMovieMode, movieParts, currentEpNum]);
+    if (partNumber !== undefined) {
+      return movieParts.find((p) => p.partNumber === Number(partNumber)) || null;
+    }
+    return movieParts[0] || null;
+  }, [isMovieMode, movieParts, partNumber]);
   const activeEpisodeMeta = useMemo(() => {
     if (isMovieMode) return null;
-    return episodes.find((ep) => ep.episodeNumber === currentEpNum) || episodes[0] || null;
-  }, [isMovieMode, episodes, currentEpNum]);
+    if (episodeNumber !== undefined) {
+      return episodes.find((ep) => ep.episodeNumber === Number(episodeNumber)) || null;
+    }
+    return episodes[0] || null;
+  }, [isMovieMode, episodes, episodeNumber]);
 
   useEffect(() => {
     let ignore = false;
@@ -105,6 +111,10 @@ export default function WatchPage({ isMovieMode = false }) {
             api.getMoviesList().catch(() => []),
           ]);
           if (ignore) return;
+          const partsList = Array.isArray(movieRes.parts) ? movieRes.parts : [];
+          if (partNumber !== undefined && !partsList.some((p) => p.partNumber === Number(partNumber))) {
+            setMetaError('This movie part is no longer available or has been removed.');
+          }
           setItem(movieRes);
           setEpisodes([]);
           setRelated(
@@ -118,8 +128,15 @@ export default function WatchPage({ isMovieMode = false }) {
             api.getDonghuaList().catch(() => []),
           ]);
           if (ignore) return;
+          const epList = Array.isArray(donghuaRes.episodes) ? donghuaRes.episodes : [];
+          if (
+            episodeNumber !== undefined &&
+            !epList.some((ep) => ep.episodeNumber === Number(episodeNumber))
+          ) {
+            setMetaError('This episode is no longer available or has been removed.');
+          }
           setItem(donghuaRes);
-          setEpisodes(Array.isArray(donghuaRes.episodes) ? donghuaRes.episodes : []);
+          setEpisodes(epList);
           setRelated(
             (Array.isArray(allDonghua) ? allDonghua : [])
               .filter((entry) => entry.slug !== donghuaRes.slug)

@@ -1,7 +1,7 @@
 const API_ROOT = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const API_BASE = `${API_ROOT}/api`;
 
-const GET_CACHE_TTL_MS = 30 * 1000;
+const GET_CACHE_TTL_MS = 5 * 1000;
 const responseCache = new Map();
 const inflightRequests = new Map();
 
@@ -126,7 +126,7 @@ export const api = {
     return cachedGet('/branding', { ttlMs: 60 * 1000, force });
   },
   getHomeData({ force = false } = {}) {
-    return cachedGet('/home', { ttlMs: 60 * 1000, force });
+    return cachedGet('/home', { ttlMs: 0, force });
   },
   getDonghuaList(params = {}) {
     const query = new URLSearchParams();
@@ -140,7 +140,7 @@ export const api = {
   },
 
   getDonghuaById(id) {
-    return cachedGet(`/donghua/${encodeURIComponent(id)}`);
+    return cachedGet(`/donghua/${encodeURIComponent(id)}`, { ttlMs: 0 });
   },
 
   getMoviesList(params = {}) {
@@ -155,15 +155,15 @@ export const api = {
   },
 
   getMovieById(id) {
-    return cachedGet(`/movies/${encodeURIComponent(id)}`);
+    return cachedGet(`/movies/${encodeURIComponent(id)}`, { ttlMs: 0 });
   },
 
   getEpisodesByDonghuaId(donghuaId) {
-    return cachedGet(`/episodes/${encodeURIComponent(donghuaId)}`);
+    return cachedGet(`/episodes/${encodeURIComponent(donghuaId)}`, { ttlMs: 0 });
   },
 
   getRecentEpisodes() {
-    return cachedGet('/episodes/recent');
+    return cachedGet('/episodes/recent', { ttlMs: 0 });
   },
 
   searchContent(q) {

@@ -61,8 +61,49 @@ const publicApiCache = new TtlCache(400, true);
 const embedResolutionCache = new TtlCache(500, false);
 const inflightFetches = new Map();
 let localCatalogVersion = 1;
+let lastVersionSyncAt = 0;
+let inflightVersionSync = null;
+const VERSION_SYNC_INTERVAL_MS = 2000;
 
-async function getOrSetCatalogCache(key, fetcher, { ttlMs = 300000 } = {}) {
+/**
+ * Syncs local in-memory catalog version with MongoDB CatalogMeta across all
+ * Vercel serverless instances at most once every 2 seconds per instance.
+ */
+async function syncCatalogVersion() {
+  const now = Date.now();
+  if (now - lastVersionSyncAt < VERSION_SYNC_INTERVAL_MS) {
+    return localCatalogVersion;
+  }
+  if (inflightVersionSync) {
+    return inflightVersionSync;
+  }
+
+  inflightVersionSync = (async () => {
+    try {
+      const { getAdminModels } = require('../models/adminModels');
+      const { CatalogMeta } = getAdminModels();
+      const doc = await CatalogMeta.findOne({ key: 'catalog_version' })
+        .select('version')
+        .lean();
+      lastVersionSyncAt = Date.now();
+      const remoteVersion = Number(doc?.version) || 1;
+      if (remoteVersion !== localCatalogVersion) {
+        localCatalogVersion = remoteVersion;
+        publicApiCache.clear();
+      }
+    } catch {
+      // Keep serving local cache if version check fails transiently
+    } finally {
+      inflightVersionSync = null;
+    }
+    return localCatalogVersion;
+  })();
+
+  return inflightVersionSync;
+}
+
+async function getOrSetCatalogCache(key, fetcher, { ttlMs = 60000 } = {}) {
+  await syncCatalogVersion();
   const versionedKey = `v${localCatalogVersion}:${key}`;
 
   const l1 = publicApiCache.get(versionedKey);
@@ -86,15 +127,33 @@ async function getOrSetCatalogCache(key, fetcher, { ttlMs = 300000 } = {}) {
   return promise;
 }
 
-function invalidateCatalogCache() {
+async function invalidateCatalogCache() {
   localCatalogVersion += 1;
+  lastVersionSyncAt = Date.now();
   publicApiCache.clear();
+  try {
+    const { getAdminModels } = require('../models/adminModels');
+    const { CatalogMeta } = getAdminModels();
+    const updated = await CatalogMeta.findOneAndUpdate(
+      { key: 'catalog_version' },
+      { $inc: { version: 1 } },
+      { upsert: true, new: true }
+    )
+      .select('version')
+      .lean();
+    if (updated?.version) {
+      localCatalogVersion = Number(updated.version) || localCatalogVersion;
+    }
+  } catch {
+    // Local cache is already cleared even if DB bump fails
+  }
 }
 
 module.exports = {
   TtlCache,
   publicApiCache,
   embedResolutionCache,
+  syncCatalogVersion,
   getOrSetCatalogCache,
   invalidateCatalogCache,
 };

@@ -877,7 +877,7 @@ router.post('/donghua', async (req, res) => {
       popular: Boolean(body.popular),
     });
 
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json(serializeDonghua(created));
   } catch (err) {
     console.error('Create donghua error:', err);
@@ -935,7 +935,7 @@ router.put('/donghua/:id', async (req, res) => {
     if (body.popular !== undefined) updates.popular = Boolean(body.popular);
 
     const updated = await Donghua.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json(serializeDonghua(updated));
   } catch (err) {
     console.error('Update donghua error:', err);
@@ -975,7 +975,7 @@ router.delete('/donghua/:id', async (req, res) => {
         ? EpisodeUnlock.deleteMany({ targetType: 'episode', targetId: { $in: epIds } })
         : Promise.resolve(),
     ]);
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ deleted: true, id: existing.slug });
   } catch {
     res.status(500).json({ error: 'Failed to delete donghua' });
@@ -1084,7 +1084,7 @@ router.post('/movies', async (req, res) => {
       });
     }
 
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json(serializeMovie(created));
   } catch (err) {
     console.error('Create movie error:', err);
@@ -1171,7 +1171,7 @@ router.put('/movies/:id', async (req, res) => {
     }
 
     const updated = await DonghuaMovie.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json(serializeMovie(updated));
   } catch (err) {
     console.error('Update movie error:', err);
@@ -1203,7 +1203,7 @@ router.delete('/movies/:id', async (req, res) => {
       Comment.deleteMany({ targetType: 'movie', targetId: { $in: [existing.slug, String(existing._id)] } }),
       EpisodeUnlock.deleteMany({ targetType: 'movie', targetId: String(existing._id) }),
     ]);
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ deleted: true, id: existing.slug });
   } catch {
     res.status(500).json({ error: 'Failed to delete donghua movie' });
@@ -1289,7 +1289,7 @@ router.post('/movie-parts', requirePermission('movies'), async (req, res) => {
 
     const count = await MoviePart.countDocuments({ movieId: movie._id });
     await DonghuaMovie.updateOne({ _id: movie._id }, { $set: { partCount: count } });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json({ ...created.toObject(), id: String(created._id) });
   } catch (err) {
     console.error('Create movie part error:', err);
@@ -1374,7 +1374,7 @@ router.post('/movie-parts/bulk', requirePermission('movies'), async (req, res) =
     const created = await MoviePart.insertMany(docsToInsert);
     const count = await MoviePart.countDocuments({ movieId: movie._id });
     await DonghuaMovie.updateOne({ _id: movie._id }, { $set: { partCount: count } });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json({
       createdCount: created.length,
       parts: created.map((doc) => ({ ...doc.toObject(), id: String(doc._id) })),
@@ -1446,7 +1446,7 @@ router.put('/movie-parts/:id', requirePermission('movies'), async (req, res) => 
     }
 
     await part.save();
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ ...part.toObject(), id: String(part._id) });
   } catch {
     res.status(500).json({ error: 'Failed to update movie part' });
@@ -1471,7 +1471,7 @@ router.delete('/movie-parts/:id', requirePermission('movies'), async (req, res) 
         episodeNumber: part.partNumber,
       }),
     ]);
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete movie part' });
@@ -1569,7 +1569,7 @@ router.post('/episodes', async (req, res) => {
       totalEpisodes: Math.max(donghua.totalEpisodes || 0, count),
     });
 
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json(serializeEpisodeMeta(created));
   } catch (err) {
     console.error('Create episode error:', err);
@@ -1639,7 +1639,7 @@ router.put('/episodes/:id', async (req, res) => {
     }
 
     const updated = await Episode.findByIdAndUpdate(existing._id, updates, { new: true }).lean();
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json(serializeEpisodeMeta(updated));
   } catch (err) {
     console.error('Update episode error:', err);
@@ -1671,7 +1671,7 @@ router.delete('/episodes/:id', async (req, res) => {
       Comment.deleteMany({ targetType: 'episode', targetId: String(episode._id) }),
       EpisodeUnlock.deleteMany({ targetType: 'episode', targetId: String(episode._id) }),
     ]);
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
 
     res.json({ deleted: true });
   } catch {
@@ -1995,7 +1995,7 @@ router.delete('/media/:id', async (req, res) => {
       await deleteDriveFile(existing.driveFileId);
     }
     await MediaAsset.deleteOne({ _id: req.params.id });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete media asset' });
@@ -2391,7 +2391,7 @@ router.post('/coins/packages', async (req, res) => {
       active: req.body?.active !== undefined ? Boolean(req.body.active) : true,
       sortOrder: Number(req.body?.sortOrder) || 0,
     });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json({
       id: String(pkg._id),
       name: pkg.name,
@@ -2455,7 +2455,7 @@ router.put('/coins/packages/:id', async (req, res) => {
 
     const updated = await CoinPackage.findByIdAndUpdate(req.params.id, updates, { new: true }).lean();
     if (!updated) return res.status(404).json({ error: 'Package not found' });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({
       id: String(updated._id),
       name: updated.name,
@@ -2637,7 +2637,7 @@ router.post('/plans', requirePermission('payments'), async (req, res) => {
       sortOrder: Math.floor(Number(body.sortOrder) || 0),
       active: body.active !== false,
     });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json({ id: String(created._id), ...created.toObject() });
   } catch (err) {
     console.error('Create plan error:', err);
@@ -2683,7 +2683,7 @@ router.put('/plans/:id', requirePermission('payments'), async (req, res) => {
     if (body.active !== undefined) existing.active = Boolean(body.active);
 
     await existing.save();
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ id: String(existing._id), ...existing.toObject() });
   } catch (err) {
     console.error('Update plan error:', err);
@@ -2697,7 +2697,7 @@ router.delete('/plans/:id', requirePermission('payments'), async (req, res) => {
     const { CoinPackage } = getAdminModels();
     const deleted = await CoinPackage.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Plan not found' });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete plan' });
@@ -2774,7 +2774,7 @@ router.post('/reward-providers', requirePermission('payments'), async (req, res)
       displayOrder: Math.floor(Number(body.displayOrder) || 0),
       active: Boolean(body.active),
     });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.status(201).json({ id: String(created._id), name: created.name, slug: created.slug });
   } catch (err) {
     console.error('Create reward provider error:', err);
@@ -2825,7 +2825,7 @@ router.put('/reward-providers/:id', requirePermission('payments'), async (req, r
     if (body.active !== undefined) doc.active = Boolean(body.active);
 
     await doc.save();
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ id: String(doc._id), updated: true });
   } catch (err) {
     console.error('Update reward provider error:', err);
@@ -2839,7 +2839,7 @@ router.delete('/reward-providers/:id', requirePermission('payments'), async (req
     const { RewardProvider } = getAdminModels();
     const deleted = await RewardProvider.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Reward provider not found' });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete reward provider' });
@@ -3848,7 +3848,7 @@ router.post('/episodes/cleanup-orphans', requirePermission('episodes'), async (r
     const { Donghua, Episode } = getAdminModels();
     const validDonghuaIds = await Donghua.distinct('_id');
     const result = await Episode.deleteMany({ donghuaId: { $nin: validDonghuaIds } });
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     await logAdminAudit({
       action: 'cleanup_orphan_episodes',
       status: 'success',
@@ -4146,7 +4146,7 @@ router.post('/system/fresh-start-reset', async (req, res) => {
       ),
     ]);
 
-    invalidateCatalogCache();
+    await invalidateCatalogCache();
     const preservedUsers = await User.countDocuments();
 
     res.json({

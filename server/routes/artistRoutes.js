@@ -4,7 +4,7 @@ const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { requireArtist } = require('../middleware/auth');
 const { csrfOriginGuard } = require('../middleware/security');
-const { publicApiCache } = require('../utils/cache');
+const { invalidateCatalogCache } = require('../utils/cache');
 const { detectProviderFromUrl, resolveYouTubeEmbed, resolveRumbleEmbed } = require('../utils/videoProviders');
 
 const router = express.Router();
@@ -203,7 +203,7 @@ router.put('/donghua/:id', async (req, res) => {
             .filter(Boolean);
     }
     await doc.save();
-    publicApiCache.clear();
+    await invalidateCatalogCache();
     res.json(doc);
   } catch {
     res.status(500).json({ error: 'Failed to update Donghua' });
@@ -229,7 +229,7 @@ router.delete('/donghua/:id', async (req, res) => {
       Episode.deleteMany({ donghuaId: deleted._id, artistId: String(req.account.id) }),
       WatchHistory.deleteMany({ contentId: { $in: [deleted.slug, String(deleted._id)] } }),
     ]);
-    publicApiCache.clear();
+    await invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete Donghua' });
@@ -269,7 +269,7 @@ router.post('/episodes', async (req, res) => {
     const epCount = await Episode.countDocuments({ donghuaId: parent._id });
     parent.episodeCount = epCount;
     await parent.save();
-    publicApiCache.clear();
+    await invalidateCatalogCache();
     res.status(201).json(created);
   } catch (err) {
     console.error('Artist create episode error:', err);
@@ -300,7 +300,7 @@ router.delete('/episodes/:id', async (req, res) => {
         episodeNumber: deleted.episodeNumber,
       }),
     ]);
-    publicApiCache.clear();
+    await invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete episode' });
@@ -371,7 +371,7 @@ router.delete('/movies/:id', async (req, res) => {
       artistId: String(req.account.id),
     });
     if (!deleted) return res.status(404).json({ error: 'Movie not found or not owned by you' });
-    publicApiCache.clear();
+    await invalidateCatalogCache();
     res.json({ deleted: true });
   } catch {
     res.status(500).json({ error: 'Failed to delete movie' });

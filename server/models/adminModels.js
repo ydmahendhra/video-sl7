@@ -357,6 +357,19 @@ function getAdminModels() {
       return s;
     })();
 
+  const catalogMetaSchema =
+    db.models.CatalogMeta?.schema ||
+    (() => {
+      const s = new mongoose.Schema(
+        {
+          key: { type: String, required: true, unique: true },
+          version: { type: Number, default: 1 },
+        },
+        { timestamps: true, collection: 'catalogMeta' }
+      );
+      return s;
+    })();
+
   return {
     Admin: db.models.Admin || db.model('Admin', adminSchema),
     AdminAuditLog: db.models.AdminAuditLog || db.model('AdminAuditLog', adminAuditLogSchema),
@@ -368,6 +381,7 @@ function getAdminModels() {
     CoinPackage: db.models.CoinPackage || db.model('CoinPackage', coinPackageSchema),
     RewardProvider: db.models.RewardProvider || db.model('RewardProvider', rewardProviderSchema),
     PaymentConfig: db.models.PaymentConfig || db.model('PaymentConfig', paymentConfigSchema),
+    CatalogMeta: db.models.CatalogMeta || db.model('CatalogMeta', catalogMetaSchema),
   };
 }
 
