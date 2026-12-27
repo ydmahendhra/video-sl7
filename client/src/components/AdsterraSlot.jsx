@@ -128,7 +128,7 @@ export function AdsterraUnit({
   return (
     <div
       ref={containerRef}
-      className={`flex flex-col items-center justify-center ${className}`}
+      className={`flex w-full flex-col items-center justify-center ${className}`}
     >
       {label && (
         <span className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#6E7FA3]">
