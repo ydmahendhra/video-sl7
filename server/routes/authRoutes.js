@@ -495,10 +495,20 @@ router.post('/reset-password', csrfOriginGuard, forgotPasswordLimiter, async (re
   }
 });
 
+// Only expose a public web client ID. Never use the Drive or OAuth secrets.
+function googleWebClientId() {
+  const id = process.env.GOOGLE_CLIENT_ID?.trim() || process.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
+  return /^[0-9]+(?:-[a-z0-9]+)?\.apps\.googleusercontent\.com$/i.test(id) ? id : '';
+}
+
+router.get('/google/config', (_req, res) => {
+  res.json({ clientId: googleWebClientId() });
+});
+
 async function verifyGoogleIdToken(idToken) {
-  const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientId = googleWebClientId();
   if (!clientId) {
-    return { ok: false, status: 503, error: 'Google Sign-In is not configured on the server yet (GOOGLE_CLIENT_ID missing).' };
+    return { ok: false, status: 503, error: 'Google sign-in is unavailable. Please use your mobile number.' };
   }
   const token = String(idToken || '').trim();
   if (!token) {

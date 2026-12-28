@@ -1,13 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, Phone, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+
+import { api } from '../api/client';
+
+let googleSdk;
+function loadGoogleSdk() {
+  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id);
+  if (!googleSdk) {
+    googleSdk = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const failed = () => {
+        clearTimeout(timer);
+        script.remove();
+        googleSdk = null;
+        reject(new Error('Google sign-in could not load.'));
+      };
+      const timer = setTimeout(failed, 12000);
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.onload = () => {
+        clearTimeout(timer);
+        if (window.google?.accounts?.id) resolve(window.google.accounts.id);
+        else failed();
+      };
+      script.onerror = failed;
+      document.head.appendChild(script);
+    });
+  }
+  return googleSdk;
+}
 
 export default function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { account, brandLogo, login, register, googleLogin } = useAuth();
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+  const googleButton = useRef(null);
+  const [googleState, setGoogleState] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
 
   const isRegisterInitial = location.pathname === '/register';
   const [mode, setMode] = useState(isRegisterInitial ? 'register' : 'login');
@@ -56,26 +87,29 @@ export default function LoginPage() {
     }
   }
 
-  function handleGoogleClick() {
-    setError('');
-    if (!googleClientId) {
-      setError('Google Sign-In is not configured yet (VITE_GOOGLE_CLIENT_ID missing).');
-      return;
-    }
+  useEffect(() => {
+    if (account) return;
+    const controller = new AbortController();
+    const target = googleButton.current;
+    setGoogleState('loading');
 
-    const triggerPrompt = () => {
-      if (!window.google?.accounts?.id) {
-        setError('Google Sign-In script failed to load. Please try again.');
+    async function setup() {
+      const config = await api.googleConfig(controller.signal);
+      if (controller.signal.aborted) return;
+      if (!config?.clientId) {
+        setGoogleState('disabled');
         return;
       }
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response) => {
-          if (!response?.credential) return;
+      const sdk = await loadGoogleSdk();
+      if (controller.signal.aborted) return;
+      sdk.initialize({
+        client_id: config.clientId,
+        callback: async ({ credential }) => {
+          if (!credential || controller.signal.aborted) return;
           setSubmitting(true);
           setError('');
           try {
-            await googleLogin(response.credential);
+            await googleLogin(credential);
           } catch (err) {
             setError(err.message || 'Google authentication failed.');
           } finally {
@@ -83,27 +117,21 @@ export default function LoginPage() {
           }
         },
       });
-      window.google.accounts.id.prompt();
-    };
+      sdk.renderButton(target, {
+        theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill',
+        width: Math.min(400, target.clientWidth),
+      });
+      setGoogleState('ready');
+    }
 
-    if (window.google?.accounts?.id) {
-      triggerPrompt();
-      return;
-    }
-    const existing = document.querySelector('script[data-google-gsi="true"]');
-    if (existing) {
-      existing.addEventListener('load', triggerPrompt, { once: true });
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.setAttribute('data-google-gsi', 'true');
-    script.onload = triggerPrompt;
-    script.onerror = () => setError('Unable to load Google Sign-In. Please check your connection.');
-    document.head.appendChild(script);
-  }
+    setup().catch(() => {
+      if (!controller.signal.aborted) setGoogleState('failed');
+    });
+    return () => {
+      controller.abort();
+      target.replaceChildren();
+    };
+  }, [googleLogin, account, attempt]);
 
   return (
     <main className="mx-auto flex max-w-md flex-col justify-center px-4 py-12 sm:py-16">
@@ -302,28 +330,19 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-[#1C2640]" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E7FA3]">
-            OR
-          </span>
-          <div className="h-px flex-1 bg-[#1C2640]" />
-        </div>
-
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={handleGoogleClick}
-          className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#1C2640] bg-[#111624] py-2.5 text-sm font-bold text-white transition hover:border-[#1558C9] hover:bg-[#1558C9]/15 disabled:opacity-60"
-        >
-          <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#EA4335"
-              d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"
-            />
-          </svg>
-          <span>Continue with Google</span>
-        </button>
+        {googleState === 'ready' && (
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-[#1C2640]" />
+            <span className="text-xs text-[#94A3C0]">OR</span>
+            <div className="h-px flex-1 bg-[#1C2640]" />
+          </div>
+        )}
+        <div ref={googleButton} className="flex w-full justify-center" inert={submitting ? '' : undefined} />
+        {googleState === 'failed' && (
+          <button type="button" className="mt-5 w-full text-sm underline" onClick={() => setAttempt(n => n + 1)}>
+            Retry Google sign-in
+          </button>
+        )}
       </div>
     </main>
   );

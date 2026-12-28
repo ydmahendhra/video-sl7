@@ -81,6 +81,10 @@ export const api = {
     });
   },
 
+  googleConfig(signal) {
+    return request('/auth/google/config', { signal, cache: 'no-store' });
+  },
+
   googleLogin(idToken) {
     return request('/auth/google', {
       method: 'POST',
