@@ -1,3 +1,4 @@
+const { connectDatabases } = require('../config/db');
 const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
@@ -345,7 +346,7 @@ function serializeTransaction(doc) {
  */
 async function verifyAndCompleteCoinPurchase(
   purchaseId,
-  { gatewayProvider, gatewayOrderId, gatewayPaymentId }
+  { gatewayProvider, gatewayOrderId, gatewayPaymentId, paymentMethod }
 ) {
   const { CoinPurchase } = getUserModels();
   if (!gatewayOrderId || !gatewayPaymentId || gatewayProvider !== 'razorpay') return null;
@@ -357,7 +358,7 @@ async function verifyAndCompleteCoinPurchase(
         status: { $in: ['pending', 'processing', 'expired', 'failed', 'cancelled'] },
         'refunds.paymentId': { $ne: gatewayPaymentId },
       },
-      { $set: { status: 'completed', gatewayPaymentId, completedAt: new Date(), failureReason: '' } },
+      { $set: { status: 'completed', gatewayPaymentId, ...(paymentMethod ? { paymentMethod } : {}), completedAt: new Date(), failureReason: '' } },
       { new: true, session }
     );
     if (!completedOrder) return null;
@@ -1706,10 +1707,12 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
  * Official Razorpay Webhook:
  * Verifies x-razorpay-signature, checks order & exact amount, and credits coins once.
  */
-router.post('/razorpay/webhook', async (req, res) => {
+async function razorpayWebhook(req, res) {
+  res.locals.stage = 'signature';
   try {
     const signature = req.headers['x-razorpay-signature'] || '';
     if (!getRazorpayEnvStatus().webhookSecretSet) {
+      res.locals.stage = 'missing-webhook-secret';
       return res.status(503).json({ error: 'Webhook secret missing.' });
     }
     const rawBody = req.rawBody;
@@ -1725,6 +1728,12 @@ router.post('/razorpay/webhook', async (req, res) => {
 
     const gatewayOrderId = String(paymentEntity.order_id || orderEntity.id || '').trim();
     const gatewayPaymentId = String(paymentEntity.id || '').trim();
+    if (!['payment.failed', 'payment.captured', 'order.paid', 'refund.processed'].includes(event) ||
+        (event !== 'refund.processed' && !gatewayOrderId)) {
+      return res.json({ received: true, ignored: true });
+    }
+    res.locals.stage = 'database';
+    await connectDatabases();
     const { CoinPurchase } = getUserModels();
     if (event === 'refund.processed') {
       const refund = body.payload?.refund?.entity;
@@ -1751,10 +1760,7 @@ router.post('/razorpay/webhook', async (req, res) => {
       return res.json({ received: true });
     }
 
-    if (!gatewayOrderId) {
-      return res.json({ received: true, ignored: true });
-    }
-
+    res.locals.stage = 'order-lookup';
     const order = await CoinPurchase.findOne({ gatewayOrderId, gatewayProvider: 'razorpay' });
     if (!order) {
       return res.status(404).json({ error: 'Matching order not found.' });
@@ -1767,11 +1773,10 @@ router.post('/razorpay/webhook', async (req, res) => {
       );
       return res.json({ received: true });
     }
-    if (!['payment.captured', 'order.paid'].includes(event)) {
-      return res.json({ received: true, ignored: true });
-    }
     if (order.status === 'completed') return res.json({ received: true });
-    const check = await checkRazorpayOrderStatus(order, gatewayPaymentId);
+    // Razorpay retries failed deliveries. Avoid stacking SDK retries inside its 5s window.
+    res.locals.stage = 'capture-check';
+    const check = await checkRazorpayOrderStatus(order, gatewayPaymentId, { retries: 0, timeoutMs: 2000 });
     if (check.httpStatus) return res.status(check.httpStatus).json({ error: check.error });
     if (!check.verified) {
       if (gatewayPaymentId && order.refunds?.some(r => r.paymentId === gatewayPaymentId)) {
@@ -1779,16 +1784,13 @@ router.post('/razorpay/webhook', async (req, res) => {
       }
       return res.status(503).json({ error: 'Capture not confirmed yet.' });
     }
-    const paymentMethod = check.paymentMethod;
+    res.locals.stage = 'wallet-transaction';
     const result = await verifyAndCompleteCoinPurchase(order._id, {
       gatewayProvider: 'razorpay',
       gatewayOrderId,
       gatewayPaymentId: check.gatewayPaymentId,
+      paymentMethod: check.paymentMethod,
     });
-
-    if (result?.order && paymentMethod) {
-      await CoinPurchase.updateOne({ _id: order._id }, { $set: { paymentMethod } });
-    }
 
     res.json({
       received: true,
@@ -1796,10 +1798,10 @@ router.post('/razorpay/webhook', async (req, res) => {
       orderId: order.orderId,
     });
   } catch (err) {
-    console.error('Razorpay webhook error:', err);
+    console.error('Razorpay webhook error:', err.name);
     res.status(500).json({ error: 'Razorpay webhook processing failed' });
   }
-});
+}
 
 /**
  * POST /api/coins/unlock
@@ -1998,3 +2000,4 @@ module.exports.verifyAndCompleteCoinPurchase = verifyAndCompleteCoinPurchase;
 module.exports.createOrder = [requireAuth, createOrder];
 module.exports.verifyPayment = [requireAuth, verifyPayment];
 module.exports.orderStatus = [requireAuth, orderStatus];
+module.exports.razorpayWebhook = razorpayWebhook;

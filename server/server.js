@@ -72,15 +72,23 @@ app.use(
   })
 );
 app.use(cookieParser());
-app.use(
-  express.json({
-    verify: (req, res, buf) => {
-      if (buf && buf.length) {
-        req.rawBody = buf.toString('utf8');
+// Authenticate provider deliveries before database seeding or user traffic queues.
+app.post('/api/coins/razorpay/webhook', privateResponse, globalApiLimiter, priorityTrafficMiddleware,
+  (req, res, next) => {
+    const start = Date.now();
+    res.on('finish', () => {
+      const elapsedMs = Date.now() - start;
+      if (res.statusCode >= 400 || elapsedMs >= 4000) {
+        console.warn('Razorpay webhook delivery', { status: res.statusCode, elapsedMs, stage: res.locals.stage });
       }
-    },
-  })
+    });
+    res.locals.stage = 'parse';
+    next();
+  },
+  express.json({ limit: '256kb', verify: (req, res, buf) => { req.rawBody = buf; } }),
+  sanitizeNoSqlInput, coinRoutes.razorpayWebhook
 );
+app.use(express.json());
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(sanitizeNoSqlInput);
 app.use('/api', (req, res, next) => {

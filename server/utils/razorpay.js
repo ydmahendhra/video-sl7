@@ -28,16 +28,16 @@ function failure(httpStatus, error) {
   return { ok: false, verified: false, httpStatus, error };
 }
 
-async function requestOrders(operation) {
+async function requestOrders(operation, { retries = 2, timeoutMs = 8000 } = {}) {
   if (!providerConfigured()) return failure(500, 'payment provider misconfigured');
   let orders;
   try {
-    orders = gateway.getOrders();
+    orders = gateway.getOrders(timeoutMs);
   } catch {
     console.error('Cannot initialize Razorpay Orders SDK. Check the server dependency and credentials.');
     return failure(500, 'payment provider misconfigured');
   }
-  for (let attempt = 0; attempt <= 2; attempt += 1) {
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       const data = await operation(orders, attempt);
       return { ok: true, data };
@@ -58,7 +58,7 @@ async function requestOrders(operation) {
       const transient = status >= 500 || status === 408 ||
         (!status && ['ETIMEDOUT', 'ECONNABORTED', 'ECONNRESET', 'EAI_AGAIN'].includes(code));
       if (!transient) return failure(502, 'Payment provider rejected the request.');
-      if (attempt === 2) return failure(503, 'Payment provider temporarily unavailable.');
+      if (attempt === retries) return failure(503, 'Payment provider temporarily unavailable.');
     }
     await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt));
   }
@@ -133,10 +133,10 @@ function verifyRazorpayWebhookSignature(rawBody, signature) {
 /**
  * Fetches payments for a Razorpay order to verify captured/failed status server-side.
  */
-async function checkRazorpayOrderStatus(order, paymentId) {
+async function checkRazorpayOrderStatus(order, paymentId, options) {
   const id = String(order?.gatewayOrderId || '').trim();
   if (!id) return { verified: false, status: order?.status || 'pending' };
-  const response = await requestOrders(orders => orders.fetchPayments(id));
+  const response = await requestOrders(orders => orders.fetchPayments(id), options);
   if (!response.ok) return response;
   const items = response.data?.items;
   if (!Array.isArray(items)) return failure(502, 'Invalid payment provider status response.');

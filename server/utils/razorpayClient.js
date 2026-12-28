@@ -1,5 +1,5 @@
 // Lazy loading keeps non-payment pages available if the SDK was not installed.
-function getOrders() {
+function getOrders(timeoutMs = 8000) {
   const Razorpay = require('razorpay');
   const client = new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID.trim(),
@@ -11,7 +11,7 @@ function getOrders() {
   // Enforce a transport timeout, so a retry does not leave the old HTTP request running.
   // The SDK normalizes errors via response.status even when no response arrived.
   const transport = client.api.rq;
-  transport.defaults.timeout = 8000;
+  transport.defaults.timeout = timeoutMs;
   transport.interceptors.response.use(undefined, err => {
     if (err.response) throw err;
     const timeout = ['ETIMEDOUT', 'ECONNABORTED'].includes(err.code);

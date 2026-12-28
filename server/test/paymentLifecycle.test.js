@@ -64,9 +64,10 @@ test('capture, duplicate events, reversals and payment review', async t => {
   t.mock.method(require('../models/userModels'), 'getUserModels', () => ({
     CoinPurchase, User, CoinTransaction: model(ledger), Subscription: model(plans),
   }));
+  t.mock.method(require('../config/db'), 'connectDatabases', async () => {});
   const router = require('../routes/coinRoutes');
   const handler = path => router.stack.find(r => r.route?.path === path).route.stack.at(-1).handle;
-  const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; } };
+  const res = { locals: {}, status(code) { this.code = code; return this; }, json(body) { this.body = body; } };
   const sign = (key, data) => crypto.createHmac('sha256', key).update(data).digest('hex');
   const verify = async signature => handler('/orders/:orderId/verify')({
     params: { orderId: 'local' }, account: { id: 'u' },
@@ -84,7 +85,7 @@ test('capture, duplicate events, reversals and payment review', async t => {
   async function webhook(event, refund, secret = 'hook') {
     const body = { event, payload: { payment: { entity: payment }, refund: { entity: refund } } };
     const rawBody = JSON.stringify(body, null, 2);
-    await handler('/razorpay/webhook')({ body, rawBody, headers: { 'x-razorpay-signature': sign(secret, rawBody) } }, res);
+    await router.razorpayWebhook({ body, rawBody, headers: { 'x-razorpay-signature': sign(secret, rawBody) } }, res);
   }
   await webhook('payment.captured', null, 'wrong');
   assert.equal(res.code, 401);
