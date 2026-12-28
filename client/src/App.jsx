@@ -147,13 +147,15 @@ class AppErrorBoundary extends Component {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
+  const adminView = pathname === '/admin' || pathname.startsWith('/admin/');
   return (
     <AppErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-        <div className="flex min-h-screen flex-col bg-[#030407] pb-20 text-[#F1F5FF] md:pb-24">
+        <div className={`flex min-h-screen flex-col bg-[#030407] text-[#F1F5FF] ${adminView ? '' : 'pb-20 md:pb-24'}`}>
           <ScrollToTop />
-          <Navbar />
+          {!adminView && <Navbar />}
 
           <div className="flex-1">
             <Suspense fallback={<RouteLoader />}>
@@ -399,8 +401,8 @@ export default function App() {
             </Suspense>
           </div>
 
-          <Footer />
-          <MobileBottomNav />
+          {!adminView && <Footer />}
+          {!adminView && <MobileBottomNav />}
         </div>
         </AuthProvider>
       </ThemeProvider>

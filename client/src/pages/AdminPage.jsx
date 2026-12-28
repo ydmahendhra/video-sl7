@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Search, Sun, Moon, Monitor,
   BarChart3,
   Bell,
   CheckCircle2,
@@ -32,6 +33,8 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useTheme } from '../context/ThemeContext';
+import './admin.css';
 import { useAuth } from '../context/AuthContext';
 import AdminDashboardTab from '../components/AdminDashboardTab';
 import AdminUserDetailView from '../components/AdminUserDetailView';
@@ -475,6 +478,17 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState(initialTab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { theme, setTheme } = useTheme();
+  const [menuQuery, setMenuQuery] = useState('');
+  const menuItems = TABS.filter(item =>
+    (item.label + ' ' + item.group).toLowerCase().includes(menuQuery.trim().toLowerCase())
+  );
+  const ThemeIcon = theme === 'system' ? Monitor : theme === 'light' ? Sun : Moon;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setMenuQuery('');
+    setMobileMenuOpen(false);
+  }, [tab]);
   const localVideo = useRef(null);
   const [donghuaList, setDonghuaList] = useState([]);
   const [moviesList, setMoviesList] = useState([]);
@@ -1265,7 +1279,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#030407] text-white lg:flex">
+    <div className="admin-shell min-h-screen bg-[#030407] text-white lg:flex" onKeyDown={e => { if (e.key === 'Escape') setMobileMenuOpen(false); }}>
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
@@ -1276,8 +1290,8 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
 
       {/* Left Sidebar Navigation */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-[#1C2640] bg-[#0B0E17] transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-[#1C2640] bg-[#0B0E17] transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full invisible lg:visible'
         }`}
       >
         <div className="flex h-16 items-center justify-between border-b border-[#1C2640] px-5">
@@ -1296,6 +1310,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
           </div>
           <button
             type="button"
+            aria-label="Close sidebar"
             onClick={() => setMobileMenuOpen(false)}
             className="rounded-lg p-1.5 text-[#8496B8] hover:text-white lg:hidden"
           >
@@ -1303,19 +1318,27 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
-          {SIDEBAR_GROUPS.map((groupName) => (
+        <label className="relative mx-4 mt-4">
+          <Search className="absolute left-3 top-3 h-4 w-4 text-[#8496B8]" />
+          <input type="search" aria-label="Search admin menu" placeholder="Search menu"
+            value={menuQuery} onChange={e => setMenuQuery(e.target.value)}
+            className="h-10 w-full rounded-xl border border-[#1C2640] bg-[#030407] pl-9 pr-2 text-sm" />
+        </label>
+        <nav aria-label="Admin menu" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+          {!menuItems.length && <p className="px-3 text-sm text-[#94A3C0]">No matching sections</p>}
+          {SIDEBAR_GROUPS.filter(group => menuItems.some(item => item.group === group)).map((groupName) => (
             <div key={groupName}>
               <p className="mb-2 px-3 text-[10px] font-extrabold uppercase tracking-widest text-[#64748B]">
                 {groupName}
               </p>
               <div className="space-y-1">
-                {TABS.filter((item) => item.group === groupName).map((item) => {
+                {menuItems.filter((item) => item.group === groupName).map((item) => {
                   const Icon = item.icon;
                   const isActive = tab === item.id;
                   return (
                     <button
                       key={item.id}
+                      aria-current={isActive ? "page" : undefined}
                       type="button"
                       onClick={() => {
                         setTab(item.id);
@@ -1365,16 +1388,25 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="font-display text-base font-extrabold text-white sm:text-lg">
+              <h1 className="font-display text-sm font-extrabold text-white sm:text-lg">
                 {activeTabMeta.label}
               </h1>
               <p className="text-[11px] text-[#8496B8]">
-                Dashboard &gt; <span className="text-[#D4FF24]">{activeTabMeta.label}</span>
+                {activeTabMeta.group === 'Dashboard' ? 'Donghua Tamil' : activeTabMeta.group}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
+            <label className="relative grid h-9 w-9 place-items-center rounded-xl border border-[#1C2640] bg-[#030407] focus-within:ring-2 focus-within:ring-blue-500">
+              <ThemeIcon className="h-4 w-4" />
+              <select aria-label="Appearance" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                value={theme} onChange={e => setTheme(e.target.value)}>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="system">System</option>
+              </select>
+            </label>
             <button
               type="button"
               onClick={() => setTab('security')}
@@ -1385,15 +1417,15 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
             </button>
             <Link
               to="/"
-              className="hidden rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-1.5 text-xs font-bold text-[#CBD5E8] transition hover:border-[#1558C9] hover:text-white sm:inline-flex"
+              aria-label="View site" className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#1C2640] bg-[#030407] px-2.5 text-xs text-[#CBD5E8]"
             >
-              View Site
+              <ExternalLink size={15} /><span className="hidden sm:inline">View Site</span>
             </Link>
-            <div className="flex items-center gap-2 rounded-xl border border-[#1558C9]/40 bg-[#1558C9]/15 px-3 py-1.5">
+            <div className="hidden sm:flex items-center gap-2 rounded-xl border border-[#1558C9]/40 bg-[#1558C9]/15 px-3 py-1.5">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1558C9] text-[11px] font-extrabold text-[#D4FF24]">
                 {(account?.displayName || 'A').slice(0, 1).toUpperCase()}
               </span>
-              <span className="hidden text-xs font-bold text-white sm:inline">
+              <span className="max-w-32 truncate text-xs font-bold text-white">
                 {account?.displayName || 'Admin'}
               </span>
             </div>

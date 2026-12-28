@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  RefreshCw,
   AlertTriangle,
   ArrowRight,
   BarChart3,
@@ -58,7 +59,7 @@ function DonutChart({ title, icon: Icon, segments = [], totalLabel = 'Total' }) 
         </span>
       </div>
 
-      <div className="mt-5 flex flex-col items-center gap-5 sm:flex-row">
+      <div className="mt-5 flex flex-col items-center gap-5 sm:flex-row lg:flex-col 2xl:flex-row">
         <div className="relative h-32 w-32 shrink-0">
           <svg viewBox="0 0 132 132" className="h-full w-full -rotate-90">
             <circle
@@ -66,7 +67,7 @@ function DonutChart({ title, icon: Icon, segments = [], totalLabel = 'Total' }) 
               cy="66"
               r={radius}
               fill="none"
-              stroke="#1C2640"
+              stroke="var(--brand-border)"
               strokeWidth="16"
             />
             {total > 0 &&
@@ -102,7 +103,7 @@ function DonutChart({ title, icon: Icon, segments = [], totalLabel = 'Total' }) 
           </div>
         </div>
 
-        <div className="w-full flex-1 space-y-2.5">
+        <div className="min-w-0 w-full flex-1 space-y-2.5">
           {segments.map((seg) => {
             const val = Number(seg.value) || 0;
             const pct = total > 0 ? Math.round((val / total) * 100) : 0;
@@ -309,46 +310,46 @@ export default function AdminDashboardTab({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="admin-overview space-y-6">
       {/* 1. Hero Greeting Banner + Date Filters */}
-      <section className="rounded-2xl border border-[#1558C9]/50 bg-gradient-to-r from-[#081A42] via-[#1558C9] to-[#0D3A8C] p-5 text-white shadow-blueGlow sm:p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#D4FF24]">
-              <Calendar className="h-3.5 w-3.5" />
-              {todayFormatted}
+      <section className="overview-banner">
+        <div className="relative flex flex-wrap items-center justify-between gap-5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-xs font-semibold tracking-wide">
+              <Calendar size={15} /> {todayFormatted}
             </p>
-            <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
+            <h2 className="mt-2 break-words font-display text-2xl font-bold sm:text-3xl">
               {greeting}, {adminName}
             </h2>
-            <p className="mt-0.5 text-xs text-blue-100 sm:text-sm">
-              Real-time overview of Donghua Tamil users, content, coins, and revenue.
-            </p>
           </div>
-
-          {/* Date Range Pills */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/15 bg-[#030407]/45 p-1.5 backdrop-blur-sm">
-            {PERIOD_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPeriod(opt.id)}
-                className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
-                  period === opt.id
-                    ? 'bg-[#D4FF24] text-[#030407] shadow-sm'
-                    : 'text-blue-100 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="flex gap-2">
+            <select aria-label="Dashboard period" value={period} onChange={e => setPeriod(e.target.value)}
+              className="rounded-xl border border-white/20 bg-white px-3 py-2 text-sm font-semibold text-slate-900">
+              {PERIOD_OPTIONS.map(opt => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+            </select>
+            <button type="button" aria-label="Refresh analytics" title="Refresh analytics"
+              onClick={loadAnalytics} disabled={loading || (period === 'custom' && !startDate)}
+              className="rounded-xl border border-white/30 bg-white/10 p-3 hover:bg-white/20">
+              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            </button>
           </div>
+        </div>
+        <div className="relative mt-5 flex flex-wrap gap-2">
+          {[
+            ['episodes', 'Episodes', ListVideo], ['movies', 'Movies', Film], ['users', 'Users', Users],
+            ['payments', 'Payments', CreditCard],
+          ].map(([tab, label, Icon]) => (
+            <button type="button" key={tab} onClick={() => onNavigateTab?.(tab)}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3 py-2.5 text-xs font-semibold hover:bg-white/25">
+              <Icon size={15} /> {label}
+            </button>
+          ))}
         </div>
 
         {period === 'custom' && (
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-[#030407]/50 p-3 text-xs">
+          <div className="relative mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-black/20 p-3 text-xs">
             <label className="flex items-center gap-2">
-              <span className="font-semibold text-blue-100">From:</span>
+              <span className="font-semibold">From</span>
               <input
                 type="date"
                 value={startDate}
@@ -357,7 +358,7 @@ export default function AdminDashboardTab({
               />
             </label>
             <label className="flex items-center gap-2">
-              <span className="font-semibold text-blue-100">To:</span>
+              <span className="font-semibold">To</span>
               <input
                 type="date"
                 value={endDate}
@@ -386,7 +387,7 @@ export default function AdminDashboardTab({
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="review-grid grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
           {[
             {
               title: 'Pending Payments',
@@ -449,7 +450,7 @@ export default function AdminDashboardTab({
 
       {/* 3. Platform Overview KPI Grid */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-display text-base font-bold text-white">
             <BarChart3 className="h-4 w-4 text-[#D4FF24]" />
             Platform Overview
@@ -466,7 +467,7 @@ export default function AdminDashboardTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="metric-grid grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           {kpiCards.map((card) => {
             const Icon = card.icon;
             return (
@@ -547,27 +548,27 @@ export default function AdminDashboardTab({
 
           <div className="mt-5 flex h-44 items-end justify-between gap-2 border-b border-[#1C2640] pb-2">
             {trend.map((day) => (
-              <div key={day.key} className="flex flex-1 flex-col items-center gap-1.5">
-                <div className="flex h-32 w-full items-end justify-center gap-1">
+              <div key={day.key} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                <div className="flex h-32 w-full items-end justify-center gap-0.5">
                   <div
                     title={`Users: ${day.registrations}`}
                     className="w-2.5 rounded-t bg-[#1558C9] transition-all"
                     style={{
-                      height: `${Math.max(6, Math.round((day.registrations / maxTrend) * 100))}%`,
+                      height: `${Math.max(0, Math.round((day.registrations / maxTrend) * 100))}%`,
                     }}
                   />
                   <div
                     title={`Unlocks: ${day.unlocks}`}
                     className="w-2.5 rounded-t bg-[#D4FF24] transition-all"
                     style={{
-                      height: `${Math.max(6, Math.round((day.unlocks / maxTrend) * 100))}%`,
+                      height: `${Math.max(0, Math.round((day.unlocks / maxTrend) * 100))}%`,
                     }}
                   />
                   <div
                     title={`Purchases: ${day.purchases}`}
                     className="w-2.5 rounded-t bg-emerald-400 transition-all"
                     style={{
-                      height: `${Math.max(6, Math.round((day.purchases / maxTrend) * 100))}%`,
+                      height: `${Math.max(0, Math.round((day.purchases / maxTrend) * 100))}%`,
                     }}
                   />
                 </div>
