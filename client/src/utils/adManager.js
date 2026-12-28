@@ -1,7 +1,7 @@
 const POPUP_STORAGE_KEY = 'donghua_ad_popup_last_at';
 const sources = {
-  popunder: 'https://abscloud.org/1/43e575c65cb1256477603ae0c3b5236d',
-  social: 'https://bauval.org/14/4188b54c53702d4f6082b4d7ff585daa',
+  popunder: 'https://abscloud.org/1/8ece25e984bc376f715160c82f482e47',
+  social: 'https://bauval.org/14/003fb4c7c004c62717744ad004e17c78',
 };
 
 export function isPublicAdRoute(path) {

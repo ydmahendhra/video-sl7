@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { isPublicAdRoute, installPageAds, requiresCleanPage } from '../utils/adManager';
 
-const nativeKey = '56702c2024f3fe46113ca17d956a9f8f';
+const nativeKey = 'b8a84ae1763452a0441d7e38712c4297';
 const native = `<script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/${nativeKey}"></script>
 <div id="container-${nativeKey}"></div>`;
 function AdFrame({ title, tags }) {

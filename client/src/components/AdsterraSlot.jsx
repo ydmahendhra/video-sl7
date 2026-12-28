@@ -3,40 +3,40 @@ import { useAuth } from '../context/AuthContext';
 
 export const ADSTERRA_UNITS = {
   rect300x250: {
-    key: '6032941bf40aa622b8707f41386ff6d0',
+    key: '247f70107276a77ccdd2c2e2cb7fad5a',
     width: 300,
     height: 250,
-    src: 'https://bauval.org/22/6032941bf40aa622b8707f41386ff6d0',
+    src: 'https://bauval.org/22/247f70107276a77ccdd2c2e2cb7fad5a',
   },
   leaderboard728x90: {
-    key: '145a6521a35406174cbf28d1da0858c2',
+    key: '27cd7394176e09bd6d0de507f9f12905',
     width: 728,
     height: 90,
-    src: 'https://bauval.org/22/145a6521a35406174cbf28d1da0858c2',
+    src: 'https://bauval.org/22/27cd7394176e09bd6d0de507f9f12905',
   },
   mobile320x50: {
-    key: '287bbb078e9193becf30180ef1a6fb95',
+    key: '9cdc8bc0b7cac15e3a2f44819a763728',
     width: 320,
     height: 50,
-    src: 'https://bauval.org/22/287bbb078e9193becf30180ef1a6fb95',
+    src: 'https://bauval.org/22/9cdc8bc0b7cac15e3a2f44819a763728',
   },
   sky160x300: {
-    key: '93ab5fbb3536caf8bdc490664307098f',
+    key: '6c5474de8c999d7bbe74abb241a2ee4b',
     width: 160,
     height: 300,
-    src: 'https://bauval.org/22/93ab5fbb3536caf8bdc490664307098f',
+    src: 'https://bauval.org/22/6c5474de8c999d7bbe74abb241a2ee4b',
   },
   sky160x600: {
-    key: 'b5bebd71976fa616d69acfbf2d2d4f1b',
+    key: 'e4df86e23bfac9b5a249b9b47cb2abe4',
     width: 160,
     height: 600,
-    src: 'https://bauval.org/22/b5bebd71976fa616d69acfbf2d2d4f1b',
+    src: 'https://bauval.org/22/e4df86e23bfac9b5a249b9b47cb2abe4',
   },
   banner468x60: {
-    key: 'e24eedb2fabb5ccbbc40adc3f11f1205',
+    key: 'cfc3a3c208585d9d1eb33f519d503573',
     width: 468,
     height: 60,
-    src: 'https://bauval.org/22/e24eedb2fabb5ccbbc40adc3f11f1205',
+    src: 'https://bauval.org/22/cfc3a3c208585d9d1eb33f519d503573',
   },
 };
 
