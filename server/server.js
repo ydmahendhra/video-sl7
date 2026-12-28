@@ -185,6 +185,9 @@ app.use('/api/user', userRoutes);
 
 // Coin packages, wallet, purchase orders, and episode unlocks
 app.use('/api/coins', coinRoutes);
+app.post('/api/create-order', coinApiLimiter, privateResponse, coinRoutes.createOrder);
+app.post('/api/verify-payment', coinApiLimiter, privateResponse, coinRoutes.verifyPayment);
+app.get('/api/order-status/:order_id', coinApiLimiter, privateResponse, coinRoutes.orderStatus);
 
 // Comments API (public read, authenticated write with ownership enforcement)
 app.use('/api/comments', commentRoutes);

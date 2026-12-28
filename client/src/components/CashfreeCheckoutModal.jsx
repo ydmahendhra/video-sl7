@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -100,6 +100,20 @@ export default function CashfreeCheckoutModal({
   onOrderUpdated,
 }) {
   const [order, setOrder] = useState(checkoutData?.order || null);
+  // The checkout callback and focus/poll refresh can resolve together.
+  const completedId = useRef(null);
+  const applyStatus = useCallback((result) => {
+    const updated = result?.order;
+    if (!updated?.orderId || completedId.current === updated.orderId) return;
+    if (updated.status === 'completed') {
+      if (result.verified === false) return;
+      completedId.current = updated.orderId;
+    }
+    setOrder(updated);
+    onOrderUpdated?.(updated, result.coinBalance);
+    if (updated.status === 'completed') onPaymentSuccess?.(updated, result.coinBalance);
+  }, [onOrderUpdated, onPaymentSuccess]);
+
   const [countdown, setCountdown] = useState(() =>
     formatCountdown(checkoutData?.order?.expiresAt)
   );
@@ -112,11 +126,11 @@ export default function CashfreeCheckoutModal({
   const razorpayConfigured = Boolean(
     checkoutData?.razorpayConfigured ?? checkoutData?.cashfreeConfigured
   );
-  const razorpayKeyId = checkoutData?.razorpayKeyId || '';
+  const razorpayKeyId = checkoutData?.key_id || checkoutData?.razorpayKeyId || '';
   const razorpayOrderId =
-    checkoutData?.razorpayOrderId || order?.gatewayOrderId || order?.paymentSessionId || '';
+    checkoutData?.order_id || checkoutData?.razorpayOrderId || order?.gatewayOrderId || order?.paymentSessionId || '';
   const amountPaise =
-    Number(checkoutData?.amountPaise) || Math.round(Number(order?.amount || 0) * 100);
+    Number(checkoutData?.amount ?? checkoutData?.amountPaise) || Math.round(Number(order?.amount || 0) * 100);
 
   useEffect(() => {
     setOrder(checkoutData?.order || null);
@@ -142,11 +156,7 @@ export default function CashfreeCheckoutModal({
       try {
         const res = await api.getCoinOrderStatus(order.orderId);
         if (cancelled || !res?.order) return;
-        setOrder(res.order);
-        onOrderUpdated?.(res.order, res.coinBalance);
-        if (res.order.status === 'completed') {
-          onPaymentSuccess?.(res.order, res.coinBalance);
-        }
+        applyStatus(res);
       } catch {
         // Keep polling gracefully on transient hiccups
       } finally {
@@ -168,7 +178,7 @@ export default function CashfreeCheckoutModal({
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       clearInterval(interval);
     };
-  }, [order?.orderId, order?.status, onPaymentSuccess, onOrderUpdated]);
+  }, [order?.orderId, order?.status, applyStatus]);
 
   async function handleManualRefresh() {
     if (!order?.orderId || checking) return;
@@ -176,13 +186,7 @@ export default function CashfreeCheckoutModal({
     setError('');
     try {
       const res = await api.getCoinOrderStatus(order.orderId);
-      if (res?.order) {
-        setOrder(res.order);
-        onOrderUpdated?.(res.order, res.coinBalance);
-        if (res.order.status === 'completed') {
-          onPaymentSuccess?.(res.order, res.coinBalance);
-        }
-      }
+      applyStatus(res);
     } catch (err) {
       setError(err.message || 'Could not refresh payment status.');
     } finally {
@@ -209,10 +213,11 @@ export default function CashfreeCheckoutModal({
       const rzp = new RazorpayCtor({
         key: razorpayKeyId,
         amount: amountPaise,
-        currency: order.currency || 'INR',
+        currency: checkoutData.currency || order.currency || 'INR',
         name: 'Donghua Tamil',
         description: `${order.packageName} — ${order.coins} Gold Coins`,
         order_id: razorpayOrderId,
+        notes: { order_id: order.orderId },
         ...(order.currency === 'INR' && {
           config: {
             display: {
@@ -233,14 +238,15 @@ export default function CashfreeCheckoutModal({
         handler: async (response) => {
           setChecking(true);
           try {
-            const verifyRes = await api.verifyCoinOrderPayment(order.orderId, response);
-            if (verifyRes?.order) {
-              setOrder(verifyRes.order);
-              onOrderUpdated?.(verifyRes.order, verifyRes.coinBalance);
-              if (verifyRes.order.status === 'completed') {
-                onPaymentSuccess?.(verifyRes.order, verifyRes.coinBalance);
-              }
+            const verifyRes = await api.verifyCoinOrderPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            if (verifyRes?.order?.status === 'completed' && !verifyRes.verified) {
+              throw new Error('Payment confirmation pending.');
             }
+            applyStatus(verifyRes);
           } catch (err) {
             setError('Checking payment. If debited, do not pay again. Check your wallet or request a review.');
             await handleManualRefresh();

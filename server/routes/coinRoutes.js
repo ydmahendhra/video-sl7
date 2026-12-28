@@ -7,6 +7,7 @@ const { requireAuth, resolveAccountFromReq } = require('../middleware/auth');
 const { publicApiCache } = require('../utils/cache');
 const {
   getRazorpayEnvStatus,
+  providerConfigured,
   createRazorpayOrder,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
@@ -1384,8 +1385,9 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
  * Creates a Razorpay order for India (INR) or Sri Lanka (USD/LKR).
  * Never credits coins upfront; awaits verified Razorpay signature, Orders API, or Webhook confirmation.
  */
-router.post('/orders', requireAuth, async (req, res) => {
+async function createOrder(req, res) {
   try {
+    if (!providerConfigured()) return res.status(500).json({ error: 'payment provider misconfigured' });
     if (req.account.role === 'admin') {
       return res.status(403).json({ error: 'Administrators already have full content access.' });
     }
@@ -1420,9 +1422,7 @@ router.post('/orders', requireAuth, async (req, res) => {
     const transactionRef = `RZREF-${ts}-${randB}`;
     const expiresAt = new Date(Date.now() + config.orderExpiryMinutes * 60 * 1000);
 
-    if (!config.razorpayConfigured) {
-      return res.status(503).json({ error: 'Online payments are currently unavailable. Razorpay keys are missing.' });
-    }
+
     const { CoinPurchase } = getUserModels();
     // Do not take payment on a standalone MongoDB without transaction support.
     if (CoinPurchase.db?.getClient().topology?.description?.type === 'Single') {
@@ -1436,12 +1436,13 @@ router.post('/orders', requireAuth, async (req, res) => {
       amount: orderAmount,
       currency: currencyMeta.currency,
       notes: {
+        order_id: orderId,
         orderId,
         coins: String(pkg.coins),
       },
     });
     if (!rzp.ok) {
-      return res.status(502).json({ error: rzp.error || 'Razorpay order creation failed.' });
+      return res.status(rzp.httpStatus || 502).json({ error: rzp.error || 'Razorpay order creation failed.' });
     }
     const { rzpOrderId: gatewayOrderId, amountSubunits } = rzp;
 
@@ -1473,7 +1474,10 @@ router.post('/orders', requireAuth, async (req, res) => {
     const serialized = serializePurchase(order);
     res.status(201).json({
       order: serialized,
-      razorpayConfigured: config.razorpayConfigured,
+      order_id: gatewayOrderId,
+      amount: amountSubunits,
+      key_id: process.env.RAZORPAY_KEY_ID.trim(),
+      razorpayConfigured: true,
       razorpayKeyId: process.env.RAZORPAY_KEY_ID.trim(),
       razorpayOrderId: gatewayOrderId,
       amountPaise: amountSubunits,
@@ -1481,7 +1485,7 @@ router.post('/orders', requireAuth, async (req, res) => {
       customer: {
         name: req.account.displayName || 'Donghua Member',
         email: req.account.email || '',
-        contact: req.account.mobileNumber || '',
+        contact: /^\+?\d{8,15}$/.test(req.account.mobileNumber || '') ? req.account.mobileNumber : '',
       },
       message: 'Payment order created. Click Pay Now to complete your purchase.',
     });
@@ -1489,13 +1493,14 @@ router.post('/orders', requireAuth, async (req, res) => {
     console.error('Create coin order error:', err);
     res.status(500).json({ error: 'Unable to prepare payment order.' });
   }
-});
+}
+router.post('/orders', requireAuth, createOrder);
 
 /**
  * POST /api/coins/orders/:orderId/verify
  * Verifies Razorpay Checkout signature server-side and atomically credits coins once.
  */
-router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
+async function verifyPayment(req, res) {
   try {
     const orderId = String(req.params.orderId || '').trim();
     const razorpayOrderId = String(req.body?.razorpay_order_id || '').trim();
@@ -1506,10 +1511,13 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Missing Razorpay payment verification details.' });
     }
 
+    if (!providerConfigured()) return res.status(500).json({ error: 'payment provider misconfigured' });
     const { User, CoinPurchase } = getUserModels();
     const order = await CoinPurchase.findOne({
       userId: req.account.id,
-      $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
+      ...(orderId
+        ? { $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])] }
+        : { gatewayProvider: 'razorpay', gatewayOrderId: razorpayOrderId }),
     });
     if (!order) {
       return res.status(404).json({ error: 'Payment order not found.' });
@@ -1521,7 +1529,7 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
 
     if (
       !verifyRazorpayPaymentSignature({
-        razorpayOrderId,
+        razorpayOrderId: order.gatewayOrderId,
         razorpayPaymentId,
         razorpaySignature,
       })
@@ -1530,6 +1538,9 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
     }
 
     if (order.status === 'completed') {
+      if (order.gatewayPaymentId && order.gatewayPaymentId !== razorpayPaymentId) {
+        return res.status(400).json({ error: 'Payment ID mismatch.' });
+      }
       const userDoc = await User.findById(req.account.id)
         .select('goldBalance silverBalance coinBalance adFreeSubscription')
         .lean();
@@ -1550,6 +1561,7 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
     }
 
     const check = await checkRazorpayOrderStatus(order, razorpayPaymentId);
+    if (check.httpStatus) return res.status(check.httpStatus).json({ error: check.error });
     if (!check.verified) {
       const processing = await CoinPurchase.findOneAndUpdate(
         { _id: order._id, status: 'pending' },
@@ -1597,21 +1609,27 @@ router.post('/orders/:orderId/verify', requireAuth, async (req, res) => {
     console.error('Verify Razorpay payment error:', err);
     res.status(500).json({ error: 'Unable to verify payment right now.' });
   }
-});
+}
+router.post('/orders/:orderId/verify', requireAuth, verifyPayment);
 
 /**
  * GET /api/coins/orders/:orderId/status
  * Checks live Razorpay order status, expires stale orders, and reconciles verified payments.
  */
-router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
+async function orderStatus(req, res) {
   try {
     res.set('Cache-Control', 'private, no-store');
-    const orderId = String(req.params.orderId || '').trim();
+    const gatewayId = req.params.order_id;
+    const orderId = String(gatewayId || req.params.orderId || '').trim();
     const { User, CoinPurchase } = getUserModels();
 
     let order = await CoinPurchase.findOne({
       userId: req.account.id,
-      $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
+      $or: [
+        { orderId },
+        ...(gatewayId ? [{ gatewayProvider: 'razorpay', gatewayOrderId: orderId }] : []),
+        ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : []),
+      ],
     });
 
     if (!order) {
@@ -1619,9 +1637,12 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
     }
 
     const config = await getEffectivePaymentConfig();
-    if (['pending', 'processing'].includes(order.status)) {
+    let payments;
+    if (gatewayId || ['pending', 'processing'].includes(order.status)) {
       const check = await checkRazorpayOrderStatus(order);
-      if (check.verified) {
+      if (check.httpStatus) return res.status(check.httpStatus).json({ error: check.error });
+      payments = check.payments || [];
+      if (check.verified && ['pending', 'processing'].includes(order.status)) {
         await verifyAndCompleteCoinPurchase(order._id, {
           gatewayProvider: 'razorpay',
           gatewayOrderId: order.gatewayOrderId,
@@ -1639,6 +1660,7 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
 
     const userDoc = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
     res.json({
+      ...(gatewayId ? { payments } : {}),
       order: serializePurchase(order),
       coinBalance: extractUserCoinBalances(userDoc).goldBalance,
       razorpayConfigured: config.razorpayConfigured,
@@ -1647,7 +1669,8 @@ router.get('/orders/:orderId/status', requireAuth, async (req, res) => {
     console.error('Check order status error:', err);
     res.status(500).json({ error: 'Unable to verify payment status right now.' });
   }
-});
+}
+router.get('/orders/:orderId/status', requireAuth, orderStatus);
 
 /**
  * POST /api/coins/orders/:orderId/cancel
@@ -1749,6 +1772,7 @@ router.post('/razorpay/webhook', async (req, res) => {
     }
     if (order.status === 'completed') return res.json({ received: true });
     const check = await checkRazorpayOrderStatus(order, gatewayPaymentId);
+    if (check.httpStatus) return res.status(check.httpStatus).json({ error: check.error });
     if (!check.verified) {
       if (gatewayPaymentId && order.refunds?.some(r => r.paymentId === gatewayPaymentId)) {
         return res.json({ received: true, ignored: true });
@@ -1971,3 +1995,6 @@ router.post('/unlock', requireAuth, async (req, res) => {
 module.exports = router;
 module.exports.resolveItemCoinPrice = resolveItemCoinPrice;
 module.exports.verifyAndCompleteCoinPurchase = verifyAndCompleteCoinPurchase;
+module.exports.createOrder = [requireAuth, createOrder];
+module.exports.verifyPayment = [requireAuth, verifyPayment];
+module.exports.orderStatus = [requireAuth, orderStatus];

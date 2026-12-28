@@ -248,18 +248,18 @@ export const api = {
   },
 
   createCoinOrder(payload) {
-    return request('/coins/orders', {
+    return request('/create-order', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
   getCoinOrderStatus(orderId) {
-    return request(`/coins/orders/${encodeURIComponent(orderId)}/status`);
+    return request(`/order-status/${encodeURIComponent(orderId)}`, { cache: 'no-store' });
   },
 
-  verifyCoinOrderPayment(orderId, payload) {
-    return request(`/coins/orders/${encodeURIComponent(orderId)}/verify`, {
+  verifyCoinOrderPayment(payload) {
+    return request('/verify-payment', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

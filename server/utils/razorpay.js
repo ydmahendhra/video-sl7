@@ -16,58 +16,79 @@ function getRazorpayEnvStatus() {
   };
 }
 
-function getRazorpayAuthHeader() {
-  const keyId = String(process.env.RAZORPAY_KEY_ID || '').trim();
-  const keySecret = String(process.env.RAZORPAY_KEY_SECRET || '').trim();
-  return `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+const gateway = require('./razorpayClient');
+
+function providerConfigured() {
+  const missing = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'].filter(name => !process.env[name]?.trim());
+  if (missing.length) console.error('Missing payment configuration:', missing.join(', '));
+  return !missing.length;
 }
 
-/**
- * Creates a Razorpay order via Official Orders API (amount in smallest currency unit: paise/cents).
- */
-async function createRazorpayOrder({ receipt, amount, currency = 'INR', notes = {} }) {
-  const env = getRazorpayEnvStatus();
-  if (!env.razorpayConfigured) {
-    return { ok: false, error: 'Razorpay credentials are not configured.' };
-  }
+function failure(httpStatus, error) {
+  return { ok: false, verified: false, httpStatus, error };
+}
 
-  const amountSubunits = Math.round(Number(amount) * 100);
-  if (!Number.isFinite(amountSubunits) || amountSubunits < 100) {
-    return { ok: false, error: 'Invalid payment amount.' };
-  }
-
+async function requestOrders(operation) {
+  if (!providerConfigured()) return failure(500, 'payment provider misconfigured');
+  let orders;
   try {
-    const res = await fetch('https://api.razorpay.com/v1/orders', {
-      method: 'POST',
-      headers: {
-        Authorization: getRazorpayAuthHeader(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        amount: amountSubunits,
-        currency: String(currency || 'INR').toUpperCase(),
-        receipt: String(receipt || '').slice(0, 40),
-        notes,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.id) {
-      return {
-        ok: false,
-        error: data?.error?.description || data?.error?.reason || 'Razorpay order creation failed.',
-      };
-    }
-
-    return {
-      ok: true,
-      rzpOrderId: data.id,
-      amountSubunits: Number(data.amount) || amountSubunits,
-      currency: data.currency || currency,
-    };
+    orders = gateway.getOrders();
   } catch {
-    return { ok: false, error: 'Network error connecting to Razorpay.' };
+    console.error('Cannot initialize Razorpay Orders SDK. Check the server dependency and credentials.');
+    return failure(500, 'payment provider misconfigured');
   }
+  for (let attempt = 0; attempt <= 2; attempt += 1) {
+    try {
+      const data = await operation(orders, attempt);
+      return { ok: true, data };
+    } catch (err) {
+      const status = Number(err?.statusCode || err?.response?.status);
+      const code = err?.error?.code || err?.code;
+      if (status === 401) {
+        console.error('Razorpay authentication rejected. Check server payment configuration.');
+        return failure(500, 'payment provider misconfigured');
+      }
+      const description = String(err?.error?.description || 'Razorpay request failed.')
+        .replace(/Basic\s+[^\s]+/gi, '[redacted]')
+        .replaceAll(process.env.RAZORPAY_KEY_SECRET.trim(), '[redacted]')
+        .replaceAll(process.env.RAZORPAY_KEY_ID.trim(), '[redacted]')
+        .slice(0, 300);
+      console.error('Razorpay request failed', status, /^[A-Z_]+$/.test(code) ? code : 'UNKNOWN', description);
+      if (status === 400) return failure(400, description);
+      const transient = status >= 500 || status === 408 ||
+        (!status && ['ETIMEDOUT', 'ECONNABORTED', 'ECONNRESET', 'EAI_AGAIN'].includes(code));
+      if (!transient) return failure(502, 'Payment provider rejected the request.');
+      if (attempt === 2) return failure(503, 'Payment provider temporarily unavailable.');
+    }
+    await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt));
+  }
+}
+
+async function createRazorpayOrder({ receipt, amount, currency = 'INR', notes = {} }) {
+  const amountSubunits = Math.round(Number(amount) * 100);
+  if (!Number.isSafeInteger(amountSubunits) || amountSubunits < 100) {
+    return failure(400, 'Invalid amount. Minimum is 100 paise.');
+  }
+  if (currency !== 'INR') return failure(400, 'Invalid currency. Expected INR.');
+  const payload = { amount: amountSubunits, currency, receipt: String(receipt).slice(0, 40), notes };
+  const response = await requestOrders(async (orders, attempt) => {
+    // A timeout can occur after Razorpay has accepted the original receipt.
+    if (attempt) {
+      const prior = await orders.all({ receipt: payload.receipt });
+      if (!Array.isArray(prior?.items)) return null;
+      const existing = prior.items.find(item => item.receipt === payload.receipt);
+      if (existing) return existing;
+    }
+    return orders.create(payload);
+  });
+  if (!response.ok) return response;
+  const data = response.data;
+  if (!data?.id || typeof data.id !== 'string' || !data.id.trim() ||
+      Number(data.amount) !== amountSubunits || data.currency !== currency) {
+    console.error('Razorpay order response missing ID or mismatched amount/currency.');
+    return failure(502, 'Invalid payment provider order response.');
+  }
+  return { ok: true, rzpOrderId: data.id, amountSubunits, currency };
 }
 
 /**
@@ -113,63 +134,47 @@ function verifyRazorpayWebhookSignature(rawBody, signature) {
  * Fetches payments for a Razorpay order to verify captured/failed status server-side.
  */
 async function checkRazorpayOrderStatus(order, paymentId) {
-  const env = getRazorpayEnvStatus();
-  const rzpOrderId = String(order?.gatewayOrderId || '').trim();
-  if (!env.razorpayConfigured || !rzpOrderId) {
-    return { verified: false, status: order?.status || 'pending' };
+  const id = String(order?.gatewayOrderId || '').trim();
+  if (!id) return { verified: false, status: order?.status || 'pending' };
+  const response = await requestOrders(orders => orders.fetchPayments(id));
+  if (!response.ok) return response;
+  const items = response.data?.items;
+  if (!Array.isArray(items)) return failure(502, 'Invalid payment provider status response.');
+  const payments = items.filter(p => p?.order_id === id)
+    .map(p => ({ id: p.id, status: p.status, amount: p.amount, currency: p.currency }));
+  const expectedSubunits = Math.round(Number(order.amount) * 100);
+  const captured = items.find(
+    (p) =>
+      p?.status === 'captured' && p.captured === true &&
+      p.id && (!paymentId || p.id === paymentId) &&
+      p.order_id === id && p.currency === order.currency &&
+      p.amount_refunded === 0 &&
+      Number(p?.amount) === expectedSubunits
+  );
+
+  if (captured) {
+    return {
+      verified: true, payments,
+      status: 'completed',
+      gatewayPaymentId: String(captured.id || ''),
+      paymentMethod: String(captured.method || 'razorpay_checkout'),
+    };
   }
 
-  try {
-    const res = await fetch(
-      `https://api.razorpay.com/v1/orders/${encodeURIComponent(rzpOrderId)}/payments`,
-      {
-        signal: AbortSignal.timeout(8000),
-        headers: {
-          Authorization: getRazorpayAuthHeader(),
-        },
-      }
-    );
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return { verified: false, status: order.status };
-    }
-
-    const items = Array.isArray(data?.items) ? data.items : [];
-    const expectedSubunits = Math.round(Number(order.amount) * 100);
-    const captured = items.find(
-      (p) =>
-        p?.status === 'captured' && p.captured === true &&
-        p.id && (!paymentId || p.id === paymentId) &&
-        p.order_id === rzpOrderId && p.currency === order.currency &&
-        p.amount_refunded === 0 &&
-        Number(p?.amount) === expectedSubunits
-    );
-
-    if (captured) {
-      return {
-        verified: true,
-        status: 'completed',
-        gatewayPaymentId: String(captured.id || ''),
-        paymentMethod: String(captured.method || 'razorpay_checkout'),
-      };
-    }
-
-    const failed = items.find((p) => p?.status === 'failed');
-    if (failed && !items.some((p) => ['created', 'authorized', 'captured'].includes(p?.status))) {
-      return {
-        verified: false,
-        status: 'failed',
-        failureReason: String(failed.error_description || failed.error_reason || 'Payment failed.'),
-      };
-    }
-
-    return { verified: false, status: order.status };
-  } catch {
-    return { verified: false, status: order.status };
+  const failed = items.find((p) => p?.status === 'failed');
+  if (failed && !items.some((p) => ['created', 'authorized', 'captured'].includes(p?.status))) {
+    return {
+      verified: false, payments,
+      status: 'failed',
+      failureReason: String(failed.error_description || failed.error_reason || 'Payment failed.'),
+    };
   }
+
+  return { verified: false, status: order.status, payments };
 }
 
 module.exports = {
+  providerConfigured,
   getRazorpayEnvStatus,
   createRazorpayOrder,
   verifyRazorpayPaymentSignature,

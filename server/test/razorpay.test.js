@@ -34,14 +34,18 @@ test('coin checkout only persists an order after Razorpay accepts it', async t =
   const router = require('../routes/coinRoutes');
   const post = router.stack.find(r => r.route?.path === '/orders' && r.route.methods.post);
   const handler = post.route.stack.at(-1).handle;
-  const req = { body: { packageId: id }, account: { id, role: 'user' } };
+  const req = { body: { packageId: id, amount: 1 }, account: { id, role: 'user' } };
   const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; } };
   let accepted = false;
-  const gateway = t.mock.method(global, 'fetch', async () => ({
-    ok: accepted, json: async () => accepted ? { id: 'order_mock', amount: 6900 } : {},
-  }));
+  const gateway = t.mock.fn(async payload => accepted
+    ? { id: 'order_mock', amount: payload.amount, currency: payload.currency }
+    : {});
+  t.mock.method(require('../utils/razorpayClient'), 'getOrders', () => ({ create: gateway }));
+  const key = process.env.RAZORPAY_KEY_ID;
+  delete process.env.RAZORPAY_KEY_ID;
   await handler(req, res);
-  assert.equal(res.code, 503);
+  assert.equal(res.code, 500);
+  process.env.RAZORPAY_KEY_ID = key;
   assert.equal(gateway.mock.callCount(), 0);
   config.razorpayConfigured = true;
   await handler(req, res);
@@ -53,6 +57,10 @@ test('coin checkout only persists an order after Razorpay accepts it', async t =
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, 'pending');
   assert.equal(res.body.razorpayOrderId, 'order_mock');
-  assert.equal(JSON.parse(gateway.mock.calls[1].arguments[1].body).amount, 6900);
+  assert.equal(res.body.order_id, 'order_mock');
+  assert.equal(res.body.amount, 6900);
+  assert.equal(res.body.key_id, key);
+  assert.equal(gateway.mock.calls[1].arguments[0].amount, 6900);
+  assert.equal(gateway.mock.calls[1].arguments[0].notes.order_id, rows[0].orderId);
   assert.doesNotMatch(JSON.stringify(res.body), /dummy-secret/);
 });

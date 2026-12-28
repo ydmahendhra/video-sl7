@@ -13,6 +13,9 @@ let inflightTotal = 0;
 function classifyRequestPriority(req) {
   const path = String(req.originalUrl || req.url || '').toLowerCase();
   if (
+    path.startsWith('/api/create-order') ||
+    path.startsWith('/api/verify-payment') ||
+    path.startsWith('/api/order-status/') ||
     path.startsWith('/api/coins/orders') ||
     path.startsWith('/api/coins/razorpay') ||
     path.startsWith('/api/coins/unlock') ||

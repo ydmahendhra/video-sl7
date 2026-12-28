@@ -14,7 +14,9 @@ test('capture, duplicate events, reversals and payment review', async t => {
   const payment = { id: 'pay_1', order_id: 'order_1', amount: 6900, currency: 'INR', captured: true,
     status: 'captured', amount_refunded: 0 };
   const gateway = { ...payment };
-  t.mock.method(global, 'fetch', async () => ({ ok: true, json: async () => ({ items: [gateway] }) }));
+  t.mock.method(require('../utils/razorpayClient'), 'getOrders', () => ({
+    fetchPayments: async () => ({ items: [gateway] }),
+  }));
   const { checkRazorpayOrderStatus } = require('../utils/razorpay');
   for (const mismatch of [{ amount: 690 }, { currency: 'USD' }, { id: 'pay_2' },
     { order_id: 'other' }, { captured: false }, { amount_refunded: 100 }, { status: 'authorized' }]) {
@@ -92,6 +94,15 @@ test('capture, duplicate events, reversals and payment review', async t => {
   assert.equal(order.status, 'completed');
   assert.deepEqual(ledger.map(x => x.coins), [65, 150]);
   assert.equal(plans.length, 1);
+  await verify('invalid');
+  assert.equal(res.code, 400);
+  await router.verifyPayment.at(-1)({
+    params: {}, account: { id: 'u' },
+    body: { razorpay_order_id: order.gatewayOrderId, razorpay_payment_id: payment.id,
+      razorpay_signature: sign(process.env.RAZORPAY_KEY_SECRET, 'order_1|pay_1') },
+  }, res);
+  assert.equal(res.body.verified, true);
+  assert.equal(ledger.length, 2);
   const refund = { id: 'rfnd_1', payment_id: 'pay_1', amount: 100, currency: 'INR', status: 'processed' };
   await webhook('refund.processed', { ...refund, currency: 'USD' });
   assert.equal(res.code, 400);
