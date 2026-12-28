@@ -1661,10 +1661,12 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                 No Donghua available yet. Create one using the form on the left.
               </div>
             ) : (
-              donghuaList.map((item) => (
+              <div className="catalogue">
+              <header><span>Series · Status · Episodes</span><span>Actions</span></header>
+              {donghuaList.map((item) => (
                 <div
                   key={item.slug}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-4 shadow-cardBlue"
+                  className="catalogue-row"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3.5">
                     <img
@@ -1697,21 +1699,22 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => startEditDonghua(item)}
+                      aria-label={`Edit ${item.title}`} onClick={() => startEditDonghua(item)}
                       className="rounded-lg border border-[#1C2640] bg-[#111624] p-2 text-[#8496B8] hover:text-[#1558C9]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteDonghua(item)}
+                      aria-label={`Delete ${item.title}`} onClick={() => handleDeleteDonghua(item)}
                       className="rounded-lg border border-[#1C2640] bg-[#111624] p-2 text-[#8496B8] hover:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
-              ))
+              ))}
+              </div>
             )}
           </div>
         </section>

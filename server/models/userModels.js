@@ -317,6 +317,7 @@ artistApplicationSchema.index({ userId: 1, status: 1 });
 
 const watchAnalyticsSessionSchema = new mongoose.Schema(
   {
+    deviceType: { type: String, default: 'Unknown' },
     playbackSessionId: { type: String, required: true, unique: true, trim: true, index: true },
     viewerKey: { type: String, required: true, trim: true, index: true },
     userId: { type: String, default: '', trim: true, index: true },

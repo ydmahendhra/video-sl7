@@ -399,9 +399,7 @@ router.get('/dashboard-analytics', async (req, res) => {
       latestPurchasesRaw,
       latestUnlocksRaw,
       latestCommentsRaw,
-      recentUsersForTrend,
-      recentUnlocksForTrend,
-      recentPurchasesForTrend,
+      weekly, loginTypes, sessionGroups,
     ] = await Promise.all([
       User.countDocuments(),
       User.countDocuments({ blocked: true }),
@@ -497,22 +495,29 @@ router.get('/dashboard-analytics', async (req, res) => {
         .limit(6)
         .select('authorName content targetType targetId createdAt')
         .lean(),
-      User.find({
-        createdAt: { $gte: start || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      })
-        .select('createdAt')
-        .lean(),
-      EpisodeUnlock.find({
-        unlockedAt: { $gte: start || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      })
-        .select('unlockedAt')
-        .lean(),
-      CoinPurchase.find({
-        status: 'completed',
-        createdAt: { $gte: start || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      })
-        .select('createdAt')
-        .lean(),
+      require('../utils/dashboardWeek')({ User, EpisodeUnlock, CoinPurchase, WatchAnalyticsSession }, end, resetAt),
+      User.aggregate([
+        { $match: dateFilter('createdAt') },
+        { $group: {
+          _id: { $cond: [
+            { $in: ['google', { $ifNull: ['$authProviders', []] }] },
+            { $cond: [{ $in: ['password', '$authProviders'] }, 'Both', 'Google'] },
+            'Password',
+          ] },
+          count: { $sum: 1 },
+        } },
+      ]),
+      WatchAnalyticsSession.aggregate([
+        { $match: dateFilter('startedAt') },
+        { $group: {
+          _id: {
+            day: { $isoDayOfWeek: { date: '$startedAt', timezone: 'Asia/Kolkata' } },
+            hour: { $hour: { date: '$startedAt', timezone: 'Asia/Kolkata' } },
+            device: { $ifNull: ['$deviceType', 'Unknown'] },
+          },
+          count: { $sum: 1 },
+        } },
+      ]),
     ]);
 
     const activeUsers = Math.max(0, totalUsers - blockedUsers);
@@ -571,25 +576,11 @@ router.get('/dashboard-analytics', async (req, res) => {
       : [];
     const purchaseUserMap = new Map(purchaseUsers.map((u) => [String(u._id), u]));
 
-    // 7-day trend buckets
-    const dayBuckets = new Map();
-    for (let i = 6; i >= 0; i -= 1) {
-      const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
-      const key = d.toISOString().slice(0, 10);
-      const label = d.toLocaleDateString('en-US', { weekday: 'short' });
-      dayBuckets.set(key, { key, label, registrations: 0, unlocks: 0, purchases: 0 });
-    }
-    for (const u of recentUsersForTrend) {
-      const k = new Date(u.createdAt).toISOString().slice(0, 10);
-      if (dayBuckets.has(k)) dayBuckets.get(k).registrations += 1;
-    }
-    for (const ul of recentUnlocksForTrend) {
-      const k = new Date(ul.unlockedAt).toISOString().slice(0, 10);
-      if (dayBuckets.has(k)) dayBuckets.get(k).unlocks += 1;
-    }
-    for (const p of recentPurchasesForTrend) {
-      const k = new Date(p.createdAt).toISOString().slice(0, 10);
-      if (dayBuckets.has(k)) dayBuckets.get(k).purchases += 1;
+    const devices = {};
+    const peakHours = Array(168).fill(0);
+    for (const { _id: { day, hour, device }, count } of sessionGroups) {
+      devices[device] = (devices[device] || 0) + count;
+      peakHours[(day - 1) * 24 + hour] += count;
     }
 
     const [
@@ -597,13 +588,12 @@ router.get('/dashboard-analytics', async (req, res) => {
       silverClaimUsersArr,
       goldPurchaseUsersArr,
       activeVisitorsArr,
-      newEpisodeViewsInPeriod,
     ] = await Promise.all([
       User.countDocuments({ role: 'artist' }),
       AdRewardSession.distinct('userId', { status: 'claimed', ...dateFilter('createdAt') }),
       CoinPurchase.distinct('userId', { status: 'completed', ...dateFilter('createdAt') }),
       WatchAnalyticsSession.distinct('viewerKey', dateFilter('startedAt')),
-      WatchAnalyticsSession.countDocuments(dateFilter('startedAt')),
+
     ]);
 
     res.json({
@@ -638,7 +628,7 @@ router.get('/dashboard-analytics', async (req, res) => {
         successfulPayments: completedPaymentsCount,
         failedPayments: failedPaymentsCount,
         cancelledPayments: cancelledPaymentsCount,
-        newEpisodeViewsInPeriod,
+        newEpisodeViewsInPeriod: peakHours.reduce((sum, n) => sum + n, 0),
         silverEarned,
         goldPurchased,
         coinsSpent,
@@ -663,7 +653,8 @@ router.get('/dashboard-analytics', async (req, res) => {
         },
         topGenres,
         topLanguages,
-        activityTrend: [...dayBuckets.values()],
+        ...weekly, peakHours, devices,
+        loginTypes: Object.fromEntries(loginTypes.map(r => [r._id, r.count])),
       },
       hotContent: {
         topDonghua: topDonghuaRaw.map((d) => ({

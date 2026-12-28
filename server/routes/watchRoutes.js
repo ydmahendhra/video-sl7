@@ -455,7 +455,12 @@ router.post('/track', optionalAuth, async (req, res) => {
           : Promise.resolve(true),
       ]);
 
+      const agent = req.headers?.['user-agent'] || '';
+      const deviceType = /android/i.test(agent) ? 'Android'
+        : /iphone|ipad|ipod/i.test(agent) ? 'iOS'
+        : /windows|macintosh|linux/i.test(agent) ? 'Desktop' : 'Other';
       session = await WatchAnalyticsSession.create({
+        deviceType,
         playbackSessionId: safeSessionId,
         viewerKey,
         userId: req.account?.id ? String(req.account.id) : '',

@@ -1,3 +1,4 @@
+import AdminInsights from './AdminInsights';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   RefreshCw,
@@ -497,6 +498,7 @@ export default function AdminDashboardTab({
         </div>
       </section>
 
+      <AdminInsights charts={charts} overview={ov} Donut={DonutChart}/>
       {/* 4. Analytics & Interactive Charts */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <DonutChart
