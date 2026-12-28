@@ -19,6 +19,7 @@ export function AuthProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [brandLogo, setBrandLogo] = useState(getInitialBrandLogo);
   const [adConfig, setAdConfig] = useState(null);
+  const [adAccountReady, setAdAccountReady] = useState(false);
 
   const refreshBranding = useCallback(async ({ force = false } = {}) => {
     try {
@@ -45,6 +46,7 @@ export function AuthProvider({ children }) {
       return null;
     } finally {
       setAuthLoading(false);
+      setAdAccountReady(true);
     }
   }, []);
 
@@ -59,7 +61,7 @@ export function AuthProvider({ children }) {
       .then((cfg) => {
         if (cfg) setAdConfig(cfg);
       })
-      .catch(() => {});
+      .catch(() => setAdConfig({}));
     return () => clearTimeout(authFallbackTimer);
   }, [refreshAuth, refreshBranding]);
 
@@ -87,8 +89,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const adEligibility = useMemo(
-    () => computeAdEligibility({ account, authLoading, adConfig }),
-    [account, authLoading, adConfig]
+    () => computeAdEligibility({ account, authLoading: authLoading || !adAccountReady, adConfig }),
+    [account, authLoading, adAccountReady, adConfig]
   );
 
   const value = useMemo(

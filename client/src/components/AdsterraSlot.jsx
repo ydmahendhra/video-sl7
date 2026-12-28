@@ -92,7 +92,18 @@ export function AdsterraUnit({
 
   const unit = ADSTERRA_UNITS[unitKey];
   const containerRef = useRef(null);
+  const [scale, setScale] = useState(1);
   const [visible, setVisible] = useState(immediate);
+
+  useEffect(() => {
+    if (!isAllowed || !unit || !containerRef.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width > 0) setScale(Math.min(1, width / unit.width));
+    });
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, [isAllowed, unit]);
 
   useEffect(() => {
     if (!isAllowed) return undefined;
@@ -119,7 +130,7 @@ export function AdsterraUnit({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [visible]);
+  }, [visible, isAllowed, immediate]);
 
   const srcDoc = useMemo(() => (unit && visible && isAllowed ? buildAdSrcDoc(unit) : ''), [unit, visible, isAllowed]);
 
@@ -136,8 +147,8 @@ export function AdsterraUnit({
         </span>
       )}
       <div
-        className="flex items-center justify-center overflow-hidden rounded-xl border border-[#1C2640]/80 bg-[#0B0E17]/80 shadow-cardBlue"
-        style={{ width: '100%', maxWidth: unit.width, height: unit.height }}
+        className="flex items-center justify-center overflow-hidden rounded-xl ring-1 ring-[#1C2640]/80 bg-[#0B0E17]/80 shadow-cardBlue"
+        style={{ width: '100%', maxWidth: unit.width, height: unit.height * scale }}
       >
         {visible ? (
           <iframe
@@ -148,8 +159,9 @@ export function AdsterraUnit({
             scrolling="no"
             loading={immediate ? 'eager' : 'lazy'}
             onLoad={() => onLoad?.()}
-            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
-            className="block max-w-full border-0 bg-transparent"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            style={{ transform: `scale(${scale})`, width: unit.width, height: unit.height, maxWidth: 'none' }}
+            className="block shrink-0 border-0 bg-transparent"
           />
         ) : (
           <div

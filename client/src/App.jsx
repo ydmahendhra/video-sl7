@@ -1,13 +1,13 @@
 import { Component, Suspense, lazy, useEffect } from 'react';
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AdminRoute, ArtistRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
 import HomePage from './pages/HomePage';
-import { initControlledAdPopupManager, updateAdManagerEligibility } from './utils/adManager';
+import SponsoredFeed from './components/SponsoredFeed';
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
@@ -33,16 +33,9 @@ function RouteLoader() {
 
 function ScrollToTop() {
   const { pathname } = useLocation();
-  const { adEligibility, adConfig } = useAuth();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
-  useEffect(() => {
-    updateAdManagerEligibility(adEligibility, adConfig);
-  }, [adEligibility, adConfig]);
-  useEffect(() => {
-    return initControlledAdPopupManager();
-  }, []);
   return null;
 }
 
@@ -401,6 +394,7 @@ export default function App() {
             </Suspense>
           </div>
 
+          {!pathname.startsWith('/watch/') && <SponsoredFeed />}
           {!adminView && <Footer />}
           {!adminView && <MobileBottomNav />}
         </div>

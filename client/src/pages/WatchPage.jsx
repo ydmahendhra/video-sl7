@@ -1,3 +1,4 @@
+import SponsoredFeed from '../components/SponsoredFeed';
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -54,10 +55,10 @@ export default function WatchPage({ isMovieMode = false }) {
     }
   }, []);
   useEffect(() => {
-    if (!adEligibility?.canShowBannerUnits) {
+    if (adEligibility?.subscriptionStatusResolved && !adEligibility.canShowPreRoll) {
       setPreRollCompleted(true);
     }
-  }, [adEligibility?.canShowBannerUnits]);
+  }, [adEligibility?.subscriptionStatusResolved, adEligibility?.canShowPreRoll]);
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(0);
 
@@ -824,11 +825,7 @@ export default function WatchPage({ isMovieMode = false }) {
           </div>
 
           {/* Eligible Sponsored Advertisement (below episode controls, hidden for Ad-Free subscribers) */}
-          {adEligibility?.canShowNativeBelowPlayer && (
-            <div className="mt-4 flex max-w-full justify-center overflow-hidden">
-              <AdsterraUnit unitKey="rect300x250" placement="native-player" />
-            </div>
-          )}
+          <SponsoredFeed />
 
           {/* Comments Section directly below the video player */}
           {commentTargetId && (
