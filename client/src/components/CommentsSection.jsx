@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -241,7 +241,7 @@ const CommentCard = memo(function CommentCard({
   );
 });
 
-export default function CommentsSection({ targetType, targetId, returnPath }) {
+export default function CommentsSection({ targetType, targetId, returnPath, middleSlot }) {
   const { account } = useAuth();
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -494,16 +494,18 @@ export default function CommentsSection({ targetType, targetId, returnPath }) {
         </div>
       ) : (
         <div className="space-y-3.5">
-          {comments.map((comment) => (
-            <CommentCard
-              key={comment.id}
-              comment={comment}
-              account={account}
-              onReplySubmit={handleReplySubmit}
-              onEditSubmit={handleEditSubmit}
-              onDelete={handleDelete}
-              busyId={busyId}
-            />
+          {comments.map((comment, index) => (
+            <Fragment key={comment.id}>
+              {comments.length >= 2 && index === Math.ceil(comments.length / 2) && middleSlot}
+              <CommentCard
+                comment={comment}
+                account={account}
+                onReplySubmit={handleReplySubmit}
+                onEditSubmit={handleEditSubmit}
+                onDelete={handleDelete}
+                busyId={busyId}
+              />
+            </Fragment>
           ))}
         </div>
       )}

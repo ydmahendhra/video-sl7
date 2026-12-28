@@ -121,7 +121,7 @@ export default function VideoPlayer({
     }
     function handleFsChange() {
       setIsFullscreen(
-        Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+        (document.fullscreenElement || document.webkitFullscreenElement) === wrapperRef.current && !!wrapperRef.current
       );
       syncViewport();
     }
@@ -149,54 +149,17 @@ export default function VideoPlayer({
     if (!el) return;
 
     const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
-    const isCoarsePointer =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches;
-
     if (!fsElement && !isFallbackFullscreen) {
-      // On mobile/touch devices, use CSS immersive fullscreen to avoid Android Chrome's
-      // native "Drag from top and swipe from left/right edge to exit full screen" toast.
-      if (isCoarsePointer) {
+      // Enter native fullscreen within the tap so Android can lock orientation.
+      const request = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (!request || (!document.fullscreenEnabled && !document.webkitFullscreenEnabled)) {
         setIsFallbackFullscreen(true);
         return;
       }
-
-      const canNativeFs =
-        Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
-        (typeof el.requestFullscreen === 'function' ||
-          typeof el.webkitRequestFullscreen === 'function');
-
-      if (!canNativeFs) {
+      try {
+        Promise.resolve(request.call(el)).catch(() => setIsFallbackFullscreen(true));
+      } catch {
         setIsFallbackFullscreen(true);
-        return;
-      }
-
-      if (el.requestFullscreen) {
-        try {
-          const maybePromise = el.requestFullscreen();
-          if (maybePromise && typeof maybePromise.catch === 'function') {
-            maybePromise.catch(() => setIsFallbackFullscreen(true));
-          }
-          setTimeout(() => {
-            if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
-              setIsFallbackFullscreen(true);
-            }
-          }, 180);
-        } catch {
-          setIsFallbackFullscreen(true);
-        }
-      } else if (el.webkitRequestFullscreen) {
-        try {
-          el.webkitRequestFullscreen();
-          setTimeout(() => {
-            if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
-              setIsFallbackFullscreen(true);
-            }
-          }, 180);
-        } catch {
-          setIsFallbackFullscreen(true);
-        }
       }
     } else if (isFallbackFullscreen) {
       setIsFallbackFullscreen(false);
@@ -232,27 +195,36 @@ export default function VideoPlayer({
     }
   }, []);
 
-  // Automatically lock to landscape on fullscreen entry and restore on exit
+  const [orientation, setOrientation] = useState('landscape');
   useEffect(() => {
-    if (activeFullscreen) {
-      document.body.style.overflow = 'hidden';
-      void lockOrientationSafe('landscape');
-    } else {
-      document.body.style.overflow = '';
+    if (!activeFullscreen) {
+      setOrientation('landscape');
       setFallbackLandscape(false);
-      unlockOrientationSafe();
+      return;
     }
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = previous;
+      unlockOrientationSafe();
     };
-  }, [activeFullscreen, lockOrientationSafe, unlockOrientationSafe]);
+  }, [activeFullscreen, unlockOrientationSafe]);
 
   useEffect(() => {
-    return () => {
-      unlockOrientationSafe();
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    };
-  }, [unlockOrientationSafe]);
+    if (!activeFullscreen) return;
+    let cancelled = false;
+    setFallbackLandscape(false);
+    lockOrientationSafe(orientation).then(locked => {
+      if (cancelled) return;
+      if (!locked) {
+        unlockOrientationSafe();
+        setFallbackLandscape(orientation === 'landscape' && window.matchMedia('(pointer: coarse)').matches);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [activeFullscreen, orientation, lockOrientationSafe, unlockOrientationSafe]);
+
+  useEffect(() => () => clearTimeout(hideTimerRef.current), []);
 
   const revealControls = useCallback(() => {
     setControlsVisible(true);
@@ -278,32 +250,11 @@ export default function VideoPlayer({
     revealControls();
   }, [activeFullscreen, fallbackLandscape, revealControls]);
 
-  async function handleManualRotate(e) {
-    e?.stopPropagation();
+  function handleManualRotate(e) {
+    e.stopPropagation();
     revealControls();
-
-    const currentlyLandscape =
-      viewport.w > viewport.h ||
-      fallbackLandscape ||
-      (typeof screen !== 'undefined' && screen.orientation?.type?.startsWith('landscape'));
-
-    if (!currentlyLandscape) {
-      if (!activeFullscreen) {
-        toggleFullscreen();
-      }
-      const locked = await lockOrientationSafe('landscape');
-      if (!locked) {
-        setFallbackLandscape(true);
-      } else {
-        setFallbackLandscape(false);
-      }
-    } else {
-      setFallbackLandscape(false);
-      const locked = await lockOrientationSafe('portrait');
-      if (!locked) {
-        unlockOrientationSafe();
-      }
-    }
+    if (!activeFullscreen) toggleFullscreen();
+    setOrientation(viewport.w > viewport.h || fallbackLandscape ? 'portrait' : 'landscape');
   }
 
   const resolvedDirectSources = useMemo(() => {
@@ -339,24 +290,6 @@ export default function VideoPlayer({
       activeProvider === 'direct' &&
       (extractGoogleDriveFileId(rawUrl) || videoId)
   );
-
-  if (isNativeDriveBranch) {
-    return (
-      <div className="w-full min-w-0">
-        <GoogleDrivePlayer
-          startRef={driveStartRef} preparing={preparingDrive}
-          key={episodeId}
-          sources={sources}
-          episodeId={episodeId}
-          videoUrl={rawUrl}
-          poster={poster}
-          initialTime={initialTime}
-          onProgress={resolvedOnProgress}
-          onEnded={onEnded}
-        />
-      </div>
-    );
-  }
 
   let playerElement = null;
 
@@ -461,6 +394,24 @@ export default function VideoPlayer({
     return undefined;
   }, [activeFullscreen, fallbackLandscape, screenFit, viewport.w, viewport.h]);
 
+  if (isNativeDriveBranch) {
+    return (
+      <div className="w-full min-w-0">
+        <GoogleDrivePlayer
+          startRef={driveStartRef} preparing={preparingDrive}
+          key={episodeId}
+          sources={sources}
+          episodeId={episodeId}
+          videoUrl={rawUrl}
+          poster={poster}
+          initialTime={initialTime}
+          onProgress={resolvedOnProgress}
+          onEnded={onEnded}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       ref={wrapperRef}
@@ -480,7 +431,7 @@ export default function VideoPlayer({
       <div
         className={
           activeFullscreen
-            ? 'relative overflow-hidden bg-black opacity-100'
+            ? 'relative shrink-0 overflow-hidden bg-black opacity-100'
             : 'video-wrapper'
         }
         style={fullscreenStageStyle}
@@ -501,11 +452,11 @@ export default function VideoPlayer({
           />
         )}
 
-        {/* Top-Right Screen Fit, Rotate Screen & Fullscreen Controls (auto-hide after 2.5s, tap to reveal) */}
+        {/* Keep controls reachable because taps inside the Rumble iframe cannot reveal them. */}
         {isPlayable && (
           <div
             className={`absolute right-2 top-2 z-[1010] flex items-center gap-1.5 transition-opacity duration-300 sm:right-3 sm:top-2.5 sm:gap-2 ${
-              controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
+              controlsVisible || activeProvider === 'rumble' ? 'opacity-100' : 'pointer-events-none opacity-0'
             }`}
           >
             <div className="relative">

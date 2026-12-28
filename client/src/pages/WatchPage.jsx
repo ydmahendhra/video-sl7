@@ -1,4 +1,3 @@
-import SponsoredFeed from '../components/SponsoredFeed';
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -824,12 +823,125 @@ export default function WatchPage({ isMovieMode = false }) {
             </div>
           </div>
 
-          {/* Eligible Sponsored Advertisement (below episode controls, hidden for Ad-Free subscribers) */}
-          <SponsoredFeed />
+          {adEligibility?.canShowNativeBelowPlayer && <ResponsiveAdBanner />}
 
-          {/* Comments Section directly below the video player */}
+          {/* Episode / Movie Parts List */}
+          {isMovieMode && movieParts.length > 0 && (
+            <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 font-display text-sm font-bold text-white">
+                  <ListVideo className="h-4 w-4 text-[#1558C9]" />
+                  Movie Playlist ({movieParts.length} Parts)
+                </h3>
+                <Link
+                  to={detailPath}
+                  className="text-xs font-semibold text-[#1558C9] hover:underline"
+                >
+                  All Details
+                </Link>
+              </div>
+              <div className="grid max-h-80 gap-2 sm:grid-cols-2 overflow-y-auto pr-1">
+                {movieParts.map((part) => {
+                  const isActive = part.partNumber === currentEpNum;
+                  return (
+                    <Link
+                      key={part.id || part.partNumber}
+                      aria-current={isActive ? 'page' : undefined}
+                      to={`/watch/movie/${item.id}/${part.partNumber}`}
+                      className={`flex min-h-12 min-w-0 items-center justify-between rounded-xl border px-3 py-2.5 text-xs transition ${
+                        isActive
+                          ? 'border-[#1558C9] bg-[#1558C9] font-semibold text-white'
+                          : 'border-[#1C2640] bg-[#111624] text-[#CBD5E8] hover:border-[#1558C9]/50 hover:bg-[#1558C9]/20'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 truncate pr-2">
+                        <span className={isActive ? 'font-bold text-[#D4FF24]' : 'font-bold text-[#1558C9]'}>
+                          PART {String(part.partNumber).padStart(2, '0')}
+                        </span>
+                        <span className={isActive ? 'mx-1.5 text-blue-200' : 'mx-1.5 text-[#6E7FA3]'}>
+                          •
+                        </span>
+                        <span className="truncate">{part.title}</span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!isMovieMode && (
+            <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 font-display text-sm font-bold text-white">
+                  <ListVideo className="h-4 w-4 text-[#1558C9]" />
+                  Episodes ({episodes.length})
+                </h3>
+                <Link
+                  to={detailPath}
+                  className="text-xs font-semibold text-[#1558C9] hover:underline"
+                >
+                  All Details
+                </Link>
+              </div>
+
+              {episodes.length === 0 ? (
+                <p className="text-xs text-[#8496B8]">No episodes published yet.</p>
+              ) : (
+                <div className="grid max-h-80 gap-2 sm:grid-cols-2 overflow-y-auto pr-1">
+                  {episodes.map((ep) => {
+                    const isActive = ep.episodeNumber === activeEpisodeMeta?.episodeNumber;
+                    return (
+                      <Link
+                        key={ep.id}
+                        aria-current={isActive ? 'page' : undefined}
+                        to={`/watch/${item.id}/${ep.episodeNumber}`}
+                        className={`flex min-h-12 min-w-0 items-center justify-between rounded-xl border px-3 py-2.5 text-xs transition ${
+                          isActive
+                            ? 'border-[#1558C9] bg-[#1558C9] font-semibold text-white'
+                            : 'border-[#1C2640] bg-[#111624] text-[#CBD5E8] hover:border-[#1558C9]/50 hover:bg-[#1558C9]/20'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1 truncate pr-2">
+                          <span className={isActive ? 'font-bold text-[#D4FF24]' : 'font-bold text-[#1558C9]'}>
+                            EP {ep.episodeNumber}
+                          </span>
+                          <span className={isActive ? 'mx-1.5 text-blue-200' : 'mx-1.5 text-[#6E7FA3]'}>
+                            •
+                          </span>
+                          <span className="truncate">{ep.title}</span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {ep.accessType === 'premium' && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                isActive
+                                  ? 'bg-white/15 text-[#D4FF24]'
+                                  : ep.coinType === 'silver'
+                                    ? 'bg-slate-300/15 text-slate-200'
+                                    : 'bg-amber-400/15 text-amber-300'
+                              }`}
+                            >
+                              <Coins className="h-3 w-3" />
+                              {ep.coinPrice || 10} {ep.coinType === 'silver' ? 'S' : 'G'}
+                            </span>
+                          )}
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {(isMovieMode ? movieParts.length : episodes.length) > 0 && (
+            <AdsterraUnit unitKey="rect300x250" className="my-6" />
+          )}
+
           {commentTargetId && (
             <CommentsSection
+              middleSlot={<ResponsiveAdBanner />}
               targetType={commentTargetType}
               targetId={commentTargetId}
               returnPath={currentWatchPath}
@@ -837,7 +949,7 @@ export default function WatchPage({ isMovieMode = false }) {
           )}
         </div>
 
-        {/* Right: Donghua Info + Episode Selector */}
+        {/* Right: Donghua Info */}
         <aside className="space-y-6 lg:col-span-4">
           {/* Info Card */}
           <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
@@ -895,125 +1007,14 @@ export default function WatchPage({ isMovieMode = false }) {
             </p>
           </div>
 
-          {/* Episode / Movie Parts List */}
-          {isMovieMode && movieParts.length > 0 && (
-            <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="flex items-center gap-2 font-display text-sm font-bold text-white">
-                  <ListVideo className="h-4 w-4 text-[#1558C9]" />
-                  Movie Playlist ({movieParts.length} Parts)
-                </h3>
-                <Link
-                  to={detailPath}
-                  className="text-xs font-semibold text-[#1558C9] hover:underline"
-                >
-                  All Details
-                </Link>
-              </div>
-              <div className="max-h-[380px] space-y-2 overflow-y-auto pr-1">
-                {movieParts.map((part) => {
-                  const isActive = part.partNumber === currentEpNum;
-                  return (
-                    <Link
-                      key={part.id || part.partNumber}
-                      to={`/watch/movie/${item.id}/${part.partNumber}`}
-                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition ${
-                        isActive
-                          ? 'border-[#1558C9] bg-[#1558C9] font-semibold text-white'
-                          : 'border-[#1C2640] bg-[#111624] text-[#CBD5E8] hover:border-[#1558C9]/50 hover:bg-[#1558C9]/20'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1 pr-2">
-                        <span className={isActive ? 'font-bold text-[#D4FF24]' : 'font-bold text-[#1558C9]'}>
-                          PART {String(part.partNumber).padStart(2, '0')}
-                        </span>
-                        <span className={isActive ? 'mx-1.5 text-blue-200' : 'mx-1.5 text-[#6E7FA3]'}>
-                          •
-                        </span>
-                        <span className="truncate">{part.title}</span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {!isMovieMode && (
-            <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="flex items-center gap-2 font-display text-sm font-bold text-white">
-                  <ListVideo className="h-4 w-4 text-[#1558C9]" />
-                  Episodes ({episodes.length})
-                </h3>
-                <Link
-                  to={detailPath}
-                  className="text-xs font-semibold text-[#1558C9] hover:underline"
-                >
-                  All Details
-                </Link>
-              </div>
-
-              {episodes.length === 0 ? (
-                <p className="text-xs text-[#8496B8]">No episodes published yet.</p>
-              ) : (
-                <div className="max-h-[380px] space-y-2 overflow-y-auto pr-1">
-                  {episodes.map((ep) => {
-                    const isActive = ep.episodeNumber === activeEpisodeMeta?.episodeNumber;
-                    return (
-                      <Link
-                        key={ep.id}
-                        to={`/watch/${item.id}/${ep.episodeNumber}`}
-                        className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition ${
-                          isActive
-                            ? 'border-[#1558C9] bg-[#1558C9] font-semibold text-white'
-                            : 'border-[#1C2640] bg-[#111624] text-[#CBD5E8] hover:border-[#1558C9]/50 hover:bg-[#1558C9]/20'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1 pr-2">
-                          <span className={isActive ? 'font-bold text-[#D4FF24]' : 'font-bold text-[#1558C9]'}>
-                            EP {ep.episodeNumber}
-                          </span>
-                          <span className={isActive ? 'mx-1.5 text-blue-200' : 'mx-1.5 text-[#6E7FA3]'}>
-                            •
-                          </span>
-                          <span className="truncate">{ep.title}</span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {ep.accessType === 'premium' && (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                                isActive
-                                  ? 'bg-white/15 text-[#D4FF24]'
-                                  : ep.coinType === 'silver'
-                                    ? 'bg-slate-300/15 text-slate-200'
-                                    : 'bg-amber-400/15 text-amber-300'
-                              }`}
-                            >
-                              <Coins className="h-3 w-3" />
-                              {ep.coinPrice || 10} {ep.coinType === 'silver' ? 'S' : 'G'}
-                            </span>
-                          )}
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Sidebar Ads (non-intrusive, balanced with left column height) */}
-          <div className="flex flex-col items-center gap-6 pt-2">
+          <div className="hidden flex-col items-center gap-6 pt-2 lg:flex">
             <AdsterraUnit unitKey="rect300x250" />
             <AdsterraUnit unitKey="sky160x300" className="hidden lg:flex xl:hidden" />
             <AdsterraUnit unitKey="sky160x600" className="hidden xl:flex" />
           </div>
         </aside>
       </div>
-
-      {/* Responsive Banner Between Player/Comments & Related */}
-      <ResponsiveAdBanner className="mt-10" />
 
       {/* Related Section */}
       {related.length > 0 && (
