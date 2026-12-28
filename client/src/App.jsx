@@ -7,7 +7,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
 import HomePage from './pages/HomePage';
-import SponsoredFeed from './components/SponsoredFeed';
+import SponsoredFeed, { PageAdBoundary } from './components/SponsoredFeed';
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
@@ -146,6 +146,7 @@ export default function App() {
     <AppErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
+        <PageAdBoundary>
         <div className={`flex min-h-screen flex-col bg-[#030407] text-[#F1F5FF] ${adminView ? '' : 'pb-20 md:pb-24'}`}>
           <ScrollToTop />
           {!adminView && <Navbar />}
@@ -398,6 +399,7 @@ export default function App() {
           {!adminView && <Footer />}
           {!adminView && <MobileBottomNav />}
         </div>
+        </PageAdBoundary>
         </AuthProvider>
       </ThemeProvider>
     </AppErrorBoundary>

@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { isPublicAdRoute, reservePopup } from '../utils/adManager';
+import { isPublicAdRoute, installPageAds, requiresCleanPage } from '../utils/adManager';
 
 const nativeKey = '56702c2024f3fe46113ca17d956a9f8f';
 const native = `<script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/${nativeKey}"></script>
 <div id="container-${nativeKey}"></div>`;
-const popup = '<script data-cfasync="false" src="https://abscloud.org/1/43e575c65cb1256477603ae0c3b5236d"></script>';
-const social = '<script data-cfasync="false" src="https://bauval.org/14/4188b54c53702d4f6082b4d7ff585daa"></script>';
-
 function AdFrame({ title, tags }) {
   const frame = useRef(null);
   const [height, setHeight] = useState(0);
@@ -48,27 +45,27 @@ function AdFrame({ title, tags }) {
   </div>;
 }
 
-function EligibleFeed({ showNative, showSocial, showPopup, hours }) {
-  const [armed, setArmed] = useState(null);
-  const reserved = useRef(false);
+export function PageAdBoundary({ children }) {
+  const { pathname } = useLocation();
+  const { adEligibility: ads, adConfig } = useAuth();
+  const enabled = Boolean(adConfig && isPublicAdRoute(pathname) && ads.canShowGeneralAds);
+  const social = enabled && ads.canShowSocialBar;
+  const popunder = enabled && ads.canShowPopunder;
+  const reset = requiresCleanPage(social, popunder);
   useEffect(() => {
-    if (showPopup && !reserved.current) reserved.current = reservePopup(hours);
-    setArmed(reserved.current);
-  }, [showPopup, hours]);
-  if (armed === null) return null;
-  const extra = showPopup && armed ? popup : '';
-  return <>
-    {showNative && <AdFrame title="Sponsored recommendations" tags={native + extra} />}
-    {showSocial && <AdFrame title="Sponsored social bar" tags={social + (showNative ? '' : extra)} />}
-  </>;
+    if (reset) {
+      window.location.reload();
+      return;
+    }
+    installPageAds(social, popunder, adConfig?.popunderIntervalHours);
+  }, [pathname, social, popunder, adConfig, reset]);
+  return reset ? null : children;
 }
 
 export default function SponsoredFeed() {
   const { pathname } = useLocation();
   const { adEligibility: ads, adConfig } = useAuth();
   if (!adConfig || !isPublicAdRoute(pathname) || !ads.canShowGeneralAds) return null;
-  const belowPlayer = pathname.startsWith('/watch/');
-  return <EligibleFeed showNative={belowPlayer ? ads.canShowNativeBelowPlayer : ads.canShowBannerUnits}
-    showSocial={ads.canShowSocialBar} showPopup={ads.canShowPopunder}
-    hours={adConfig?.popunderIntervalHours} />;
+  const show = pathname.startsWith('/watch/') ? ads.canShowNativeBelowPlayer : ads.canShowBannerUnits;
+  return show ? <AdFrame title="Sponsored recommendations" tags={native} /> : null;
 }
