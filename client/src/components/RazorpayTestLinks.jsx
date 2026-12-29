@@ -1,11 +1,16 @@
 import { ExternalLink } from 'lucide-react';
 
 // Dashboard-created sandbox links have no wallet order or user binding.
-const testLinks = [
+export const testLinks = [
   [29, 'https://rzp.io/rzp/sABDzHpp'],
   [69, 'https://rzp.io/rzp/LJZTL9Re'],
   [99, 'https://rzp.io/rzp/LNjW9pKB'],
 ];
+
+export function getRazorpayTestLink(priceInr, country = 'IN') {
+  if (country !== 'IN') return null;
+  return testLinks.find(([amount]) => amount === Number(priceInr))?.[1] || null;
+}
 
 export default function RazorpayTestLinks() {
   return (
@@ -16,7 +21,7 @@ export default function RazorpayTestLinks() {
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {testLinks.map(([amount, url]) => (
-          <a key={amount} href={url} target="_blank" rel="noopener noreferrer"
+          <a key={amount} href={url} rel="noreferrer"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-300 px-3 py-3 text-sm font-bold text-slate-950 hover:bg-amber-200 focus-visible:outline focus-visible:outline-offset-4">
             Test ₹{amount} <ExternalLink aria-hidden="true" size={16} />
           </a>
