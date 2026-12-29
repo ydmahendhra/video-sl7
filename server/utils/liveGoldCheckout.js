@@ -310,4 +310,10 @@ async function inspectPagePayment(req, res) {
   } catch { return res.status(503).json({ error: 'Razorpay live payment lookup failed.' }); }
 }
 
-module.exports = { PROVIDER, accessMode, pageReadiness, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };
+async function reconcilePagePayment(req, res) {
+  const c = configuration();
+  if (!c) return res.status(503).json({ error: 'Live verification credentials are not configured.' });
+  return page.reconcile(req, res, c, gateway);
+}
+
+module.exports = { reconcilePagePayment, PROVIDER, accessMode, pageReadiness, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };
