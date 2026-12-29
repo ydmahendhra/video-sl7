@@ -1518,6 +1518,7 @@ router.post('/orders', requireAuth, createOrder);
 router.get('/live-gold-test', requireAuth, liveGoldTest.status);
 router.post('/live-gold-test/start', requireAuth, csrfOriginGuard, liveGoldTest.start);
 router.get('/live-gold-test/inspect/:paymentId', requireAuth, requirePermission('payments'), liveGoldTest.inspectPagePayment);
+router.post('/live-gold-test/reconcile/:orderId', requireAuth, requirePermission('payments'), csrfOriginGuard, liveGoldTest.reconcilePagePayment);
 
 /**
  * POST /api/coins/orders/:orderId/verify
