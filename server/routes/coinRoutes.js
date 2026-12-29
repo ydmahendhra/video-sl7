@@ -8,7 +8,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
-const { requireAuth, resolveAccountFromReq } = require('../middleware/auth');
+const { requireAuth, requirePermission, resolveAccountFromReq } = require('../middleware/auth');
 const { publicApiCache } = require('../utils/cache');
 const {
   getRazorpayEnvStatus,
@@ -1517,6 +1517,7 @@ router.post('/orders', requireAuth, createOrder);
 // Only an explicitly designated authenticated tester can reserve this fixed link.
 router.get('/live-gold-test', requireAuth, liveGoldTest.status);
 router.post('/live-gold-test/start', requireAuth, csrfOriginGuard, liveGoldTest.start);
+router.get('/live-gold-test/inspect/:paymentId', requireAuth, requirePermission('payments'), liveGoldTest.inspectPagePayment);
 
 /**
  * POST /api/coins/orders/:orderId/verify

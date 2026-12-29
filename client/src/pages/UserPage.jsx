@@ -44,6 +44,65 @@ export default function UserPage() {
   const [packages, setPackages] = useState([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState('');
+  const [paymentReady, setPaymentReady] = useState(false);
+
+  useEffect(() => {
+    let disposed = false;
+    async function check() {
+      try {
+        const status = await api.getLiveGoldTest();
+        if (!disposed) setPaymentReady(Boolean(status.eligible && status.page && status.repeatable && !status.demo));
+      } catch { if (!disposed) setPaymentReady(false); }
+    }
+    check();
+    return () => { disposed = true; };
+  }, [account?.id]);
+
+  // The hosted page returns here; only the server can mark the purchase paid.
+  // Refresh on focus too, so going back from UPI or another tab updates the wallet.
+  useEffect(() => {
+    if (!account?.id) return;
+    let disposed = false, busy = false;
+    const refresh = async () => {
+      if (busy || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        const fresh = await api.getCoinWallet();
+        if (!disposed) setWallet(fresh);
+      } catch { /* retry on next focus / poll */ }
+      finally { busy = false; }
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const poll = activeCoinFocus === 'gold' ? setInterval(refresh, 5000) : null;
+    const stop = poll ? setTimeout(() => clearInterval(poll), 90000) : null;
+    return () => {
+      disposed = true;
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      if (poll) clearInterval(poll);
+      if (stop) clearTimeout(stop);
+    };
+  }, [account?.id, activeCoinFocus]);
+
+  async function handleGoldPurchase() {
+    if (paymentBusy) return;
+    setPaymentBusy(true);
+    setPaymentMessage('');
+    try {
+      const order = await api.startLiveGoldTest();
+      if (order.demo || !order.page || !order.orderId || !order.checkoutUrl) throw Error('Verified checkout is not available yet.');
+      const url = new URL(order.checkoutUrl);
+      if (url.protocol !== 'https:' || url.hostname !== 'pages.razorpay.com' || url.pathname !== '/pl_UHuBupX74Aonba/view' || url.searchParams.get('order_reference') !== order.orderId
+        || url.username || url.password || url.port) throw Error('Invalid checkout destination.');
+      window.location.assign(url.href);
+    } catch (err) {
+      setPaymentMessage(err.message || 'Unable to prepare checkout.');
+      setPaymentBusy(false);
+    }
+  }
   useEffect(() => {
     if (!account) return;
     setDisplayName(account.displayName || '');
@@ -410,7 +469,7 @@ export default function UserPage() {
             </div>
 
             <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
-              ₹29 Payment Page redirect demo only. Do not pay: automatic coin credit is not configured. The ₹69 and ₹99 links remain sandbox.
+              {paymentMessage || (paymentReady ? '₹29: Gold Coins are credited after payment is verified. ₹69 and ₹99 remain sandbox.' : '₹29 verified checkout is temporarily unavailable. Please do not pay using an old link. ₹69 and ₹99 remain sandbox.')}
             </p>
             {packages.length === 0 ? (
               <p className="mt-4 text-xs text-[#8496B8]">
@@ -419,7 +478,7 @@ export default function UserPage() {
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
-                  const isPageDemo29 = Number(pkg.priceInr) === 29;
+                  const isLive29 = Number(pkg.priceInr) === 29;
                   const paymentLink = getProfilePaymentLink(pkg.priceInr);
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
@@ -617,11 +676,11 @@ export default function UserPage() {
                           isLight ? 'border-[#E2E8F0]' : 'border-white/10'
                         }`}
                       >
-                        {paymentLink ? (
+                        {isLive29 ? (
+                          <button type="button" onClick={handleGoldPurchase} disabled={paymentBusy || !paymentReady}
+                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-60">{paymentBusy ? 'Preparing...' : 'Buy Now'}</button>
+                        ) : paymentLink ? (
                           <a href={paymentLink} rel="noreferrer"
-                            onClick={isPageDemo29 ? (event) => {
-                              if (!window.confirm('Open the ₹29 Razorpay Payment Page for a redirect check only? Do not pay: automatic coin credit is not configured.')) event.preventDefault();
-                            } : undefined}
                             className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95">Buy Now</a>
                         ) : (
                           <Link to="/coins"

@@ -2,6 +2,7 @@
 // Keep the previous fixed-link implementation for already-issued legacy orders.
 const crypto = require('crypto');
 const legacy = require('./liveGoldTest');
+const page = require('./liveGoldPage');
 const { getUserModels } = require('../models/userModels');
 const { creditUserCoins } = require('./coinService');
 const { connectDatabases } = require('../config/db');
@@ -10,8 +11,6 @@ const PROVIDER = legacy.PROVIDER;
 const PREFIX = 'LIVE29D-';
 const AMOUNT = 2900;
 const GOLD = 50;
-// Reusable Payment Page: navigation-only demo; never creates a redeemable order.
-const PAGE_DEMO_URL = 'https://rzp.io/rzp/donghuatamil-50-gold-coins';
 const isRef = value => /^LIVE29D-[a-f0-9]{24}$/.test(value || '');
 const isLinkId = v => /^plink_[A-Za-z0-9]+$/.test(v || '');
 const isPaymentId = v => /^pay_[A-Za-z0-9]+$/.test(v || '');
@@ -39,11 +38,6 @@ function authorized(c, account) {
 }
 function pageDemoMode(env = process.env) {
   return String(env.RAZORPAY_LIVE_TEST_ACCESS || '').trim() === 'page-demo';
-}
-function pageDemoAuthorized(account, env = process.env) {
-  return pageDemoMode(env) && env.VERCEL_ENV === 'production' &&
-    env.RAZORPAY_LIVE_TEST_ENABLED === 'true' && account?.role === 'user' &&
-    isUserId(String(account.id));
 }
 function usesDynamic(env = process.env) { return Boolean(env.RAZORPAY_LIVE_TEST_ACCESS?.trim()); }
 function safeCheckoutUrl(raw) {
@@ -93,11 +87,10 @@ const latest = (CoinPurchase, userId) => CoinPurchase.findOne({
 }).sort({ createdAt: -1, _id: -1 }).lean();
 
 async function status(req, res) {
+  if (process.env.RAZORPAY_LIVE_TEST_ACCESS?.trim() === 'page') return page.status(req, res, configuration());
   if (pageDemoMode()) {
     res.set('Cache-Control', 'private, no-store');
-    return res.json(pageDemoAuthorized(req.account)
-      ? { eligible: true, demo: true, repeatable: false, status: 'available' }
-      : { eligible: false });
+    return res.json({ eligible: false });
   }
   if (!usesDynamic()) return legacy.status(req, res);
   res.set('Cache-Control', 'private, no-store');
@@ -130,10 +123,10 @@ async function complete(order, link, p) {
 }
 
 async function start(req, res) {
+  if (process.env.RAZORPAY_LIVE_TEST_ACCESS?.trim() === 'page') return page.start(req, res, configuration());
   if (pageDemoMode()) {
     res.set('Cache-Control', 'private, no-store');
-    if (!pageDemoAuthorized(req.account)) return res.status(403).json({ error: 'Payment Page demo is not enabled or you are not signed in.' });
-    return res.json({ checkoutUrl: PAGE_DEMO_URL, demo: true, status: 'available' });
+    return res.status(403).json({ error: 'Redirect-only payments are disabled; verified checkout must be configured.' });
   }
   if (!usesDynamic()) return legacy.start(req, res);
   res.set('Cache-Control', 'private, no-store');
@@ -209,9 +202,10 @@ async function webhook(req, res) {
   }
   try {
     const event = JSON.parse(req.body.toString('utf8'));
+    if (event.account_id !== c.accountId) return res.status(403).json({ error: 'Merchant mismatch.' });
+    if (['payment.captured', 'order.paid'].includes(event.event)) return await page.handleVerifiedEvent(event, res, c, gateway);
     const link = event.payload?.payment_link?.entity;
     if (!isRef(link?.reference_id)) return legacy.webhook(req, res);
-    if (event.account_id !== c.accountId) return res.status(403).json({ error: 'Merchant mismatch.' });
     if (event.event !== 'payment_link.paid') return res.json({ received: true, ignored: true });
     const p = event.payload?.payment?.entity;
     if (!isLinkId(link.id) || !isPaymentId(p?.id) || link.status !== 'paid' || link.amount !== AMOUNT ||
@@ -242,4 +236,32 @@ async function webhook(req, res) {
   } catch { return res.status(503).json({ error: 'Payment verification failed; retry delivery.' }); }
 }
 
-module.exports = { PROVIDER, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook };
+// Read-only operator diagnostics. No payment creation, capture, credit or PII.
+async function inspectPagePayment(req, res) {
+  res.set('Cache-Control', 'private, no-store');
+  const c = configuration();
+  const id = req.params.paymentId;
+  if (!c) return res.status(503).json({ error: 'Live verification credentials are not configured.' });
+  if (!isPaymentId(id)) return res.status(400).json({ error: 'Invalid payment ID.' });
+  try {
+    const p = await gateway('payments/' + id, c);
+    if (p.id !== id || !/^order_[A-Za-z0-9]+$/.test(p.order_id || '')) {
+      return res.status(409).json({ error: 'Payment/order mismatch.' });
+    }
+    const o = await gateway('orders/' + p.order_id, c);
+    if (o.id !== p.order_id) return res.status(409).json({ error: 'Payment/order mismatch.' });
+    return res.json({
+      exactCapturedAmount: p.status === 'captured' && p.captured === true &&
+        p.amount === AMOUNT && p.currency === 'INR' && p.amount_refunded === 0 &&
+        o.status === 'paid' && o.amount === AMOUNT && o.amount_paid === AMOUNT &&
+        o.amount_due === 0 && o.currency === 'INR',
+      paymentPageIdPresent: Boolean(p.payment_page_id),
+      orderPageIdPresent: Boolean(o.payment_page_id),
+      expectedPageIdMatched: [p.payment_page_id, o.payment_page_id].some(v => v === page.PAGE_ID) &&
+        [p.payment_page_id, o.payment_page_id].filter(Boolean).every(v => v === page.PAGE_ID),
+      validWebsiteReferencePresent: Boolean(page.reference(p, o)),
+    });
+  } catch { return res.status(503).json({ error: 'Razorpay live payment lookup failed.' }); }
+}
+
+module.exports = { PROVIDER, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };

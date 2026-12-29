@@ -1,0 +1,72 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+
+test('hosted page: orders uniquely mapped to authenticated users, fail closed, signed capture is atomic and idempotent', async t => {
+  const env = process.env;
+  process.env = { ...env, VERCEL_ENV: 'production', RAZORPAY_LIVE_TEST_ENABLED: 'true',
+    RAZORPAY_LIVE_TEST_ACCESS: 'page', RAZORPAY_LIVE_PAGE_READY: 'true',
+    RAZORPAY_LIVE_TEST_ACCOUNT_ID: 'acc_mock', RAZORPAY_LIVE_TEST_KEY_ID: 'rzp_live_mock',
+    RAZORPAY_LIVE_TEST_KEY_SECRET: 'key', RAZORPAY_LIVE_TEST_WEBHOOK_SECRET: 'hook', RAZORPAY_WEBHOOK_SECRET: 'other' };
+  t.after(() => { process.env = env; });
+  const users = ['123456789012345678901234','223456789012345678901234','323456789012345678901234'];
+  const orders = new Map(), actual = new Map(), balances = new Map(users.map(id=>[id,{ goldBalance:0, coinBalance:0, totalGoldPurchased:0 }])), ledger=[];
+  const session = {};
+  const matches = (o, q) => Object.entries(q).every(([k,v]) => k === 'refunds.paymentId' ? true :
+    v instanceof RegExp ? v.test(o[k]) : v?.$in ? v.$in.includes(o[k]) : o[k] === v);
+  const query = rows => ({sort(){return this;}, lean:async()=>rows.at(-1) ? {...rows.at(-1)} : null});
+  const Purchase = {
+    db:{transaction:fn=>fn(session)},
+    create:async doc=>{const o={...doc,_id:doc.orderId,gatewayOrderId:'',gatewayPaymentId:'',createdAt:new Date()}; orders.set(o._id,o);return o;},
+    findOne:q=>query([...orders.values()].filter(o=>matches(o,q))),
+    findById:id=>query([orders.get(id)]),
+    findOneAndUpdate:async(q,{$set},opts)=>{assert.equal(opts.session,session);const o=[...orders.values()].find(o=>matches(o,q));if(!o)return null;return Object.assign(o,$set);}
+  };
+  t.mock.method(require('../models/userModels'),'getUserModels',()=>({CoinPurchase:Purchase,
+    User:{findById:id=>({select(){return this;},session(){return this;},lean:async()=>balances.get(id)}),
+      findByIdAndUpdate:async(id,{$inc},opts)=>{assert.equal(opts.session,session);const u=balances.get(id);for(const [k,v] of Object.entries($inc))u[k]=(u[k]||0)+v;return u;}},
+    CoinTransaction:{create:async(rows,opts)=>{assert.equal(opts.session,session);ledger.push(...rows);return rows;}}
+  }));
+  t.mock.method(require('../config/db'),'connectDatabases',async()=>{});
+  t.mock.method(global,'fetch',async(url,opts)=>{assert.equal(opts.headers.Authorization,'Basic '+Buffer.from('rzp_live_mock:key').toString('base64'));const v=actual.get(url.split('/').at(-1));return {ok:!!v,json:async()=>structuredClone(v)};});
+  const service=require('../utils/liveGoldCheckout');
+  const page=require('../utils/liveGoldPage');
+  const response=()=>({code:200,set(){},status(n){this.code=n;return this;},json(body){this.body=body;return this;}});
+  const start=async(id)=>{const res=response();await service.start({account:id?{id,role:'user'}:undefined,body:{userId:users[2],amount:1}},res);return res;};
+  assert.equal((await start()).code,403);
+  process.env.RAZORPAY_LIVE_PAGE_READY='false';
+  assert.equal((await start(users[0])).code,403);
+  process.env.RAZORPAY_LIVE_PAGE_READY='true';
+  const checkouts=await Promise.all([...users,users[0]].map(start));
+  assert.equal(orders.size,4);
+  assert.equal(new Set(checkouts.map(r=>r.body.orderId)).size,4);
+  checkouts.forEach((r,i)=>{assert.equal(r.code,200);const url=new URL(r.body.checkoutUrl);assert.equal(url.pathname,'/'+page.PAGE_ID+'/view');assert.equal(url.searchParams.get(page.FIELD),r.body.orderId);assert.equal(orders.get(r.body.orderId).userId,users[i%3]);});
+  const events=checkouts.map((r,i)=>{
+    const p={id:'pay_mock'+i,order_id:'order_mock'+i,amount:2900,currency:'INR',status:'captured',captured:true,amount_refunded:0,created_at:Math.floor(Date.now()/1000),payment_page_id:page.PAGE_ID,notes:{[page.FIELD]:r.body.orderId}};
+    const o={id:p.order_id,amount:2900,amount_paid:2900,amount_due:0,currency:'INR',status:'paid',notes:{[page.FIELD]:r.body.orderId}};
+    actual.set(p.id,p);actual.set(o.id,o);
+    return {event:i%2?'order.paid':'payment.captured',account_id:'acc_mock',payload:{payment:{entity:structuredClone(p)},order:{entity:structuredClone(o)}}};
+  });
+  async function send(event,key='hook'){const raw=Buffer.from(JSON.stringify(event));const res=response();await service.webhook({body:raw,headers:{'x-razorpay-signature':crypto.createHmac('sha256',key).update(raw).digest('hex')}},res);return res;}
+  assert.equal((await send(events[0],'wrong')).code,401);
+  assert.equal((await send({...events[0],account_id:'acc_other'})).code,403);
+  const unbound=structuredClone(events[0]);unbound.payload.payment.entity.notes={};unbound.payload.order.entity.notes={};assert.equal((await send(unbound)).code,409);
+  const diagnostic = response();
+  await service.inspectPagePayment({params:{paymentId:'pay_mock0'}},diagnostic);
+  assert.deepEqual(diagnostic.body,{exactCapturedAmount:true,paymentPageIdPresent:true,orderPageIdPresent:false,expectedPageIdMatched:true,validWebsiteReferencePresent:true});
+  assert.equal(ledger.length,0);
+  const p=actual.get('pay_mock0');
+  delete p.payment_page_id;assert.equal((await send(events[0])).code,409);
+  p.payment_page_id='pl_wrong';assert.equal((await send(events[0])).code,409);
+  p.payment_page_id=page.PAGE_ID;p.amount=100;assert.equal((await send(events[0])).code,409);
+  p.amount=2900;p.amount_refunded=1;assert.equal((await send(events[0])).code,409);
+  p.amount_refunded=0;p.notes[page.FIELD]=checkouts[1].body.orderId;assert.equal((await send(events[0])).code,409);
+  p.notes[page.FIELD]=checkouts[0].body.orderId;
+  assert.equal(ledger.length,0);
+  for(const e of [...events,events[0]])assert.equal((await send(e)).body.completed,true);
+  assert.deepEqual(users.map(id=>balances.get(id).goldBalance),[100,50,50]);assert.equal(ledger.length,4);
+  process.env.RAZORPAY_LIVE_PAGE_READY='false';
+  assert.equal((await start(users[0])).code,403);
+  assert.equal((await send(events[1])).body.completed,true);
+  assert.equal(ledger.length,4);
+});
