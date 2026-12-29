@@ -62,6 +62,98 @@ async function status(req, res, c) {
     return res.json({ eligible: true, page: true, repeatable: true, status: order?.status || 'available' });
   } catch { return res.status(503).json({ error: 'Unable to check payment.' }); }
 }
+// A single merchant-wide, bounded reconciliation scan is shared by all Vercel
+// instances. Only a logged-in user with a pending checkout can trigger it.
+// No client-supplied payment ID, user ID, amount, or order reference is used.
+const RECOVERY_PAGE_SIZE = 20;
+const RECOVERY_WINDOW_MS = 7 * 86400000;
+const pendingFilter = () => ({
+  gatewayProvider: PROVIDER, orderId: /^LIVE29P-/, status: { $in: ['pending', 'processing', 'expired'] },
+  gatewayPaymentId: '', createdAt: { $gte: new Date(Date.now() - RECOVERY_WINDOW_MS) },
+});
+function possibleCapture(p) {
+  return Boolean(isPaymentId(p?.id) && isOrderId(p.order_id) && p.status === 'captured' &&
+    p.captured === true && p.amount === AMOUNT && p.currency === 'INR' &&
+    p.amount_refunded === 0 && Number.isSafeInteger(p.created_at) &&
+    (!p.payment_page_id || p.payment_page_id === PAGE_ID));
+}
+async function recoverCandidate(p, c, gateway, CoinPurchase, signal) {
+  if (!possibleCapture(p)) return;
+  let ref = reference(p, null), purchase;
+  if (p.notes?.[FIELD] && !ref) return;
+  if (ref) {
+    purchase = await CoinPurchase.findOne({ ...pendingFilter(), orderId: ref }).lean();
+    if (!matchesOrder(purchase)) return;
+  }
+  const o = await gateway('orders/' + p.order_id, c, null, signal);
+  if (!ref) {
+    ref = reference(p, o);
+    if (!ref) return;
+    purchase = await CoinPurchase.findOne({ ...pendingFilter(), orderId: ref }).lean();
+  }
+  if (captureMatches(p, o, purchase, p.id)) {
+    try { await complete(purchase, p); }
+    catch (err) { if (err?.code !== 11000) throw err; }
+  }
+}
+async function recoverPending(req, res, c, gateway) {
+  res.set('Cache-Control', 'private, no-store');
+  if (!isUser(req.account) || c?.access !== 'page') return res.status(403).json({ error: 'Payment recovery unavailable.' });
+  const { CoinPurchase } = getUserModels();
+  const userId = String(req.account.id);
+  const own = () => CoinPurchase.findOne({ ...pendingFilter(), userId }).sort({ createdAt: -1 }).lean();
+  try {
+    if (!await own()) return res.json({ pending: false });
+    const state = CoinPurchase.db.collection('livePaymentRecovery');
+    const key = 'merchant:' + c.accountId;
+    const lease = crypto.randomUUID();
+    const now = new Date();
+    // MongoDB's unique _id provides a cross-instance lock. A locked upsert
+    // races on that key and is safely skipped rather than scanning twice.
+    try {
+      const lock = await state.updateOne({ _id: key, nextAt: { $lte: now } },
+        { $set: { lease, nextAt: new Date(now.getTime() + 30000) } }, { upsert: true });
+      if (!lock.matchedCount && !lock.upsertedCount) return res.json({ pending: true });
+    } catch (err) {
+      if (err?.code === 11000) return res.json({ pending: true });
+      throw err;
+    }
+    let cursor = {};
+    try {
+      const saved = await state.findOne({ _id: key, lease });
+      if (!saved) return res.json({ pending: true });
+      const oldest = await CoinPurchase.findOne(pendingFilter()).sort({ createdAt: 1 }).lean();
+      if (oldest) {
+        const oldestTime = Math.floor(new Date(oldest.createdAt).getTime() / 1000);
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const continuing = Number.isSafeInteger(saved.from) && Number.isSafeInteger(saved.to) &&
+          Number.isSafeInteger(saved.skip) && saved.skip > 0 && saved.from <= oldestTime &&
+          saved.to >= oldestTime && saved.to <= nowSeconds && saved.to > nowSeconds - 600;
+        const from = continuing ? saved.from : oldestTime;
+        const to = continuing ? saved.to : nowSeconds;
+        const skip = continuing ? saved.skip : 0;
+        cursor = { from, to, skip };
+        const signal = AbortSignal.timeout(8000);
+        const listing = await gateway('payments?from=' + from + '&to=' + to + '&count=' + RECOVERY_PAGE_SIZE + '&skip=' + skip, c, null, signal);
+        if (!Array.isArray(listing?.items) || listing.items.length > RECOVERY_PAGE_SIZE) throw Error('Unexpected payment list response');
+        for (let i = 0; i < listing.items.length; i += 5) {
+          await Promise.all(listing.items.slice(i, i + 5).map(p => recoverCandidate(p, c, gateway, CoinPurchase, signal)));
+        }
+        // Use a fixed time range until all pages have been checked; then begin
+        // a fresh pass for recently captured or late-arriving transactions.
+        cursor = listing.items.length === RECOVERY_PAGE_SIZE ? { from, to, skip: skip + RECOVERY_PAGE_SIZE } : { from: 0, to: 0, skip: 0 };
+      } else cursor = { from: 0, to: 0, skip: 0 };
+    } finally {
+      await state.updateOne({ _id: key, lease }, { $set: { ...cursor, nextAt: new Date(Date.now() + 10000) }, $unset: { lease: '' } });
+    }
+    return res.json({ pending: Boolean(await own()) });
+  } catch {
+    // Never report success if verification was unavailable. The next automatic
+    // poll or webhook can retry without creating or charging another payment.
+    return res.status(503).json({ error: 'Payment verification is temporarily unavailable. Do not pay again.' });
+  }
+}
+
 async function start(req, res, c) {
   res.set('Cache-Control', 'private, no-store');
   if (!active(c, req.account)) return res.status(403).json({ error: 'Verified Payment Page is not enabled. Please do not pay yet.' });
@@ -164,4 +256,4 @@ async function handleVerifiedEvent(event, res, c, gateway) {
   }
   return settleVerifiedCapture(actual, actualOrder, actualRef, p.id, res);
 }
-module.exports = { PAGE_ID, FIELD, active, checkoutUrl, matchesOrder, captureMatches, reference, status, start, handleVerifiedEvent, reconcile };
+module.exports = { PAGE_ID, FIELD, active, checkoutUrl, matchesOrder, captureMatches, reference, status, start, handleVerifiedEvent, reconcile, recoverPending };
