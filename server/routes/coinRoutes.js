@@ -1517,6 +1517,7 @@ router.post('/orders', requireAuth, createOrder);
 // Only an explicitly designated authenticated tester can reserve this fixed link.
 router.get('/live-gold-test', requireAuth, liveGoldTest.status);
 router.post('/live-gold-test/start', requireAuth, csrfOriginGuard, liveGoldTest.start);
+router.post('/live-gold-test/recover', requireAuth, csrfOriginGuard, liveGoldTest.recoverPagePayment);
 router.get('/live-gold-test/inspect/:paymentId', requireAuth, requirePermission('payments'), liveGoldTest.inspectPagePayment);
 router.post('/live-gold-test/reconcile/:orderId', requireAuth, requirePermission('payments'), csrfOriginGuard, liveGoldTest.reconcilePagePayment);
 
