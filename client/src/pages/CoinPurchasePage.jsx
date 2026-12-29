@@ -1,4 +1,4 @@
-import RazorpayTestLinks, { getRazorpayTestLink } from '../components/RazorpayTestLinks';
+import RazorpayTestLinks from '../components/RazorpayTestLinks';
 import { useLocation } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -92,7 +92,6 @@ function CoinStore() {
     };
   }, []);
 
-  const selectedTestLink = getRazorpayTestLink(selectedPkg?.priceInr, paymentCountry);
   const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
 
   function formatPkgPrice(pkg) {
@@ -252,8 +251,6 @@ function CoinStore() {
         </div>
       )}
 
-      <RazorpayTestLinks />
-
       {/* Coin Packages Grid */}
       <section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -284,7 +281,6 @@ function CoinStore() {
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             {packages.map((pkg) => {
               const isSelected = selectedPkg?.id === pkg.id;
-              const testLink = getRazorpayTestLink(pkg.priceInr, paymentCountry);
               const bonus = Number(pkg.bonusCoins) || 0;
               const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
               const silverTotal = Number(pkg.silverCoins) || 0;
@@ -570,12 +566,6 @@ function CoinStore() {
                   </div>
 
                   <div className="mt-5">
-                    {testLink ? (
-                      <a href={testLink} rel="noreferrer" onClick={(e) => e.stopPropagation()}
-                        className="block w-full rounded-xl border border-amber-400 py-3 text-center text-xs font-extrabold text-amber-500 hover:bg-amber-400/10">
-                        Test Pay — {formatPkgPrice(pkg)}
-                      </a>
-                    ) : null}
                     <button
                       type="button"
                       disabled={submitting}
@@ -583,7 +573,7 @@ function CoinStore() {
                         e.stopPropagation();
                         handleStartAirpayCheckout(pkg);
                       }}
-                      className={`mt-2 w-full rounded-xl py-3 text-xs font-extrabold transition ${
+                      className={`w-full rounded-xl py-3 text-xs font-extrabold transition ${
                         isSelected || isTopPick
                           ? 'bg-amber-400 text-[#030407] hover:brightness-95'
                           : 'bg-[#1558C9] text-white hover:bg-[#1045A1]'
@@ -684,13 +674,6 @@ function CoinStore() {
               </div>
 
               <div className="mt-5">
-                {selectedTestLink ? (
-                  <a href={selectedTestLink} rel="noreferrer"
-                    className="mb-2 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400 py-3 text-xs font-extrabold text-amber-300 hover:bg-amber-400/10">
-                    <CreditCard className="h-4 w-4" />
-                    Test Pay — {formatPkgPrice(selectedPkg)}
-                  </a>
-                ) : null}
                 {!account ? (
                   <Link
                     to="/login"

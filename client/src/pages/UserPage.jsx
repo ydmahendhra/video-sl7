@@ -17,7 +17,6 @@ import { api } from '../api/client';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
-import { getRazorpayTestLink } from '../components/RazorpayTestLinks';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -458,9 +457,6 @@ export default function UserPage() {
               </div>
             </div>
 
-            <p className="mt-4 rounded-lg bg-amber-400/10 p-3 text-xs text-amber-300">
-              The separate Test Pay buttons open Razorpay sandbox links. No real money or coins will be credited.
-            </p>
             {packages.length === 0 ? (
               <p className="mt-4 text-xs text-[#8496B8]">
                 No Gold Coin packages are active yet.
@@ -468,7 +464,6 @@ export default function UserPage() {
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
-                  const testLink = getRazorpayTestLink(pkg.priceInr, paymentCountry);
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
                   const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
@@ -665,17 +660,11 @@ export default function UserPage() {
                           isLight ? 'border-[#E2E8F0]' : 'border-white/10'
                         }`}
                       >
-                        {testLink ? (
-                          <a href={testLink} rel="noreferrer"
-                            className="block w-full rounded-xl border border-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-amber-500 hover:bg-amber-400/10">
-                            Test Pay — {displayPrice}
-                          </a>
-                        ) : null}
                         <button
                           type="button"
                           disabled={Boolean(buyingPkgId)}
                           onClick={() => handleBuyGoldPackage(pkg)}
-                          className="mt-2 w-full rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
+                          className="w-full rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
                         >
                           {buyingPkgId === pkg.id ? 'Preparing...' : 'Buy Now'}
                         </button>
