@@ -1,4 +1,3 @@
-import RazorpayTestLinks from './RazorpayTestLinks';
 import { useEffect, useState, useCallback } from 'react';
 import {
   CheckCircle2,
@@ -304,7 +303,7 @@ export default function AdminPaymentsTab({ onNotice }) {
         </div>
       </div>
 
-      <RazorpayTestLinks />
+      {/* Cashfree Configuration */}
       <section className="rounded-2xl border border-white/10 bg-[#0b1120] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
           <div>

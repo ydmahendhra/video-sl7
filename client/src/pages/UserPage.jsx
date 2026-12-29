@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Coins,
   CreditCard,
-  Globe,
   LogOut,
   ShieldCheck,
   ShoppingCart,
@@ -16,8 +15,7 @@ import { useTheme } from '../context/ThemeContext';
 import { api } from '../api/client';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
-import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
-import { getHostedTestLink, hostedTestPackages, useHostedLinkTestMode } from '../utils/hostedLinkTest';
+import { getProfilePaymentLink } from '../utils/hostedLinkTest';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -30,7 +28,6 @@ export default function UserPage() {
   const { account, setAccount, logout } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const testMode = useHostedLinkTestMode();
   const activeCoinFocus = searchParams.get('coin');
 
   const [displayName, setDisplayName] = useState(account?.displayName || '');
@@ -44,20 +41,9 @@ export default function UserPage() {
 
   const [wallet, setWallet] = useState(null);
   const [walletLoading, setWalletLoading] = useState(true);
-  const [livePackages, setPackages] = useState([]);
-  const packages = testMode ? hostedTestPackages : livePackages;
-  const [paymentConfig, setPaymentConfig] = useState(null);
-  const [paymentCountry, setPaymentCountry] = useState('IN');
-  const [buyingPkgId, setBuyingPkgId] = useState('');
-  const [checkoutData, setCheckoutData] = useState(null);
+  const [packages, setPackages] = useState([]);
   const [saving, setSaving] = useState(false);
-  const [purchaseError, setPurchaseError] = useState(null);
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    setCheckoutData(null);
-    setPurchaseError(null);
-  }, [testMode]);
 
   useEffect(() => {
     if (!account) return;
@@ -71,15 +57,13 @@ export default function UserPage() {
     let ignore = false;
     async function loadUserData() {
       try {
-        const [walletRes, pkgRes, cfgRes] = await Promise.all([
-          api.getCoinWallet(),
+        const [walletRes, pkgRes] = await Promise.all([
+          api.getCoinWallet().catch(() => null),
           api.getCoinPackages().catch(() => []),
-          api.getPaymentConfig().catch(() => null),
         ]);
         if (!ignore) {
           setWallet(walletRes);
           setPackages(Array.isArray(pkgRes) ? pkgRes : []);
-          if (cfgRes) setPaymentConfig(cfgRes);
         }
       } catch {
         // Non-critical user tab fetch failure handled smoothly
@@ -135,7 +119,6 @@ export default function UserPage() {
   const goldBalance = wallet?.goldBalance ?? wallet?.coinBalance ?? account?.goldBalance ?? account?.coinBalance ?? 0;
   const totalPurchased = wallet?.totalGoldPurchased ?? wallet?.totalCoinsPurchased ?? account?.totalGoldPurchased ?? 0;
   const totalSpent = wallet?.totalGoldSpent ?? wallet?.totalCoinsSpent ?? account?.totalGoldSpent ?? 0;
-  const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
 
   async function handleAdCoinsEarned(res) {
     setAccount((prev) =>
@@ -159,44 +142,6 @@ export default function UserPage() {
     await logout();
     navigate('/login');
   }
-
-  async function handleBuyGoldPackage(pkg) {
-    if (!pkg || buyingPkgId || testMode) return;
-    setBuyingPkgId(pkg.id);
-    setPurchaseError(null);
-    setMessage('');
-    try {
-      const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
-      setCheckoutData(res);
-    } catch (err) {
-      setPurchaseError({ id: pkg.id, message: err.message || 'Unable to start Gold Coin checkout.' });
-    } finally {
-      setBuyingPkgId('');
-    }
-  }
-
-  const handleCheckoutSuccess = useCallback(
-    async (completedOrder, newBalance) => {
-      setAccount((prev) =>
-        prev
-          ? {
-              ...prev,
-              goldBalance: newBalance ?? (prev.goldBalance || 0) + completedOrder.coins,
-              coinBalance: newBalance ?? (prev.coinBalance || 0) + completedOrder.coins,
-            }
-          : prev
-      );
-      setMessage(`+${completedOrder.coins} Gold Coins credited to your wallet!`);
-      setTimeout(() => setCheckoutData(null), 1500);
-      try {
-        const fresh = await api.getCoinWallet();
-        setWallet(fresh);
-      } catch {
-        // ignore
-      }
-    },
-    [setAccount]
-  );
 
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
@@ -465,11 +410,9 @@ export default function UserPage() {
               </div>
             </div>
 
-            {testMode && (
-              <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
-                Sandbox checkout · no real payment, coins or ad-free credit. <Link className="underline" to="/user?coin=gold&testLinks=0">Exit sandbox</Link>
-              </p>
-            )}
+            <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
+              Profile payments are temporarily in sandbox mode. No real payment, coins or ad-free credit. For a normal purchase, <Link className="underline" to="/coins">use Coin Store</Link>.
+            </p>
             {packages.length === 0 ? (
               <p className="mt-4 text-xs text-[#8496B8]">
                 No Gold Coin packages are active yet.
@@ -477,7 +420,7 @@ export default function UserPage() {
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
-                  const testLink = testMode ? getHostedTestLink(pkg.priceInr) : null;
+                  const paymentLink = getProfilePaymentLink(pkg.priceInr);
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
                   const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
@@ -674,24 +617,12 @@ export default function UserPage() {
                           isLight ? 'border-[#E2E8F0]' : 'border-white/10'
                         }`}
                       >
-                        {testMode ? (
-                          testLink ? <a href={testLink} rel="noreferrer"
-                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] hover:brightness-95">Buy Now</a>
-                          : <p className="text-xs text-amber-200">Link unavailable</p>
+                        {paymentLink ? (
+                          <a href={paymentLink} rel="noreferrer"
+                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95">Buy Now</a>
                         ) : (
-                        <button
-                          type="button"
-                          disabled={Boolean(buyingPkgId)}
-                          onClick={() => handleBuyGoldPackage(pkg)}
-                          className="w-full rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
-                        >
-                          {buyingPkgId === pkg.id ? 'Preparing...' : 'Buy Now'}
-                        </button>
-                        )}
-                        {purchaseError?.id === pkg.id && (
-                          <p role="alert" className={isLight ? 'mt-2 text-xs text-red-800' : 'mt-2 text-xs text-red-200'}>
-                            {purchaseError.message}
-                          </p>
+                          <Link to="/coins"
+                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95">Buy Now</Link>
                         )}
                       </div>
                     </div>
@@ -705,18 +636,6 @@ export default function UserPage() {
         </section>
       )}
 
-      {!testMode && checkoutData && (
-        <CashfreeCheckoutModal
-          checkoutData={checkoutData}
-          onClose={() => setCheckoutData(null)}
-          onPaymentSuccess={handleCheckoutSuccess}
-          onOrderUpdated={(updated, bal) => {
-            if (updated?.status === 'completed' && bal !== undefined) {
-              setAccount((prev) => (prev ? { ...prev, goldBalance: bal, coinBalance: bal } : prev));
-            }
-          }}
-        />
-      )}
     </main>
   );
 }
