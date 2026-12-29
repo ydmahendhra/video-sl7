@@ -36,10 +36,13 @@ function reference(p, order) {
   return values.length && values.every(v => isRef(v) && v === values[0]) ? values[0] : '';
 }
 function captureMatches(p, gatewayOrder, purchase, eventPaymentId) {
-  // Page identity must be supplied as a provider-owned field in the actual API
-  // response, not as an editable note. Missing/ambiguous metadata fails closed.
+  // Standard Payments/Orders APIs may omit payment_page_id. An explicit
+  // different page is still rejected. When absent, bind the merchant's
+  // captured payment to the high-entropy reference in the immutable local
+  // checkout reservation, including its canonical hosted-page URL.
   const pages = [p?.payment_page_id, gatewayOrder?.payment_page_id].filter(v => v !== undefined && v !== null && v !== '');
-  return Boolean(matchesOrder(purchase) && pages.length && pages.every(v => v === PAGE_ID) &&
+  return Boolean(matchesOrder(purchase) && purchase.checkoutUrl === checkoutUrl(purchase.orderId) &&
+    pages.every(v => v === PAGE_ID) &&
     reference(p, gatewayOrder) === purchase.orderId && isPaymentId(p?.id) && p.id === eventPaymentId &&
     isOrderId(p.order_id) && gatewayOrder?.id === p.order_id &&
     (!purchase.gatewayOrderId || purchase.gatewayOrderId === gatewayOrder.id) &&
@@ -94,42 +97,71 @@ async function complete(purchase, p) {
   });
 }
 // Called only after the parent verifies raw-byte signature and merchant account.
-async function handleVerifiedEvent(event, res, c, gateway) {
-  const p = event.payload?.payment?.entity;
-  const order = event.payload?.order?.entity;
-  const ref = reference(p, order);
-  // The original direct-link purchases had no reference. Never guess the owner.
-  if (!ref) {
-    if ([p?.payment_page_id, order?.payment_page_id].includes(PAGE_ID)) {
-      return res.status(409).json({ error: 'Payment Page purchase has no matching website reference.' });
-    }
-    return res.json({ received: true, ignored: true });
-  }
-  if (!isPaymentId(p?.id) || !isOrderId(p.order_id) || p.amount !== AMOUNT ||
-      p.currency !== 'INR' || p.status !== 'captured' || p.captured !== true) {
-    return res.status(409).json({ error: 'Payment capture mismatch.' });
-  }
+async function settleVerifiedCapture(actual, actualOrder, ref, paymentId, res) {
   await connectDatabases();
   const { CoinPurchase } = getUserModels();
   const purchase = await CoinPurchase.findOne({ orderId: ref, gatewayProvider: PROVIDER }).lean();
   if (!matchesOrder(purchase)) return res.status(409).json({ error: 'No matching website order.' });
-  if (purchase.status === 'completed') return purchase.gatewayPaymentId === p.id
+  if (!captureMatches(actual, actualOrder, purchase, paymentId)) {
+    return res.status(409).json({ error: 'Verified payment, website reference or capture mismatch.' });
+  }
+  if (purchase.status === 'completed') return purchase.gatewayPaymentId === paymentId
     ? res.json({ received: true, completed: true }) : res.status(409).json({ error: 'Reference already credited.' });
+  const applied = await complete(purchase, actual);
+  if (!applied) {
+    const fresh = await CoinPurchase.findById(purchase._id).lean();
+    if (fresh?.status !== 'completed' || fresh.gatewayPaymentId !== paymentId) {
+      return res.status(503).json({ error: 'Coin credit not confirmed; retry verification.' });
+    }
+  }
+  return res.json({ received: true, completed: true });
+}
+
+// Called by the payments-permission-protected POST route only. The
+// admin-supplied payment ID is a lookup key, never evidence of payment.
+async function reconcile(req, res, c, gateway) {
+  res.set('Cache-Control', 'private, no-store');
+  const ref = req.params.orderId, id = req.body?.paymentId;
+  if (!isRef(ref) || !isPaymentId(id)) return res.status(400).json({ error: 'Valid website order and Razorpay payment IDs required.' });
+  try {
+    const actual = await gateway('payments/' + id, c);
+    if (actual?.id !== id || !isOrderId(actual.order_id)) return res.status(409).json({ error: 'Payment/order mismatch.' });
+    const actualOrder = await gateway('orders/' + actual.order_id, c);
+    return await settleVerifiedCapture(actual, actualOrder, ref, id, res);
+  } catch (err) {
+    if (err?.code === 11000) return res.status(409).json({ error: 'Payment already linked to another purchase.' });
+    return res.status(503).json({ error: 'Live payment verification failed. No new payment is needed.' });
+  }
+}
+
+async function handleVerifiedEvent(event, res, c, gateway) {
+  const p = event.payload?.payment?.entity;
+  const order = event.payload?.order?.entity;
+  const ref = reference(p, order);
+  const claimedPages = [p?.payment_page_id, order?.payment_page_id].filter(v => v !== undefined && v !== null && v !== '');
+  const relevant = Boolean(ref || claimedPages.includes(PAGE_ID));
+  if (!isPaymentId(p?.id) || !isOrderId(p.order_id) || p.amount !== AMOUNT ||
+      p.currency !== 'INR' || p.status !== 'captured' || p.captured !== true) {
+    return relevant ? res.status(409).json({ error: 'Payment capture mismatch.' })
+      : res.json({ received: true, ignored: true });
+  }
+  if (claimedPages.some(v => v !== PAGE_ID)) {
+    return relevant ? res.status(409).json({ error: 'Payment page mismatch.' })
+      : res.json({ received: true, ignored: true });
+  }
   const signal = AbortSignal.timeout(2500);
   const [actual, actualOrder] = await Promise.all([
     gateway('payments/' + p.id, c, null, signal),
     gateway('orders/' + p.order_id, c, null, signal),
   ]);
-  if (actual?.order_id !== p.order_id || !captureMatches(actual, actualOrder, purchase, p.id)) {
-    return res.status(409).json({ error: 'Verified payment page, reference or capture mismatch.' });
+  const actualRef = reference(actual, actualOrder);
+  // Event notes may be omitted, so recover from the authenticated API;
+  // never use a mismatched or conflicting reference.
+  const eventNotes = [p?.notes?.[FIELD], order?.notes?.[FIELD]].filter(v => v !== undefined && v !== null && v !== '');
+  if (!actualRef || (eventNotes.length && ref !== actualRef) || actual?.order_id !== p.order_id) {
+    return relevant || actualRef ? res.status(409).json({ error: 'Payment Page purchase has no matching website reference.' })
+      : res.json({ received: true, ignored: true });
   }
-  const applied = await complete(purchase, actual);
-  if (!applied) {
-    const fresh = await CoinPurchase.findById(purchase._id).lean();
-    if (fresh?.status !== 'completed' || fresh.gatewayPaymentId !== p.id) {
-      return res.status(503).json({ error: 'Coin credit not confirmed; retry delivery.' });
-    }
-  }
-  return res.json({ received: true, completed: true });
+  return settleVerifiedCapture(actual, actualOrder, actualRef, p.id, res);
 }
-module.exports = { PAGE_ID, FIELD, active, checkoutUrl, matchesOrder, captureMatches, reference, status, start, handleVerifiedEvent };
+module.exports = { PAGE_ID, FIELD, active, checkoutUrl, matchesOrder, captureMatches, reference, status, start, handleVerifiedEvent, reconcile };
