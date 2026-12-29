@@ -247,6 +247,10 @@ export const api = {
     return request('/coins/live-gold-test', { cache: 'no-store' });
   },
 
+  reconcileLiveGoldPayment(orderId, paymentId) {
+    return request('/coins/live-gold-test/reconcile/' + encodeURIComponent(orderId), { method: 'POST', body: JSON.stringify({ paymentId }) });
+  },
+
   startLiveGoldTest() {
     return request('/coins/live-gold-test/start', { method: 'POST', body: '{}' });
   },
