@@ -53,6 +53,8 @@ export default function AdminPaymentsTab({ onNotice }) {
   const [payments, setPayments] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [loadingPayments, setLoadingPayments] = useState(true);
+  const [reconcileBusy, setReconcileBusy] = useState('');
+  const [reconcileIds, setReconcileIds] = useState({});
 
   const [config, setConfig] = useState({
     cashfreeMode: 'production',
@@ -122,6 +124,22 @@ export default function AdminPaymentsTab({ onNotice }) {
       setLoadingPayments(false);
     }
   }, [statusFilter, onNotice]);
+
+  async function reconcilePayment(orderId) {
+    const paymentId = (reconcileIds[orderId] || '').trim();
+    if (!/^pay_[A-Za-z0-9]+$/.test(paymentId) || reconcileBusy) return;
+    setReconcileBusy(orderId);
+    try {
+      const result = await api.reconcileLiveGoldPayment(orderId, paymentId);
+      if (!result?.completed) throw new Error('Payment not verified');
+      onNotice?.('success', 'Verified payment. 50 Gold Coins credited once.');
+      await loadPayments();
+    } catch (err) {
+      onNotice?.('error', err.message || 'Verification failed; do not pay again.');
+    } finally {
+      setReconcileBusy('');
+    }
+  }
 
   const loadConfig = useCallback(async () => {
     setLoadingConfig(true);
@@ -691,6 +709,18 @@ export default function AdminPaymentsTab({ onNotice }) {
                           {p.status === 'completed' && <CheckCircle2 className="w-3 h-3" />}
                           {badge.label}
                         </span>
+                        {/^LIVE29P-[a-f0-9]{48}$/.test(p.orderId || '') && ['pending', 'processing', 'expired'].includes(p.status) && (
+                          <div className="mt-2 flex flex-col gap-1 min-w-[160px]">
+                            <input aria-label="Razorpay payment ID" placeholder="pay_..." value={reconcileIds[p.orderId] || ''}
+                              onChange={e => setReconcileIds(prev => ({ ...prev, [p.orderId]: e.target.value }))}
+                              className="rounded-lg border border-white/15 bg-[#030407] px-2 py-1 text-xs text-white" />
+                            <button type="button" disabled={Boolean(reconcileBusy) || !/^pay_[A-Za-z0-9]+$/.test((reconcileIds[p.orderId] || '').trim())}
+                              onClick={() => reconcilePayment(p.orderId)}
+                              className="rounded-lg bg-blue-600 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40">
+                              {reconcileBusy === p.orderId ? 'Verifying…' : 'Verify captured payment'}
+                            </button>
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 pr-4 align-top text-xs text-slate-400 whitespace-nowrap">
                         {new Date(p.completedAt || p.createdAt).toLocaleString()}
