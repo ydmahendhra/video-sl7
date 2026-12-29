@@ -64,24 +64,35 @@ export default function UserPage() {
   // Refresh on focus too, so going back from UPI or another tab updates the wallet.
   useEffect(() => {
     if (!account?.id) return;
-    let disposed = false, busy = false;
+    let disposed = false, busy = false, pending = true, lastRecovery = 0;
     const refresh = async () => {
       if (busy || document.visibilityState === 'hidden') return;
       busy = true;
       try {
+        // A normal Profile visit or return from Razorpay automatically
+        // invokes recovery for pending orders; nobody types a payment ID.
+        if (pending && Date.now() - lastRecovery >= 10000) {
+          lastRecovery = Date.now();
+          try {
+            const recovered = await api.recoverLiveGoldPayment();
+            pending = recovered?.pending === true;
+          } catch { /* a temporary API error must remain retryable */ }
+        }
         const fresh = await api.getCoinWallet();
         if (!disposed) setWallet(fresh);
       } catch { /* retry on next focus / poll */ }
       finally { busy = false; }
     };
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    const poll = activeCoinFocus === 'gold' ? setInterval(refresh, 5000) : null;
-    const stop = poll ? setTimeout(() => clearInterval(poll), 90000) : null;
+    const onReturn = () => { pending = true; refresh(); };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    refresh();
+    const poll = setInterval(() => { if (pending || activeCoinFocus === 'gold') refresh(); }, 5000);
+    const stop = setTimeout(() => clearInterval(poll), 180000);
     return () => {
       disposed = true;
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
       if (poll) clearInterval(poll);
       if (stop) clearTimeout(stop);
     };
