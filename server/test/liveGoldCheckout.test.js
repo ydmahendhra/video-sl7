@@ -128,6 +128,22 @@ test('multi-user checkout: unique per-user links, repeat purchases, verified map
   assert.equal(ledger.length, 4);
   process.env.RAZORPAY_LIVE_TEST_ACCESS = 'authenticated';
   assert.equal(service.authorized(service.configuration(), {role:'user', id:'423456789012345678901234'}), true);
+  process.env.RAZORPAY_LIVE_TEST_ACCESS = 'page-demo';
+  assert.equal((await call(service.status, users[0])).body.demo, true);
+  assert.equal((await call(service.status, '423456789012345678901234')).body.eligible, false);
+  assert.equal((await call(service.start, '423456789012345678901234')).code, 403);
+  for (const user of users) {
+    const nav = await call(service.start, user);
+    assert.equal(nav.body.checkoutUrl, 'https://rzp.io/rzp/donghuatamil-50-gold-coins');
+    assert.equal(nav.body.demo, true);
+    assert.equal(nav.body.orderId, undefined);
+  }
+  assert.equal(creates, 4);
+  assert.equal(orders.size, 4);
+  assert.equal(ledger.length, 4);
+  process.env.VERCEL_ENV = 'preview';
+  assert.equal((await call(service.start, users[0])).code, 403);
+  process.env.VERCEL_ENV = 'production';
   process.env.RAZORPAY_LIVE_TEST_ENABLED = 'false';
   assert.equal((await call(service.start, users[0])).code, 403);
 });

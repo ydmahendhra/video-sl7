@@ -10,6 +10,8 @@ const PROVIDER = legacy.PROVIDER;
 const PREFIX = 'LIVE29D-';
 const AMOUNT = 2900;
 const GOLD = 50;
+// Reusable Payment Page: navigation-only demo; never creates a redeemable order.
+const PAGE_DEMO_URL = 'https://rzp.io/rzp/donghuatamil-50-gold-coins';
 const isRef = value => /^LIVE29D-[a-f0-9]{24}$/.test(value || '');
 const isLinkId = v => /^plink_[A-Za-z0-9]+$/.test(v || '');
 const isPaymentId = v => /^pay_[A-Za-z0-9]+$/.test(v || '');
@@ -34,6 +36,16 @@ function configuration(env = process.env) {
 function authorized(c, account) {
   return Boolean(c?.enabled && account?.role === 'user' && isUserId(String(account.id)) &&
     (c.access === 'authenticated' || (c.access === 'allowlist' && c.users.has(String(account.id)))));
+}
+function pageDemoMode(env = process.env) {
+  return String(env.RAZORPAY_LIVE_TEST_ACCESS || '').trim() === 'page-demo';
+}
+function pageDemoAuthorized(account, env = process.env) {
+  const testers = String(env.RAZORPAY_LIVE_TEST_USER_IDS || env.RAZORPAY_LIVE_TEST_USER_ID || '')
+    .split(',').map(v => v.trim().toLowerCase()).filter(isUserId);
+  return pageDemoMode(env) && env.VERCEL_ENV === 'production' &&
+    env.RAZORPAY_LIVE_TEST_ENABLED === 'true' && account?.role === 'user' &&
+    isUserId(String(account.id)) && testers.includes(String(account.id).toLowerCase());
 }
 function usesDynamic(env = process.env) { return Boolean(env.RAZORPAY_LIVE_TEST_ACCESS?.trim()); }
 function safeCheckoutUrl(raw) {
@@ -83,6 +95,12 @@ const latest = (CoinPurchase, userId) => CoinPurchase.findOne({
 }).sort({ createdAt: -1, _id: -1 }).lean();
 
 async function status(req, res) {
+  if (pageDemoMode()) {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json(pageDemoAuthorized(req.account)
+      ? { eligible: true, demo: true, repeatable: false, status: 'available' }
+      : { eligible: false });
+  }
   if (!usesDynamic()) return legacy.status(req, res);
   res.set('Cache-Control', 'private, no-store');
   const c = configuration();
@@ -114,6 +132,11 @@ async function complete(order, link, p) {
 }
 
 async function start(req, res) {
+  if (pageDemoMode()) {
+    res.set('Cache-Control', 'private, no-store');
+    if (!pageDemoAuthorized(req.account)) return res.status(403).json({ error: 'Payment Page demo is not enabled for this account.' });
+    return res.json({ checkoutUrl: PAGE_DEMO_URL, demo: true, status: 'available' });
+  }
   if (!usesDynamic()) return legacy.start(req, res);
   res.set('Cache-Control', 'private, no-store');
   const c = configuration();

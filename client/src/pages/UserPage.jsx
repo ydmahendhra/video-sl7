@@ -99,6 +99,13 @@ export default function UserPage() {
     try {
       const result = await api.startLiveGoldTest();
       if (!result.checkoutUrl) throw new Error('Live payment link unavailable.');
+      if (result.demo) {
+        // This is a navigation check, not a payment order. Never poll or claim coins.
+        if (window.confirm('Open the Razorpay Payment Page to check the redirect only? Do not pay: automatic coin credit is not configured for this demo.')) {
+          window.location.assign(result.checkoutUrl);
+        }
+        return;
+      }
       setLiveTest({ eligible: true, status: 'pending', orderId: result.orderId, repeatable: result.repeatable, accountId });
       window.location.assign(result.checkoutUrl);
     } catch (err) {
@@ -477,7 +484,7 @@ export default function UserPage() {
 
             <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
               {liveTest?.eligible && liveTest.accountId === accountId
-                ? 'The ₹29 package is enabled for your account. Each purchase has its own Razorpay payment link and verified coin credit. The ₹69 and ₹99 packages remain sandbox links.'
+                ? liveTest.demo ? '₹29 Payment Page preview for authorized testers only. Check navigation, but do not pay: coins are not credited by this demo.' : 'The ₹29 package is enabled for your account. Each purchase has its own Razorpay payment link and verified coin credit. The ₹69 and ₹99 packages remain sandbox links.'
                 : <>Profile payments are temporarily in sandbox mode. No real payment, coins or ad-free credit. For a normal purchase, <Link className="underline" to="/coins">use Coin Store</Link>.</>}
 
             </p>
