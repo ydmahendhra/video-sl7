@@ -15,22 +15,29 @@ export default function CoinWalletPage() {
 
   useEffect(() => {
     let ignore = false;
-    const orderId = searchParams.get('order_id');
+    const orderId = searchParams.get('order_id') || searchParams.get('razorpay_payment_link_reference_id');
 
     async function load() {
       if (orderId) {
         try {
-          const statusRes = await api.getCoinOrderStatus(orderId);
+          let statusRes;
+          for (let attempt = 0; attempt < 4 && !ignore; attempt++) {
+            statusRes = await api.getCoinOrderStatus(orderId);
+            if (!['pending', 'processing'].includes(statusRes?.order?.status) || attempt === 3) break;
+            await new Promise(resolve => setTimeout(resolve, 2000));
+          }
           if (!ignore && statusRes?.order?.status === 'completed') {
             setPaymentNotice(
               `Payment verified! +${statusRes.order.coins} Coins credited to your wallet.`
             );
             setAccount((prev) =>
-              prev ? { ...prev, coinBalance: statusRes.coinBalance } : prev
+              prev ? { ...prev, goldBalance: statusRes.coinBalance, coinBalance: statusRes.coinBalance } : prev
             );
+          } else if (!ignore) {
+            setPaymentNotice('Payment not confirmed. Check your wallet before trying again.');
           }
         } catch {
-          // Proceed to load wallet anyway
+          if (!ignore) setPaymentNotice('Unable to confirm payment. Check your wallet before trying again.');
         } finally {
           if (!ignore) {
             setSearchParams({}, { replace: true });

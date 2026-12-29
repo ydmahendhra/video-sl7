@@ -1,3 +1,4 @@
+const paymentLinks = require('../utils/paymentLinks');
 const { connectDatabases } = require('../config/db');
 const crypto = require('crypto');
 const express = require('express');
@@ -1421,7 +1422,12 @@ async function createOrder(req, res) {
     const randB = crypto.randomBytes(4).toString('hex').toUpperCase();
     const orderId = `DTRZ-${ts}-${randA}`;
     const transactionRef = `RZREF-${ts}-${randB}`;
-    const expiresAt = new Date(Date.now() + config.orderExpiryMinutes * 60 * 1000);
+    const useLink = paymentLinks.enabled();
+    if (process.env.RAZORPAY_PAYMENT_LINKS && !useLink) {
+      return res.status(503).json({ error: 'Payment Links require test mode.' });
+    }
+    const minutes = useLink ? Math.max(16, config.orderExpiryMinutes) : config.orderExpiryMinutes;
+    const expiresAt = new Date(Date.now() + minutes * 60000);
 
 
     const { CoinPurchase } = getUserModels();
@@ -1432,16 +1438,18 @@ async function createOrder(req, res) {
         return res.status(503).json({ error: 'Wallet purchases temporarily unavailable.' });
       }
     }
-    const rzp = await createRazorpayOrder({
-      receipt: orderId,
-      amount: orderAmount,
-      currency: currencyMeta.currency,
-      notes: {
-        order_id: orderId,
-        orderId,
-        coins: String(pkg.coins),
-      },
-    });
+    const rzp = useLink
+      ? await paymentLinks.create(CoinPurchase.db, { orderId, amount: orderAmount, expiresAt })
+      : await createRazorpayOrder({
+          receipt: orderId,
+          amount: orderAmount,
+          currency: currencyMeta.currency,
+          notes: {
+            order_id: orderId,
+            orderId,
+            coins: String(pkg.coins),
+          },
+        });
     if (!rzp.ok) {
       return res.status(rzp.httpStatus || 502).json({ error: rzp.error || 'Razorpay order creation failed.' });
     }
@@ -1464,7 +1472,7 @@ async function createOrder(req, res) {
       currency: currencyMeta.currency,
       currencyCode: currencyMeta.currencyCode,
       paymentCountry,
-      paymentMethod: 'razorpay_checkout',
+      paymentMethod: useLink ? 'razorpay_link_test' : 'razorpay_checkout',
       paymentSessionId: gatewayOrderId,
       status: 'pending',
       gatewayProvider: 'razorpay',
@@ -1473,6 +1481,11 @@ async function createOrder(req, res) {
     });
 
     const serialized = serializePurchase(order);
+    if (useLink) {
+      return res.status(201).json({
+        order: serialized, paymentLinkUrl: rzp.checkoutUrl, testMode: true, razorpayConfigured: true,
+      });
+    }
     res.status(201).json({
       order: serialized,
       order_id: gatewayOrderId,
@@ -1639,8 +1652,12 @@ async function orderStatus(req, res) {
 
     const config = await getEffectivePaymentConfig();
     let payments;
-    if (gatewayId || ['pending', 'processing'].includes(order.status)) {
-      const check = await checkRazorpayOrderStatus(order);
+    const isLink = order.gatewayOrderId?.startsWith('plink_');
+    const active = ['pending', 'processing'].includes(order.status);
+    if (active || (gatewayId && !isLink)) {
+      const check = isLink
+        ? await paymentLinks.check(CoinPurchase.db, order)
+        : await checkRazorpayOrderStatus(order);
       if (check.httpStatus) return res.status(check.httpStatus).json({ error: check.error });
       payments = check.payments || [];
       if (check.verified && ['pending', 'processing'].includes(order.status)) {
@@ -1649,7 +1666,8 @@ async function orderStatus(req, res) {
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: check.gatewayPaymentId,
         });
-      } else if (order.expiresAt && Date.now() > order.expiresAt.getTime()) {
+      } else if (isLink ? ['expired', 'cancelled'].includes(check.status)
+        : order.expiresAt && Date.now() > order.expiresAt.getTime()) {
         await CoinPurchase.updateOne(
           { _id: order._id, status: { $in: ['pending', 'processing'] } },
           { $set: { status: 'expired' } }
@@ -1686,6 +1704,7 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
       {
         userId: req.account.id,
         status: 'pending',
+        paymentMethod: { $ne: 'razorpay_link_test' },
         $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
       },
       { $set: { status: 'cancelled' } },
@@ -1726,9 +1745,15 @@ async function razorpayWebhook(req, res) {
     const paymentEntity = body.payload?.payment?.entity || {};
     const orderEntity = body.payload?.order?.entity || {};
 
-    const gatewayOrderId = String(paymentEntity.order_id || orderEntity.id || '').trim();
+    const isLink = event === 'payment_link.paid';
+    const link = body.payload?.payment_link?.entity;
+    const gatewayOrderId = isLink ? link?.id : String(paymentEntity.order_id || orderEntity.id || '').trim();
+    if (isLink && (!paymentLinks.enabled() || !/^plink_[a-zA-Z0-9]+$/.test(link?.id) ||
+        link.status !== 'paid' || !paymentEntity.id)) {
+      return res.json({ received: true, ignored: true });
+    }
     const gatewayPaymentId = String(paymentEntity.id || '').trim();
-    if (!['payment.failed', 'payment.captured', 'order.paid', 'refund.processed'].includes(event) ||
+    if (!['payment.failed', 'payment.captured', 'order.paid', 'refund.processed', 'payment_link.paid'].includes(event) ||
         (event !== 'refund.processed' && !gatewayOrderId)) {
       return res.json({ received: true, ignored: true });
     }
@@ -1742,7 +1767,7 @@ async function razorpayWebhook(req, res) {
           (gatewayPaymentId && gatewayPaymentId !== refund.payment_id)) {
         return res.status(400).json({ error: 'Invalid refund details.' });
       }
-      const purchase = await CoinPurchase.findOne(gatewayOrderId
+      const purchase = await CoinPurchase.findOne(gatewayOrderId && !paymentLinks.enabled()
         ? { gatewayOrderId, gatewayProvider: 'razorpay' }
         : { gatewayPaymentId: refund.payment_id, gatewayProvider: 'razorpay' });
       if (!purchase) return res.status(404).json({ error: 'Matching payment not found.' });
@@ -1766,6 +1791,9 @@ async function razorpayWebhook(req, res) {
       return res.status(404).json({ error: 'Matching order not found.' });
     }
 
+    if (isLink && (order.orderId !== link.reference_id || order.paymentMethod !== 'razorpay_link_test')) {
+      return res.status(409).json({ error: 'Payment link reference mismatch.' });
+    }
     if (event === 'payment.failed') {
       await CoinPurchase.updateOne(
         { _id: order._id, status: { $in: ['pending', 'processing'] } },
@@ -1776,7 +1804,9 @@ async function razorpayWebhook(req, res) {
     if (order.status === 'completed') return res.json({ received: true });
     // Razorpay retries failed deliveries. Avoid stacking SDK retries inside its 5s window.
     res.locals.stage = 'capture-check';
-    const check = await checkRazorpayOrderStatus(order, gatewayPaymentId, { retries: 0, timeoutMs: 2000 });
+    const check = isLink
+      ? await paymentLinks.check(CoinPurchase.db, order, gatewayPaymentId)
+      : await checkRazorpayOrderStatus(order, gatewayPaymentId, { retries: 0, timeoutMs: 2000 });
     if (check.httpStatus) return res.status(check.httpStatus).json({ error: check.error });
     if (!check.verified) {
       if (gatewayPaymentId && order.refunds?.some(r => r.paymentId === gatewayPaymentId)) {

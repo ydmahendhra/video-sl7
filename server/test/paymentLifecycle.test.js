@@ -116,4 +116,27 @@ test('capture, duplicate events, reversals and payment review', async t => {
   await webhook('payment.captured');
   assert.equal(ledger.length, 2);
   assert.equal(plans.length, 1);
+
+  // A signed Payment Link delivery uses the link ID, not the underlying order ID.
+  process.env.RAZORPAY_PAYMENT_LINKS = 'test';
+  Object.assign(order, { status: 'pending', refunds: [], gatewayOrderId: 'plink_2',
+    gatewayPaymentId: '', paymentMethod: 'razorpay_link_test', orderId: 'local2' });
+  const check = t.mock.method(require('../utils/paymentLinks'), 'check', async (db, row, id) => {
+    assert.equal(row.gatewayOrderId, 'plink_2');
+    assert.equal(id, 'pay_2');
+    return { verified: true, gatewayPaymentId: id };
+  });
+  const body = { event: 'payment_link.paid', payload: {
+    payment: { entity: { ...payment, id: 'pay_2' } },
+    payment_link: { entity: { id: 'plink_2', reference_id: 'local2', status: 'paid' } },
+  } };
+  const rawBody = JSON.stringify(body);
+  for (let i = 0; i < 2; i++) {
+    await router.razorpayWebhook({ body, rawBody, headers: { 'x-razorpay-signature': sign('hook', rawBody) } }, res);
+    assert.equal(res.body.received, true);
+  }
+  assert.equal(check.mock.callCount(), 1);
+  assert.equal(order.status, 'completed');
+  assert.deepEqual(ledger.map(x => x.coins), [65, 150, 65, 150]);
+  assert.equal(plans.length, 2);
 });

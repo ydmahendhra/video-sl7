@@ -126,6 +126,7 @@ export default function CashfreeCheckoutModal({
   const razorpayConfigured = Boolean(
     checkoutData?.razorpayConfigured ?? checkoutData?.cashfreeConfigured
   );
+  const paymentLink = checkoutData?.paymentLinkUrl;
   const razorpayKeyId = checkoutData?.key_id || checkoutData?.razorpayKeyId || '';
   const razorpayOrderId =
     checkoutData?.order_id || checkoutData?.razorpayOrderId || order?.gatewayOrderId || order?.paymentSessionId || '';
@@ -170,7 +171,7 @@ export default function CashfreeCheckoutModal({
     window.addEventListener('pageshow', refreshWhenVisible);
     window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
-    const interval = setInterval(refreshWhenVisible, 4000);
+    const interval = paymentLink ? null : setInterval(refreshWhenVisible, 4000);
     return () => {
       cancelled = true;
       window.removeEventListener('pageshow', refreshWhenVisible);
@@ -178,7 +179,7 @@ export default function CashfreeCheckoutModal({
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       clearInterval(interval);
     };
-  }, [order?.orderId, order?.status, applyStatus]);
+  }, [order?.orderId, order?.status, applyStatus, paymentLink]);
 
   async function handleManualRefresh() {
     if (!order?.orderId || checking) return;
@@ -397,7 +398,8 @@ export default function CashfreeCheckoutModal({
                 Buy Gold Coins ({countryLabel})
               </h3>
               <p className="mt-1 text-xs text-[#94A3C0]">
-                {order.paymentCountry === 'LK'
+                {paymentLink ? 'Test checkout only. After payment, return to your wallet to check the result.'
+                  : order.paymentCountry === 'LK'
                   ? 'Supports international cards and approved payment methods.'
                   : 'On mobile, select Google Pay under UPI. On desktop, scan the UPI QR code. Return here for confirmation.'}
               </p>
@@ -411,6 +413,11 @@ export default function CashfreeCheckoutModal({
                 <p role="status" className="mt-3 text-sm text-amber-300">
                   Waiting for payment confirmation. Do not pay again.
                 </p>
+              ) : paymentLink ? (
+                <a href={paymentLink} rel="noreferrer" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-black">
+                  <ExternalLink className="h-4 w-4" />
+                  Test payment link — {formatAmount(order.amount, order.currency)}
+                </a>
               ) : razorpayConfigured && razorpayKeyId && razorpayOrderId ? (
                 <form onSubmit={handleLaunchRazorpay}>
                   {order.currency === 'INR' && !checkoutData.customer?.email && (
@@ -493,10 +500,10 @@ export default function CashfreeCheckoutModal({
               <button
                 type="button"
                 disabled={cancelling}
-                onClick={order.status === 'processing' ? onClose : handleCancel}
+                onClick={paymentLink || order.status === 'processing' ? onClose : handleCancel}
                 className="inline-flex items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-60"
               >
-                {order.status === 'processing' ? 'Close' : cancelling ? 'Cancelling...' : 'Cancel Payment'}
+                {paymentLink || order.status === 'processing' ? 'Close' : cancelling ? 'Cancelling...' : 'Cancel Payment'}
               </button>
             </div>
           </div>
