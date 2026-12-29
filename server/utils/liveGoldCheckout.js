@@ -35,8 +35,19 @@ function pageReadiness(env = process.env, account) {
   if (env.VERCEL_ENV !== 'production') return 'production-only';
   if (!enabledFlag(env, 'RAZORPAY_LIVE_TEST_ENABLED')) return 'not-enabled';
   if (!enabledFlag(env, 'RAZORPAY_LIVE_PAGE_READY')) return 'page-not-ready';
-  if (!configuration(env)) return 'live-credentials';
+  const credentialIssue = liveCredentialIssue(env);
+  if (credentialIssue) return credentialIssue;
   if (account?.role !== 'user' || !isUserId(String(account.id))) return 'user-required';
+  return '';
+}
+function liveCredentialIssue(env = process.env) {
+  const value = key => String(env[key] || '').trim();
+  if (!/^acc_[A-Za-z0-9]+$/.test(value('RAZORPAY_LIVE_TEST_ACCOUNT_ID'))) return 'merchant-account-id';
+  if (!/^rzp_live_[A-Za-z0-9]+$/.test(value('RAZORPAY_LIVE_TEST_KEY_ID'))) return 'live-key-id';
+  if (!value('RAZORPAY_LIVE_TEST_KEY_SECRET')) return 'live-key-secret-missing';
+  const hook = value('RAZORPAY_LIVE_TEST_WEBHOOK_SECRET');
+  if (!hook) return 'live-webhook-secret-missing';
+  if (hook === value('RAZORPAY_WEBHOOK_SECRET')) return 'webhook-secrets-identical';
   return '';
 }
 function configuration(env = process.env) {
@@ -51,9 +62,7 @@ function configuration(env = process.env) {
     enabled: enabledFlag(env, 'RAZORPAY_LIVE_TEST_ENABLED'),
   };
   // Credentials remain usable for settling orders already issued if access is paused.
-  return env.VERCEL_ENV === 'production' && /^acc_[A-Za-z0-9]+$/.test(c.accountId) &&
-    /^rzp_live_[A-Za-z0-9]+$/.test(c.keyId) && c.keySecret && c.webhookSecret &&
-    c.webhookSecret !== String(env.RAZORPAY_WEBHOOK_SECRET || '').trim() ? c : null;
+  return env.VERCEL_ENV === 'production' && !liveCredentialIssue(env) ? c : null;
 }
 function authorized(c, account) {
   return Boolean(c?.enabled && account?.role === 'user' && isUserId(String(account.id)) &&

@@ -45,9 +45,12 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   assert.equal(status.body.page,true);
   assert.equal(status.body.eligible,true);
   assert.equal(service.accessMode({RAZORPAY_LIVE_TEST_ACCESS:'https://rzp.io/rzp/different'}),'https://rzp.io/rzp/different');
-  assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_WEBHOOK_SECRET:''},{id:users[0],role:'user'}),'live-credentials');
+  assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_WEBHOOK_SECRET:''},{id:users[0],role:'user'}),'live-webhook-secret-missing');
   assert.equal(service.pageReadiness({...process.env,VERCEL_ENV:'preview'},{id:users[0],role:'user'}),'production-only');
   assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_ENABLED:'false'},{id:users[0],role:'user'}),'not-enabled');
+  assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_WEBHOOK_SECRET:'other'},{id:users[0],role:'user'}),'webhook-secrets-identical');
+  assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_KEY_ID:'rzp_test_mock'},{id:users[0],role:'user'}),'live-key-id');
+  assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_ACCOUNT_ID:'page'},{id:users[0],role:'user'}),'merchant-account-id');
   const checkouts=await Promise.all([...users,users[0]].map(start));
   assert.equal(orders.size,4);
   assert.equal(new Set(checkouts.map(r=>r.body.orderId)).size,4);
