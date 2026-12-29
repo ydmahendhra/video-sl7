@@ -130,14 +130,23 @@ test('multi-user checkout: unique per-user links, repeat purchases, verified map
   assert.equal(service.authorized(service.configuration(), {role:'user', id:'423456789012345678901234'}), true);
   process.env.RAZORPAY_LIVE_TEST_ACCESS = 'page-demo';
   assert.equal((await call(service.status, users[0])).body.demo, true);
-  assert.equal((await call(service.status, '423456789012345678901234')).body.eligible, false);
-  assert.equal((await call(service.start, '423456789012345678901234')).code, 403);
-  for (const user of users) {
+  // The demo no longer requires manually configured user IDs. New accounts work too.
+  delete process.env.RAZORPAY_LIVE_TEST_USER_IDS;
+  delete process.env.RAZORPAY_LIVE_TEST_USER_ID;
+  const newUser = '423456789012345678901234';
+  assert.equal((await call(service.status, newUser)).body.eligible, true);
+  for (const user of [...users, newUser]) {
     const nav = await call(service.start, user);
     assert.equal(nav.body.checkoutUrl, 'https://rzp.io/rzp/donghuatamil-50-gold-coins');
     assert.equal(nav.body.demo, true);
     assert.equal(nav.body.orderId, undefined);
   }
+  const unauthenticated = response();
+  await service.start({ account: undefined }, unauthenticated);
+  assert.equal(unauthenticated.code, 403);
+  const invalidId = response();
+  await service.start({ account: { role:'user', id:'invalid' } }, invalidId);
+  assert.equal(invalidId.code, 403);
   assert.equal(creates, 4);
   assert.equal(orders.size, 4);
   assert.equal(ledger.length, 4);

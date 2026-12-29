@@ -41,11 +41,9 @@ function pageDemoMode(env = process.env) {
   return String(env.RAZORPAY_LIVE_TEST_ACCESS || '').trim() === 'page-demo';
 }
 function pageDemoAuthorized(account, env = process.env) {
-  const testers = String(env.RAZORPAY_LIVE_TEST_USER_IDS || env.RAZORPAY_LIVE_TEST_USER_ID || '')
-    .split(',').map(v => v.trim().toLowerCase()).filter(isUserId);
   return pageDemoMode(env) && env.VERCEL_ENV === 'production' &&
     env.RAZORPAY_LIVE_TEST_ENABLED === 'true' && account?.role === 'user' &&
-    isUserId(String(account.id)) && testers.includes(String(account.id).toLowerCase());
+    isUserId(String(account.id));
 }
 function usesDynamic(env = process.env) { return Boolean(env.RAZORPAY_LIVE_TEST_ACCESS?.trim()); }
 function safeCheckoutUrl(raw) {
@@ -134,7 +132,7 @@ async function complete(order, link, p) {
 async function start(req, res) {
   if (pageDemoMode()) {
     res.set('Cache-Control', 'private, no-store');
-    if (!pageDemoAuthorized(req.account)) return res.status(403).json({ error: 'Payment Page demo is not enabled for this account.' });
+    if (!pageDemoAuthorized(req.account)) return res.status(403).json({ error: 'Payment Page demo is not enabled or you are not signed in.' });
     return res.json({ checkoutUrl: PAGE_DEMO_URL, demo: true, status: 'available' });
   }
   if (!usesDynamic()) return legacy.start(req, res);
