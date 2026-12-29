@@ -64,20 +64,44 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   async function send(event,key='hook'){const raw=Buffer.from(JSON.stringify(event));const res=response();await service.webhook({body:raw,headers:{'x-razorpay-signature':crypto.createHmac('sha256',key).update(raw).digest('hex')}},res);return res;}
   assert.equal((await send(events[0],'wrong')).code,401);
   assert.equal((await send({...events[0],account_id:'acc_other'})).code,403);
-  const unbound=structuredClone(events[0]);unbound.payload.payment.entity.notes={};unbound.payload.order.entity.notes={};assert.equal((await send(unbound)).code,409);
+  const unbound=structuredClone(events[0]);unbound.payload.payment.entity.notes={};unbound.payload.order.entity.notes={};
+  const conflicting=structuredClone(events[0]);conflicting.payload.order.entity.notes[page.FIELD]=checkouts[1].body.orderId;
+  assert.equal((await send(conflicting)).code,409);
   const diagnostic = response();
   await service.inspectPagePayment({params:{paymentId:'pay_mock0'}},diagnostic);
   assert.deepEqual(diagnostic.body,{exactCapturedAmount:true,paymentPageIdPresent:true,orderPageIdPresent:false,expectedPageIdMatched:true,validWebsiteReferencePresent:true});
   assert.equal(ledger.length,0);
   const p=actual.get('pay_mock0');
-  delete p.payment_page_id;assert.equal((await send(events[0])).code,409);
+  delete p.payment_page_id;
+  const local=orders.get(checkouts[0].body.orderId), actualOrder=actual.get(p.order_id);
+  assert.equal(page.captureMatches(p,actualOrder,local,p.id),true);
+  assert.equal(page.captureMatches(p,actualOrder,{...local,checkoutUrl:'https://example.com'},p.id),false);
+  assert.equal(page.captureMatches(p,actualOrder,{...local,createdAt:new Date(Date.now()+120000)},p.id),false);
   p.payment_page_id='pl_wrong';assert.equal((await send(events[0])).code,409);
   p.payment_page_id=page.PAGE_ID;p.amount=100;assert.equal((await send(events[0])).code,409);
   p.amount=2900;p.amount_refunded=1;assert.equal((await send(events[0])).code,409);
   p.amount_refunded=0;p.notes[page.FIELD]=checkouts[1].body.orderId;assert.equal((await send(events[0])).code,409);
   p.notes[page.FIELD]=checkouts[0].body.orderId;
   assert.equal(ledger.length,0);
-  for(const e of [...events,events[0]])assert.equal((await send(e)).body.completed,true);
+  // Real provider responses: both page IDs absent; event may also omit notes.
+  delete p.payment_page_id;
+  delete unbound.payload.payment.entity.payment_page_id;
+  const wrong = response();
+  await service.reconcilePagePayment({params:{orderId:checkouts[1].body.orderId},body:{paymentId:p.id}},wrong);
+  assert.equal(wrong.code,409);assert.equal(ledger.length,0);
+  const recovered = response();
+  await service.reconcilePagePayment({params:{orderId:checkouts[0].body.orderId},body:{paymentId:p.id}},recovered);
+  assert.equal(recovered.body.completed,true);assert.equal(ledger.length,1);
+  const replay = response();
+  await service.reconcilePagePayment({params:{orderId:checkouts[0].body.orderId},body:{paymentId:p.id}},replay);
+  assert.equal(replay.body.completed,true);assert.equal(ledger.length,1);
+  // Another captured payment arrives without either page metadata or notes.
+  const noPage = structuredClone(events[1]);
+  delete actual.get('pay_mock1').payment_page_id;
+  delete noPage.payload.payment.entity.payment_page_id;
+  noPage.payload.payment.entity.notes={};noPage.payload.order.entity.notes={};
+  assert.equal((await send(noPage)).body.completed,true);
+  for(const e of [unbound,...events,events[0]])assert.equal((await send(e)).body.completed,true);
   assert.deepEqual(users.map(id=>balances.get(id).goldBalance),[100,50,50]);assert.equal(ledger.length,4);
   process.env.RAZORPAY_LIVE_PAGE_READY='false';
   assert.equal((await start(users[0])).code,403);
