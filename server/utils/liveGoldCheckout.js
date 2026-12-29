@@ -16,21 +16,44 @@ const isLinkId = v => /^plink_[A-Za-z0-9]+$/.test(v || '');
 const isPaymentId = v => /^pay_[A-Za-z0-9]+$/.test(v || '');
 const isUserId = v => /^[a-f0-9]{24}$/i.test(v || '');
 
+// Accept only the existing, audited ₹29 page aliases. Never accept arbitrary URLs.
+const PAGE_ACCESS_VALUES = new Set([
+  'page',
+  'https://rzp.io/rzp/donghuatamil-50-gold-coins',
+  'https://pages.razorpay.com/donghuatamil-50-gold-coins',
+  'https://pages.razorpay.com/' + page.PAGE_ID + '/view',
+]);
+function accessMode(env = process.env) {
+  const raw = String(env.RAZORPAY_LIVE_TEST_ACCESS || '').trim().replace(/\/$/, '');
+  return PAGE_ACCESS_VALUES.has(raw) ? 'page' : raw;
+}
+function enabledFlag(env, key) {
+  return String(env[key] || '').trim().toLowerCase() === 'true';
+}
+function pageReadiness(env = process.env, account) {
+  if (accessMode(env) !== 'page') return 'access-mode';
+  if (env.VERCEL_ENV !== 'production') return 'production-only';
+  if (!enabledFlag(env, 'RAZORPAY_LIVE_TEST_ENABLED')) return 'not-enabled';
+  if (!enabledFlag(env, 'RAZORPAY_LIVE_PAGE_READY')) return 'page-not-ready';
+  if (!configuration(env)) return 'live-credentials';
+  if (account?.role !== 'user' || !isUserId(String(account.id))) return 'user-required';
+  return '';
+}
 function configuration(env = process.env) {
   const c = {
-    access: String(env.RAZORPAY_LIVE_TEST_ACCESS || '').trim(),
+    access: accessMode(env),
     users: new Set(String(env.RAZORPAY_LIVE_TEST_USER_IDS || env.RAZORPAY_LIVE_TEST_USER_ID || '')
       .split(',').map(v => v.trim()).filter(isUserId)),
     accountId: String(env.RAZORPAY_LIVE_TEST_ACCOUNT_ID || '').trim(),
     keyId: String(env.RAZORPAY_LIVE_TEST_KEY_ID || '').trim(),
     keySecret: String(env.RAZORPAY_LIVE_TEST_KEY_SECRET || '').trim(),
     webhookSecret: String(env.RAZORPAY_LIVE_TEST_WEBHOOK_SECRET || '').trim(),
-    enabled: env.RAZORPAY_LIVE_TEST_ENABLED === 'true',
+    enabled: enabledFlag(env, 'RAZORPAY_LIVE_TEST_ENABLED'),
   };
   // Credentials remain usable for settling orders already issued if access is paused.
   return env.VERCEL_ENV === 'production' && /^acc_[A-Za-z0-9]+$/.test(c.accountId) &&
     /^rzp_live_[A-Za-z0-9]+$/.test(c.keyId) && c.keySecret && c.webhookSecret &&
-    c.webhookSecret !== env.RAZORPAY_WEBHOOK_SECRET ? c : null;
+    c.webhookSecret !== String(env.RAZORPAY_WEBHOOK_SECRET || '').trim() ? c : null;
 }
 function authorized(c, account) {
   return Boolean(c?.enabled && account?.role === 'user' && isUserId(String(account.id)) &&
@@ -87,7 +110,14 @@ const latest = (CoinPurchase, userId) => CoinPurchase.findOne({
 }).sort({ createdAt: -1, _id: -1 }).lean();
 
 async function status(req, res) {
-  if (process.env.RAZORPAY_LIVE_TEST_ACCESS?.trim() === 'page') return page.status(req, res, configuration());
+  if (accessMode() === 'page') {
+    const reason = pageReadiness(process.env, req.account);
+    if (reason) {
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ eligible: false, reason });
+    }
+    return page.status(req, res, configuration());
+  }
   if (pageDemoMode()) {
     res.set('Cache-Control', 'private, no-store');
     return res.json({ eligible: false });
@@ -95,7 +125,7 @@ async function status(req, res) {
   if (!usesDynamic()) return legacy.status(req, res);
   res.set('Cache-Control', 'private, no-store');
   const c = configuration();
-  if (!authorized(c, req.account)) return res.json({ eligible: false });
+  if (!authorized(c, req.account)) return res.json({ eligible: false, reason: ['authenticated', 'allowlist', 'paused'].includes(accessMode()) ? 'live-checkout-unavailable' : 'access-mode' });
   try {
     const { CoinPurchase } = getUserModels();
     const order = await latest(CoinPurchase, String(req.account.id));
@@ -123,7 +153,14 @@ async function complete(order, link, p) {
 }
 
 async function start(req, res) {
-  if (process.env.RAZORPAY_LIVE_TEST_ACCESS?.trim() === 'page') return page.start(req, res, configuration());
+  if (accessMode() === 'page') {
+    const reason = pageReadiness(process.env, req.account);
+    if (reason) {
+      res.set('Cache-Control', 'private, no-store');
+      return res.status(403).json({ error: 'Verified checkout unavailable.', reason });
+    }
+    return page.start(req, res, configuration());
+  }
   if (pageDemoMode()) {
     res.set('Cache-Control', 'private, no-store');
     return res.status(403).json({ error: 'Redirect-only payments are disabled; verified checkout must be configured.' });
@@ -264,4 +301,4 @@ async function inspectPagePayment(req, res) {
   } catch { return res.status(503).json({ error: 'Razorpay live payment lookup failed.' }); }
 }
 
-module.exports = { PROVIDER, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };
+module.exports = { PROVIDER, accessMode, pageReadiness, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };

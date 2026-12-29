@@ -37,6 +37,17 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   process.env.RAZORPAY_LIVE_PAGE_READY='false';
   assert.equal((await start(users[0])).code,403);
   process.env.RAZORPAY_LIVE_PAGE_READY='true';
+  process.env.RAZORPAY_LIVE_TEST_ACCESS='https://rzp.io/rzp/donghuatamil-50-gold-coins';
+  assert.equal(service.configuration().access,'page');
+  assert.equal(service.pageReadiness(process.env,{id:users[0],role:'user'}),'');
+  const status = response();
+  await service.status({account:{id:users[0],role:'user'}}, status);
+  assert.equal(status.body.page,true);
+  assert.equal(status.body.eligible,true);
+  assert.equal(service.accessMode({RAZORPAY_LIVE_TEST_ACCESS:'https://rzp.io/rzp/different'}),'https://rzp.io/rzp/different');
+  assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_WEBHOOK_SECRET:''},{id:users[0],role:'user'}),'live-credentials');
+  assert.equal(service.pageReadiness({...process.env,VERCEL_ENV:'preview'},{id:users[0],role:'user'}),'production-only');
+  assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_ENABLED:'false'},{id:users[0],role:'user'}),'not-enabled');
   const checkouts=await Promise.all([...users,users[0]].map(start));
   assert.equal(orders.size,4);
   assert.equal(new Set(checkouts.map(r=>r.body.orderId)).size,4);

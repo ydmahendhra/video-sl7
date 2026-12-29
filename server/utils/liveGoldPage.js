@@ -16,7 +16,7 @@ const isPaymentId = v => typeof v === 'string' && /^pay_[A-Za-z0-9]+$/.test(v);
 const isOrderId = v => typeof v === 'string' && /^order_[A-Za-z0-9]+$/.test(v);
 const isUser = a => a?.role === 'user' && /^[a-f0-9]{24}$/i.test(String(a.id));
 const active = (c, a, env = process.env) => Boolean(c?.enabled && c.access === 'page' &&
-  env.RAZORPAY_LIVE_PAGE_READY === 'true' && isUser(a));
+  String(env.RAZORPAY_LIVE_PAGE_READY || '').trim().toLowerCase() === 'true' && isUser(a));
 function checkoutUrl(ref) {
   if (!isRef(ref)) throw Error('Invalid reference');
   const url = new URL(PAGE_URL);
