@@ -13,10 +13,23 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   const orders = new Map(), actual = new Map(), balances = new Map(users.map(id=>[id,{ goldBalance:0, coinBalance:0, totalGoldPurchased:0 }])), ledger=[];
   const session = {};
   const matches = (o, q) => Object.entries(q).every(([k,v]) => k === 'refunds.paymentId' ? true :
-    v instanceof RegExp ? v.test(o[k]) : v?.$in ? v.$in.includes(o[k]) : o[k] === v);
+    v instanceof RegExp ? v.test(o[k]) : v?.$in ? v.$in.includes(o[k]) : v?.$gte ? o[k] >= v.$gte : o[k] === v);
   const query = rows => ({sort(){return this;}, lean:async()=>rows.at(-1) ? {...rows.at(-1)} : null});
+  let leaseDoc, listItems = [], listCalls = 0;
+  const state = {
+    async updateOne(q,u,o) {
+      if (o?.upsert) {
+        if (leaseDoc && leaseDoc.nextAt > q.nextAt.$lte) throw Object.assign(new Error('locked'),{code:11000});
+        leaseDoc={...(leaseDoc||{_id:q._id}),...u.$set};
+        return {matchedCount:1};
+      }
+      if (leaseDoc?.lease===q.lease) {Object.assign(leaseDoc,u.$set);delete leaseDoc.lease;}
+      return {matchedCount:1};
+    },
+    async findOne(q) { return leaseDoc?.lease===q.lease ? {...leaseDoc} : null; }
+  };
   const Purchase = {
-    db:{transaction:fn=>fn(session)},
+    db:{transaction:fn=>fn(session),collection:name=>{assert.equal(name,'livePaymentRecovery');return state;}},
     create:async doc=>{const o={...doc,_id:doc.orderId,gatewayOrderId:'',gatewayPaymentId:'',createdAt:new Date()}; orders.set(o._id,o);return o;},
     findOne:q=>query([...orders.values()].filter(o=>matches(o,q))),
     findById:id=>query([orders.get(id)]),
@@ -28,7 +41,7 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
     CoinTransaction:{create:async(rows,opts)=>{assert.equal(opts.session,session);ledger.push(...rows);return rows;}}
   }));
   t.mock.method(require('../config/db'),'connectDatabases',async()=>{});
-  t.mock.method(global,'fetch',async(url,opts)=>{assert.equal(opts.headers.Authorization,'Basic '+Buffer.from('rzp_live_mock:key').toString('base64'));const v=actual.get(url.split('/').at(-1));return {ok:!!v,json:async()=>structuredClone(v)};});
+  t.mock.method(global,'fetch',async(url,opts)=>{assert.equal(opts.headers.Authorization,'Basic '+Buffer.from('rzp_live_mock:key').toString('base64'));const path=url.split('/').at(-1);if(path.startsWith('payments?')){listCalls++;return {ok:true,json:async()=>({items:structuredClone(listItems)})};}const v=actual.get(path);return {ok:!!v,json:async()=>structuredClone(v)};});
   const service=require('../utils/liveGoldCheckout');
   const page=require('../utils/liveGoldPage');
   const response=()=>({code:200,set(){},status(n){this.code=n;return this;},json(body){this.body=body;return this;}});
@@ -107,4 +120,30 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   assert.equal((await start(users[0])).code,403);
   assert.equal((await send(events[1])).body.completed,true);
   assert.equal(ledger.length,4);
+  // Fallback: two real pending users, no webhook and no client payment ID.
+  process.env.RAZORPAY_LIVE_PAGE_READY='true';
+  const a=await start(users[0]), b=await start(users[1]);
+  const now=Math.floor(Date.now()/1000);
+  const createPayment=(checkout, n, notesOnOrder)=> {
+    const p={id:'pay_recover'+n,order_id:'order_recover'+n,amount:2900,currency:'INR',status:'captured',captured:true,amount_refunded:0,created_at:now,notes:notesOnOrder?{}:{[page.FIELD]:checkout.body.orderId}};
+    const o={id:p.order_id,amount:2900,amount_paid:2900,amount_due:0,currency:'INR',status:'paid',notes:{[page.FIELD]:checkout.body.orderId}};
+    actual.set(o.id,o);return p;
+  };
+  listItems=[createPayment(a,0,false),createPayment(b,1,true),{...createPayment(b,2,false),amount:1}];
+  const request=id=>({account:{id,role:'user'},body:{paymentId:'pay_fake',userId:users[2]}});
+  const unauth=response();await service.recoverPagePayment({account:{role:'admin'}},unauth);assert.equal(unauth.code,403);
+  const result=response();await service.recoverPagePayment(request(users[0]),result);
+  assert.equal(result.body.pending,false);
+  assert.equal(listCalls,1);assert.equal(ledger.length,6);
+  assert.deepEqual(users.map(id=>balances.get(id).goldBalance),[150,100,50]);
+  const repeat=response();await service.recoverPagePayment(request(users[1]),repeat);
+  assert.equal(repeat.body.pending,false);assert.equal(listCalls,1);assert.equal(ledger.length,6);
+  const d=await start(users[2]);listItems=[createPayment(d,3,false)];
+  const locked=response();await service.recoverPagePayment(request(users[2]),locked);
+  assert.equal(locked.body.pending,true);assert.equal(listCalls,1);
+  // Next automatic poll after the merchant-wide cooldown recovers the order.
+  leaseDoc.nextAt=new Date(0);
+  const retry=response();await service.recoverPagePayment(request(users[2]),retry);
+  assert.equal(retry.body.pending,false);assert.equal(listCalls,2);assert.equal(ledger.length,7);
+  assert.equal(balances.get(users[2]).goldBalance,100);
 });
