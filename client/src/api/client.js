@@ -240,7 +240,15 @@ export const api = {
   },
 
   getCoinWallet() {
-    return request('/coins/wallet');
+    return request('/coins/wallet', { cache: 'no-store' });
+  },
+
+  getLiveGoldTest() {
+    return request('/coins/live-gold-test', { cache: 'no-store' });
+  },
+
+  startLiveGoldTest() {
+    return request('/coins/live-gold-test/start', { method: 'POST', body: '{}' });
   },
 
   getPaymentConfig() {

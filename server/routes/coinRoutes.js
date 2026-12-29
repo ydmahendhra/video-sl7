@@ -1,4 +1,6 @@
 const paymentLinks = require('../utils/paymentLinks');
+const liveGoldTest = require('../utils/liveGoldTest');
+const { csrfOriginGuard } = require('../middleware/security');
 const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider } = require('../utils/rewardAds');
 const { connectDatabases } = require('../config/db');
 const crypto = require('crypto');
@@ -1512,6 +1514,9 @@ async function createOrder(req, res) {
   }
 }
 router.post('/orders', requireAuth, createOrder);
+// Only an explicitly designated authenticated tester can reserve this fixed link.
+router.get('/live-gold-test', requireAuth, liveGoldTest.status);
+router.post('/live-gold-test/start', requireAuth, csrfOriginGuard, liveGoldTest.start);
 
 /**
  * POST /api/coins/orders/:orderId/verify
@@ -1538,6 +1543,10 @@ async function verifyPayment(req, res) {
     });
     if (!order) {
       return res.status(404).json({ error: 'Payment order not found.' });
+    }
+
+    if (order.gatewayProvider === liveGoldTest.PROVIDER) {
+      return res.status(409).json({ error: 'Live test confirmation is handled by its verified webhook.' });
     }
 
     if (!order.gatewayOrderId || order.gatewayOrderId !== razorpayOrderId) {
@@ -1653,6 +1662,11 @@ async function orderStatus(req, res) {
       return res.status(404).json({ error: 'Payment order not found.' });
     }
 
+    if (order.gatewayProvider === liveGoldTest.PROVIDER) {
+      const userDoc = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
+      return res.json({ order: serializePurchase(order), coinBalance: extractUserCoinBalances(userDoc).goldBalance });
+    }
+
     const config = await getEffectivePaymentConfig();
     let payments;
     const isLink = order.gatewayOrderId?.startsWith('plink_');
@@ -1707,7 +1721,7 @@ router.post('/orders/:orderId/cancel', requireAuth, async (req, res) => {
       {
         userId: req.account.id,
         status: 'pending',
-        paymentMethod: { $ne: 'razorpay_link_test' },
+        paymentMethod: { $nin: ['razorpay_link_test', liveGoldTest.PROVIDER] },
         $or: [{ orderId }, ...(mongoose.Types.ObjectId.isValid(orderId) ? [{ _id: orderId }] : [])],
       },
       { $set: { status: 'cancelled' } },

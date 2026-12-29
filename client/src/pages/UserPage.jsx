@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -44,6 +44,71 @@ export default function UserPage() {
   const [packages, setPackages] = useState([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [liveTest, setLiveTest] = useState(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveMessage, setLiveMessage] = useState('');
+  const accountId = account?.id;
+
+  const checkLiveTest = useCallback(async () => {
+    if (!accountId) return;
+    try {
+      const result = await api.getLiveGoldTest();
+      setLiveTest({ ...result, accountId });
+    } catch {
+      // A failed eligibility request must never expose the live link.
+      setLiveTest(previous => previous?.accountId === accountId ? previous : { eligible: false, accountId });
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    checkLiveTest();
+    const refresh = () => { if (!document.hidden) checkLiveTest(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [checkLiveTest]);
+
+  useEffect(() => {
+    if (liveTest?.accountId !== accountId || liveTest?.status !== 'pending') return;
+    const interval = setInterval(() => { if (!document.hidden) checkLiveTest(); }, 5000);
+    return () => clearInterval(interval);
+  }, [liveTest?.status, liveTest?.accountId, accountId, checkLiveTest]);
+
+  useEffect(() => {
+    if (liveTest?.accountId !== accountId || liveTest?.status !== 'completed') return;
+    let cancelled = false;
+    api.getCoinWallet().then(fresh => {
+      if (cancelled) return;
+      setWallet(fresh);
+      setAccount(prev => prev?.id === accountId ? {
+        ...prev, goldBalance: fresh.goldBalance, coinBalance: fresh.coinBalance,
+        totalGoldPurchased: fresh.totalGoldPurchased, totalCoinsPurchased: fresh.totalCoinsPurchased,
+      } : prev);
+      setLiveMessage('Payment verified. 50 Gold Coins credited.');
+    }).catch(() => setLiveMessage('Payment verified. Refresh your profile to see your updated wallet.'));
+    return () => { cancelled = true; };
+  }, [liveTest?.status, liveTest?.accountId, accountId, setAccount]);
+
+  async function startLiveGoldPurchase() {
+    if (liveBusy || !liveTest?.eligible || liveTest.accountId !== accountId) return;
+    setLiveBusy(true);
+    setLiveMessage('');
+    try {
+      const result = await api.startLiveGoldTest();
+      if (!result.checkoutUrl) throw new Error('Live payment link unavailable.');
+      setLiveTest({ eligible: true, status: 'pending', accountId });
+      window.location.assign(result.checkoutUrl);
+    } catch (err) {
+      setLiveMessage(err.message || 'Unable to open the live test.');
+      checkLiveTest();
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+
 
   useEffect(() => {
     if (!account) return;
@@ -411,8 +476,17 @@ export default function UserPage() {
             </div>
 
             <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
-              Profile payments are temporarily in sandbox mode. No real payment, coins or ad-free credit. For a normal purchase, <Link className="underline" to="/coins">use Coin Store</Link>.
+              {liveTest?.eligible && liveTest.accountId === accountId
+                ? 'Only the ₹29 package is a one-time live payment test for your account. The ₹69 and ₹99 packages remain sandbox links; they do not credit coins.'
+                : <>Profile payments are temporarily in sandbox mode. No real payment, coins or ad-free credit. For a normal purchase, <Link className="underline" to="/coins">use Coin Store</Link>.</>}
+
             </p>
+            {liveTest?.eligible && liveTest.accountId === accountId && liveTest.status === 'pending' && (
+              <p role="status" className="mt-2 text-xs text-amber-200">Awaiting Razorpay verification. Return to this profile after payment; your wallet will refresh automatically.</p>
+            )}
+            {liveMessage && liveTest?.accountId === accountId && (
+              <p role="status" className="mt-2 text-xs text-amber-200">{liveMessage}</p>
+            )}
             {packages.length === 0 ? (
               <p className="mt-4 text-xs text-[#8496B8]">
                 No Gold Coin packages are active yet.
@@ -420,6 +494,8 @@ export default function UserPage() {
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
+                  const isLive29 = Number(pkg.priceInr) === 29 && liveTest?.eligible && liveTest.accountId === accountId;
+                  const checking29 = Number(pkg.priceInr) === 29 && liveTest?.accountId !== accountId;
                   const paymentLink = getProfilePaymentLink(pkg.priceInr);
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
@@ -617,7 +693,14 @@ export default function UserPage() {
                           isLight ? 'border-[#E2E8F0]' : 'border-white/10'
                         }`}
                       >
-                        {paymentLink ? (
+                        {isLive29 || checking29 ? (
+                          <button type="button" onClick={startLiveGoldPurchase}
+                            disabled={checking29 || liveBusy || !['available', 'pending'].includes(liveTest?.status)}
+                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-60">
+                            {checking29 ? 'Checking…' : liveBusy ? 'Opening…' : liveTest.status === 'completed'
+                              ? 'Payment Verified' : liveTest.status === 'pending' ? 'Open Payment Link' : 'Buy Now'}
+                          </button>
+                        ) : paymentLink ? (
                           <a href={paymentLink} rel="noreferrer"
                             className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95">Buy Now</a>
                         ) : (

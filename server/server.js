@@ -88,6 +88,11 @@ app.post('/api/coins/razorpay/webhook', privateResponse, globalApiLimiter, prior
   express.json({ limit: '256kb', verify: (req, res, buf) => { req.rawBody = buf; } }),
   sanitizeNoSqlInput, coinRoutes.razorpayWebhook
 );
+// A separate live-test secret and raw-body handler cannot credit sandbox orders.
+app.post('/api/coins/razorpay/live-test-webhook', privateResponse, globalApiLimiter,
+  express.raw({ type: 'application/json', limit: '256kb' }),
+  require('./utils/liveGoldTest').webhook
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(sanitizeNoSqlInput);
