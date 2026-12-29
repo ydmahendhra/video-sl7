@@ -1,4 +1,5 @@
 const paymentLinks = require('../utils/paymentLinks');
+const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider } = require('../utils/rewardAds');
 const { connectDatabases } = require('../config/db');
 const crypto = require('crypto');
 const express = require('express');
@@ -35,14 +36,14 @@ router.use('/orders', (req, res, next) => {
   next();
 });
 
-async function getEffectivePaymentConfig() {
-  const cached = publicApiCache.get('effective_payment_config');
+async function getEffectivePaymentConfig({ fresh = false } = {}) {
+  const cached = !fresh && publicApiCache.get('effective_payment_config');
   if (cached) return cached;
 
   const { PaymentConfig, RewardProvider } = getAdminModels();
   const [doc, dbProviders] = await Promise.all([
     PaymentConfig.findOne({ key: 'default' }).lean(),
-    RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1 }).lean(),
+    RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1, _id: 1 }).lean(),
   ]);
   const rzpEnv = getRazorpayEnvStatus();
   const envOverride =
@@ -116,25 +117,16 @@ async function getEffectivePaymentConfig() {
   let adProviders = [];
   if (Array.isArray(dbProviders) && dbProviders.length > 0) {
     adProviders = dbProviders.map((prov, idx) => {
-      const slugKey = String(prov.slug || prov.name || '')
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '');
-      const envKeyName = slugKey ? `${slugKey}_API_KEY` : '';
-      const slotApiKey = String(
-        prov.apiKey ||
-          (envKeyName ? process.env[envKeyName] : '') ||
-          process.env[`AD_SLOT_${idx + 1}_API_KEY`] ||
-          ''
-      ).trim();
+      const slotApiKey = resolveProviderKey(prov, idx + 1);
+      const launchMode = resolveLaunchMode(prov, idx + 1, slotApiKey);
       return {
         id: String(prov._id),
         name: prov.name,
         slug: prov.slug,
         providerIndex: idx + 1,
         shortUrl: String(prov.shortUrl || '').trim(),
-        enabled: Boolean(prov.active && (prov.shortUrl || (slotApiKey && prov.apiEndpoint))),
+        enabled: Boolean(prov.active),
+        launchMode,
         active: Boolean(prov.active),
         rewardCoins: Math.min(1000, Math.max(0.01, roundCoins(prov.silverReward) || 5)),
         cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(prov.cooldownMinutes ?? 720)))),
@@ -169,6 +161,7 @@ async function getEffectivePaymentConfig() {
         name: `Ad Link ${idx}`,
         shortUrl,
         enabled,
+        launchMode: resolveLaunchMode({}, idx, apiKey),
         rewardCoins,
         cooldownMinutes,
         dailyClaimLimit: adDailyLimit,
@@ -179,7 +172,7 @@ async function getEffectivePaymentConfig() {
   }
 
   const effectiveActiveProviders = adProviders
-    .filter((p) => p.enabled && (p.shortUrl || (p.apiKey && p.apiEndpoint)))
+    .filter((p) => p.enabled && hasLaunchTarget(p))
     .map((p) => ({
       id: p.id || '',
       name: p.name || `Ad Link ${p.providerIndex}`,
@@ -650,12 +643,13 @@ async function getUserAdScheduleState(userId, config) {
     const cooldownUntilMs = cd?.cooldownUntil ? new Date(cd.cooldownUntil).getTime() : 0;
     const cooldownRemainingSec =
       cooldownUntilMs > nowMs ? Math.ceil((cooldownUntilMs - nowMs) / 1000) : 0;
-    const activeSessionDoc = sessionMap.get(provider.providerIndex) || null;
+    const candidate = sessionMap.get(provider.providerIndex);
+    const activeSessionDoc = candidate && sessionMatchesProvider(candidate, provider) ? candidate : null;
 
     return {
       providerIndex: provider.providerIndex,
       enabled: provider.enabled,
-      configured: Boolean(provider.enabled && provider.shortUrl),
+      configured: Boolean(provider.enabled && hasLaunchTarget(provider)),
       rewardCoins: provider.rewardCoins,
       cooldownMinutes: provider.cooldownMinutes,
       cooldownRemainingSec,
@@ -664,7 +658,7 @@ async function getUserAdScheduleState(userId, config) {
       available:
         config.adsEnabled &&
         provider.enabled &&
-        Boolean(provider.shortUrl) &&
+        hasLaunchTarget(provider) &&
         cooldownRemainingSec === 0 &&
         remainingToday > 0,
       activeSession: serializeAdSessionForClient(activeSessionDoc, userId),
@@ -699,7 +693,7 @@ async function getUserAdScheduleState(userId, config) {
 router.get('/ads/config', requireAuth, async (req, res) => {
   try {
     res.set('Cache-Control', 'private, no-store');
-    const config = await getEffectivePaymentConfig();
+    const config = await getEffectivePaymentConfig({ fresh: true });
 
     if (req.account.role === 'admin') {
       return res.json({
@@ -718,12 +712,12 @@ router.get('/ads/config', requireAuth, async (req, res) => {
         links: (config.adProviders || []).map((p) => ({
           providerIndex: p.providerIndex,
           enabled: p.enabled,
-          configured: Boolean(p.enabled && p.shortUrl),
+          configured: Boolean(p.enabled && hasLaunchTarget(p)),
           rewardCoins: p.rewardCoins,
           cooldownMinutes: p.cooldownMinutes,
           cooldownRemainingSec: 0,
           cooldownUntil: null,
-          available: Boolean(p.enabled && p.shortUrl),
+          available: Boolean(p.enabled && hasLaunchTarget(p)),
           activeSession: null,
         })),
       });
@@ -784,7 +778,7 @@ async function generateDynamicShortAdUrl({ shortUrl, apiKey, apiEndpoint, destin
       const candidate = String(
         data?.shortenedUrl || data?.shorturl || data?.short_url || data?.url || ''
       ).trim();
-      if (candidate && /^https?:\/\//i.test(candidate)) {
+      if (resp.ok && validAdUrl(candidate)) {
         return candidate;
       }
     } catch (err) {
@@ -807,7 +801,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Administrators do not need Silver Coin ad rewards.' });
     }
 
-    const config = await getEffectivePaymentConfig();
+    const config = await getEffectivePaymentConfig({ fresh: true });
     if (!config.adsEnabled) {
       return res.status(503).json({ error: 'Silver Coin ad rewards are currently paused by the Admin.' });
     }
@@ -886,6 +880,27 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       });
     }
 
+    const origin =
+      process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() ||
+      `${isHttps ? 'https' : req.protocol}://${req.get('host')}`;
+    const destinationUrl = `${origin.replace(/\/+$/, '')}/watch-ad-complete/${encodeURIComponent(
+      config.watchAdDestinationKey
+    )}`;
+
+    let launchUrl = providerCfg.shortUrl;
+    if (providerCfg.launchMode === 'api' && providerCfg.apiKey) {
+      launchUrl = await generateDynamicShortAdUrl({
+        shortUrl: providerCfg.shortUrl,
+        apiKey: providerCfg.apiKey,
+        apiEndpoint: providerCfg.apiEndpoint,
+        destinationUrl,
+      });
+    }
+
+    if (!validAdUrl(launchUrl)) {
+      return res.status(503).json({ error: 'Unable to generate a valid ad link. Please try again.' });
+    }
+
     // Expire any older un-claimed 'started' sessions for THIS specific providerIndex only
     await AdRewardSession.updateMany(
       {
@@ -904,6 +919,8 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       userId: req.account.id,
       sessionId,
       providerIndex: targetLink.providerIndex,
+      providerId: providerCfg.id || '',
+      launchVersion: launchVersion(providerCfg),
       tokenHash: hashValue(token),
       callbackTokenHash: '',
       verificationMethod: 'destination_return',
@@ -915,7 +932,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
         {
           stepNumber: 1,
           providerIndex: targetLink.providerIndex,
-          shortUrl: providerCfg.shortUrl,
+          shortUrl: launchUrl,
           status: 'active',
           startedAt: now,
           verifiedAt: null,
@@ -938,23 +955,6 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       maxAge: 30 * 60 * 1000,
       path: '/',
     });
-
-    const origin =
-      process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() ||
-      `${isHttps ? 'https' : req.protocol}://${req.get('host')}`;
-    const destinationUrl = `${origin.replace(/\/+$/, '')}/watch-ad-complete/${encodeURIComponent(
-      config.watchAdDestinationKey
-    )}`;
-
-    let launchUrl = providerCfg.shortUrl;
-    if ((targetLink.providerIndex === 1 || targetLink.providerIndex === 2) && providerCfg.apiKey) {
-      launchUrl = await generateDynamicShortAdUrl({
-        shortUrl: providerCfg.shortUrl,
-        apiKey: providerCfg.apiKey,
-        apiEndpoint: providerCfg.apiEndpoint,
-        destinationUrl,
-      });
-    }
 
     res.status(201).json({
       sessionId,
@@ -1002,7 +1002,7 @@ router.get('/ads/verify-return', async (req, res) => {
   };
 
   try {
-    const config = await getEffectivePaymentConfig();
+    const config = await getEffectivePaymentConfig({ fresh: true });
     if (!providedKey || providedKey !== config.watchAdDestinationKey) {
       return respondStatus('invalid');
     }
@@ -1046,6 +1046,7 @@ router.get('/ads/verify-return', async (req, res) => {
     if (session.status === 'verified') {
       return respondStatus('verified');
     }
+    if (session.status !== 'started') return respondStatus('expired');
     if (Date.now() > new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: 'started' },
@@ -1109,7 +1110,7 @@ router.get('/ads/verify-return', async (req, res) => {
  */
 router.get('/ads/postback', async (req, res) => {
   try {
-    const config = await getEffectivePaymentConfig();
+    const config = await getEffectivePaymentConfig({ fresh: true });
     const expectedSecret = config.watchAdDestinationKey || String(process.env.SMART_LINK_POSTBACK_SECRET || '').trim();
     const providedSecret = String(req.query?.secret || req.query?.key || req.headers['x-postback-secret'] || '').trim();
     if (!expectedSecret || providedSecret !== expectedSecret) {
@@ -1178,6 +1179,7 @@ router.get('/ads/active', requireAuth, async (req, res) => {
       { $set: { status: 'expired', rejectionReason: 'Session expired' } }
     );
 
+    const config = await getEffectivePaymentConfig({ fresh: true });
     const activeSessions = await AdRewardSession.find({
       userId: req.account.id,
       status: { $in: ['verified', 'started'] },
@@ -1187,15 +1189,16 @@ router.get('/ads/active', requireAuth, async (req, res) => {
       .lean();
 
     const sessionsByProvider = { 1: null, 2: null, 3: null, 4: null, 5: null, 6: null };
-    for (const s of activeSessions) {
+    const currentSessions = activeSessions.filter((s) => sessionMatchesProvider(s, config.adProviders.find((p) => p.providerIndex === Number(s.providerIndex))));
+    for (const s of currentSessions) {
       const pIdx = Number(s.providerIndex) || 1;
       if (!sessionsByProvider[pIdx]) {
         sessionsByProvider[pIdx] = serializeAdSessionForClient(s, req.account.id);
       }
     }
 
-    const latest = activeSessions[0]
-      ? serializeAdSessionForClient(activeSessions[0], req.account.id)
+    const latest = currentSessions[0]
+      ? serializeAdSessionForClient(currentSessions[0], req.account.id)
       : null;
 
     return res.json({
@@ -1345,7 +1348,7 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       description: `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
     });
 
-    const config = await getEffectivePaymentConfig();
+    const config = await getEffectivePaymentConfig({ fresh: true });
     const providerCfg = config.adProviders?.find((p) => p.providerIndex === providerIndex);
     const cooldownMinutes = Math.max(0, Number(providerCfg?.cooldownMinutes ?? 720));
     const cooldownUntil = new Date(now.getTime() + cooldownMinutes * 60 * 1000);

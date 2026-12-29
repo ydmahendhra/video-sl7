@@ -49,35 +49,36 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
   const loadConfig = useCallback(async () => {
     try {
-      const [cfg] = await Promise.all([api.getAdConfig(), syncActiveSessions()]);
+      const cfg = await api.getAdConfig();
       setConfig(cfg);
       if (Array.isArray(cfg?.links)) {
         const nextCd = {};
         const nextSessions = {};
         for (const link of cfg.links) {
           nextCd[link.providerIndex] = Number(link.cooldownRemainingSec) || 0;
-          if (link.activeSession) {
-            nextSessions[link.providerIndex] = link.activeSession;
-          }
+          nextSessions[link.providerIndex] = link.activeSession || null;
         }
         setCooldowns(nextCd);
-        setSessionsByProvider((prev) => {
-          const merged = { ...prev };
-          for (const [k, v] of Object.entries(nextSessions)) {
-            if (v) merged[k] = v;
-          }
-          return merged;
-        });
+        setSessionsByProvider(nextSessions);
       }
     } catch {
       // ignore
     } finally {
       setLoading(false);
     }
-  }, [syncActiveSessions]);
+  }, []);
 
   useEffect(() => {
     loadConfig();
+    const refresh = () => { if (!document.hidden) loadConfig(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = setInterval(refresh, 30000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      clearInterval(timer);
+    };
   }, [loadConfig]);
 
   // Independent 1-second tick for all link cooldowns; auto-refreshes config when any timer expires
@@ -138,8 +139,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }, [searchParams, setSearchParams, loadConfig]);
 
   // Poll/refresh when any link is in 'started' (verifying) state
-  const hasVerifyingSession = [1, 2, 3].some(
-    (idx) => sessionsByProvider[idx]?.status === 'started' && !sessionsByProvider[idx]?.verified
+  const hasVerifyingSession = Object.values(sessionsByProvider).some(
+    (session) => session?.status === 'started' && !session?.verified
   );
 
   useEffect(() => {
@@ -168,6 +169,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setError('');
     setSuccess('');
 
+    // Open during the original click (mobile browsers block async popups).
+    const popup = window.open('about:blank', '_blank');
+    if (popup) popup.opener = null;
     try {
       const res = await api.startAdReward(providerIndex);
       const stepUrl = res.activeStepUrl || res.watchAdUrl;
@@ -187,12 +191,13 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       }));
 
       if (stepUrl && !res.verified) {
-        const opened = window.open(stepUrl, '_blank', 'noopener');
-        if (!opened) {
-          setError(`Please tap "Open Ad Link ${providerIndex}" below to complete the advertisement.`);
-        }
+        if (popup && !popup.closed) popup.location.replace(stepUrl);
+        else window.location.assign(stepUrl);
+      } else if (popup && !popup.closed) {
+        popup.close();
       }
     } catch (err) {
+      if (popup && !popup.closed) popup.close();
       setError(err.message || `Unable to start Ad Link ${providerIndex}.`);
       if (err.data?.cooldownRemainingSec) {
         setCooldowns((prev) => ({
@@ -429,15 +434,15 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                       </button>
                     ) : isStarted ? (
                       <div className="flex gap-2">
-                        <a
-                          href={sess?.activeStepUrl || sess?.watchAdUrl}
-                          target="_blank"
-                          rel="noopener"
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleStartAd(idx)}
                           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] px-3 py-2 text-xs font-extrabold text-white transition hover:bg-[#1045A1]"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
                           Open Ad
-                        </a>
+                        </button>
                         <button
                           type="button"
                           disabled={isBusy}

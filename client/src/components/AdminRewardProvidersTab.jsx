@@ -7,6 +7,7 @@ const EMPTY_PROVIDER = {
   shortUrl: '',
   apiKey: '',
   apiEndpoint: '',
+  launchMode: 'direct',
   silverReward: 5,
   active: true,
 };
@@ -49,10 +50,9 @@ export default function AdminRewardProvidersTab({ showNotice }) {
         shortUrl: trimmedUrl,
         silverReward: Number(form.silverReward),
         active: Boolean(form.active),
+        launchMode: form.launchMode,
+        apiEndpoint: String(form.apiEndpoint || '').trim(),
         ...(String(form.apiKey || '').trim() ? { apiKey: String(form.apiKey).trim() } : {}),
-        ...(String(form.apiEndpoint || '').trim()
-          ? { apiEndpoint: String(form.apiEndpoint).trim() }
-          : {}),
       };
       if (editingId) {
         await api.updateAdminRewardProvider(editingId, payload);
@@ -85,7 +85,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
               {editingId ? `Edit Provider — ${form.name}` : 'Add New Reward Advertisement'}
             </h2>
             <p className="text-xs text-[#8496B8]">
-              Configure the redirect link, API key, and Silver Coin reward. API keys are stored privately on the server and never exposed publicly.
+              Each ad slot has its own URL. The same provider name can be used in multiple slots; choose Direct URL to open exactly the saved link.
             </p>
           </div>
           {editingId && (
@@ -160,6 +160,25 @@ export default function AdminRewardProvidersTab({ showNotice }) {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <label className="text-xs font-bold text-slate-300">
+              Redirect mode
+              <select value={form.launchMode} onChange={(e) => setForm({ ...form, launchMode: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white">
+                <option value="direct">Direct URL — use the saved short link</option>
+                <option value="api">API-generated URL — generate a new short link</option>
+              </select>
+            </label>
+            {form.launchMode === 'api' && (
+              <label className="text-xs font-bold text-slate-300">
+                Shortener API endpoint (optional)
+                <input type="url" placeholder="https://provider.example/api" value={form.apiEndpoint}
+                  onChange={(e) => setForm({ ...form, apiEndpoint: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white" />
+              </label>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1C2640] bg-[#030407]/70 px-3.5 py-2.5">
             <p className="text-xs text-[#CBD5E8]">
               <span className="font-semibold text-[#8496B8]">Reward Preview:</span> User will
@@ -213,7 +232,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="font-display text-sm font-extrabold text-white">
-                      {p.name} — Ad {String(idx + 1).padStart(2, '0')}
+                      {p.name} — Ad {String(p.slot || idx + 1).padStart(2, '0')}
                     </h4>
                     <button
                       type="button"
@@ -251,14 +270,14 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                           p.apiKeyConfigured ? 'text-emerald-300' : 'text-rose-300'
                         }`}
                       >
-                        {p.apiKeyConfigured ? '🟢 Connected' : '🔴 API Not Configured'}
+                        {p.launchMode === 'direct' ? 'Direct URL' : p.apiKeyConfigured ? 'Connected' : 'API Not Configured'}
                       </span>
                     </div>
                     <div className="pt-1 border-t border-white/5">
                       <span className="block text-[10px] uppercase tracking-wider text-[#8496B8]">
                         Redirect URL
                       </span>
-                      <p className="mt-0.5 truncate text-[11px] text-[#CBD5E8]">
+                      <p className="mt-0.5 break-all text-[11px] text-[#CBD5E8]">
                         {p.shortUrl || 'Not configured yet'}
                       </p>
                     </div>
@@ -274,7 +293,8 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                         name: p.name,
                         shortUrl: p.shortUrl || '',
                         apiKey: '',
-                        apiEndpoint: '',
+                        apiEndpoint: p.apiEndpoint || '',
+                        launchMode: p.launchMode || 'direct',
                         silverReward: p.silverReward,
                         active: p.active,
                       });

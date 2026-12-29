@@ -178,6 +178,7 @@ const adRewardSessionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     providerId: { type: String, default: '', trim: true, index: true },
+    launchVersion: { type: String, default: '' },
     providerIndex: { type: Number, default: 1, min: 1, index: true },
     sessionId: { type: String, required: true, unique: true, trim: true, index: true },
     tokenHash: { type: String, required: true, trim: true },

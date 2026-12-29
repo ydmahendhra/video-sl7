@@ -242,6 +242,7 @@ const rewardProviderSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
     shortUrl: { type: String, default: '', trim: true },
+    launchMode: { type: String, enum: ['direct', 'api'] },
     apiEndpoint: { type: String, default: '', trim: true },
     apiKey: { type: String, default: '', trim: true },
     secretKey: { type: String, default: '', trim: true },

@@ -2729,31 +2729,38 @@ router.delete('/plans/:id', requirePermission('payments'), async (req, res) => {
  * MONETIZATION: DYNAMIC SILVER COIN REWARD PROVIDERS
  * =========================
  */
-function getProviderEnvVarName(slugOrName) {
-  const key = String(slugOrName || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  return key ? `${key}_API_KEY` : '';
+const { validAdUrl, providerEnvName, resolveProviderKey, resolveLaunchMode } = require('../utils/rewardAds');
+
+function invalidRewardUrls(body) {
+  for (const [field, label] of [['shortUrl', 'Advertisement redirect URL'], ['apiEndpoint', 'API endpoint']]) {
+    if (body[field] !== undefined && String(body[field]).trim() && !validAdUrl(body[field])) {
+      return label + ' must be a valid HTTP or HTTPS URL without credentials.';
+    }
+  }
+  if (body.launchMode !== undefined && !['direct', 'api'].includes(body.launchMode)) return 'Invalid redirect mode.';
+  return '';
 }
 
 router.get('/reward-providers', requirePermission('payments'), async (req, res) => {
   try {
     const { RewardProvider } = getAdminModels();
-    const list = await RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1 }).lean();
+    res.set('Cache-Control', 'private, no-store');
+    const list = await RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1, _id: 1 }).lean();
     res.json(
       list.map((p, idx) => {
-        const envVarName = getProviderEnvVarName(p.slug || p.name);
-        const slotEnvVar = `AD_SLOT_${idx + 1}_API_KEY`;
-        const hasEnvKey = Boolean((envVarName && process.env[envVarName]) || process.env[slotEnvVar]);
+        const envVarName = providerEnvName(p.name);
+        const apiKey = resolveProviderKey(p, idx + 1);
+        const launchMode = resolveLaunchMode(p, idx + 1, apiKey);
         return {
           id: String(p._id),
           name: p.name,
           slug: p.slug,
           shortUrl: p.shortUrl || '',
           envVarName,
-          apiKeyConfigured: Boolean(hasEnvKey || p.apiKey),
+          slot: idx + 1,
+          launchMode,
+          apiEndpoint: p.apiEndpoint || '',
+          apiKeyConfigured: Boolean(apiKey),
           silverReward: Math.round((Number(p.silverReward) || 0) * 100) / 100,
           active: Boolean(p.active),
           totalSuccessClaims: p.totalSuccessClaims || 0,
@@ -2770,17 +2777,21 @@ router.post('/reward-providers', requirePermission('payments'), async (req, res)
   try {
     const { RewardProvider } = getAdminModels();
     const body = req.body || {};
+    const invalid = invalidRewardUrls(body);
+    if (invalid) return res.status(400).json({ error: invalid });
     const name = String(body.name || '').trim();
     const silverReward = Math.round(Number(body.silverReward) * 100) / 100;
     if (!name || !Number.isFinite(silverReward) || silverReward < 0.01) {
       return res.status(400).json({ error: 'Provider name and valid Silver Coin reward (>= 0.01) are required.' });
     }
     const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'provider';
-    const slug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
+    const slug = `${baseSlug}-${crypto.randomBytes(8).toString('hex')}`;
+    const last = await RewardProvider.findOne({}).sort({ displayOrder: -1 }).lean();
     const created = await RewardProvider.create({
       name,
       slug,
       shortUrl: String(body.shortUrl || '').trim(),
+      launchMode: body.launchMode || 'direct',
       apiEndpoint: String(body.apiEndpoint || '').trim(),
       apiKey: String(body.apiKey || '').trim(),
       secretKey: String(body.secretKey || '').trim(),
@@ -2792,7 +2803,7 @@ router.post('/reward-providers', requirePermission('payments'), async (req, res)
       verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(body.verificationDurationSec) || 15))),
       cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(body.cooldownMinutes ?? 720)))),
       dailyClaimLimit: Math.min(100, Math.max(1, Math.floor(Number(body.dailyClaimLimit ?? 1)))),
-      displayOrder: Math.floor(Number(body.displayOrder) || 0),
+      displayOrder: body.displayOrder !== undefined ? Math.floor(Number(body.displayOrder) || 0) : (Number(last?.displayOrder) || 0) + 1,
       active: Boolean(body.active),
     });
     await invalidateCatalogCache();
@@ -2811,7 +2822,10 @@ router.put('/reward-providers/:id', requirePermission('payments'), async (req, r
     if (!doc) return res.status(404).json({ error: 'Reward provider not found' });
 
     const body = req.body || {};
+    const invalid = invalidRewardUrls(body);
+    if (invalid) return res.status(400).json({ error: invalid });
     if (body.name !== undefined) doc.name = String(body.name).trim() || doc.name;
+    if (body.launchMode !== undefined) doc.launchMode = body.launchMode;
     if (body.shortUrl !== undefined) doc.shortUrl = String(body.shortUrl).trim();
     if (body.apiEndpoint !== undefined) doc.apiEndpoint = String(body.apiEndpoint).trim();
     if (body.apiKey !== undefined && String(body.apiKey).trim()) {
@@ -2873,7 +2887,7 @@ router.post('/reward-providers/:id/test', requirePermission('payments'), async (
     const { RewardProvider } = getAdminModels();
     const doc = await RewardProvider.findById(req.params.id).lean();
     if (!doc) return res.status(404).json({ error: 'Reward provider not found' });
-    const hasShortUrl = /^https?:\/\//i.test(String(doc.shortUrl || ''));
+    const hasShortUrl = validAdUrl(doc.shortUrl);
     const hasApi = Boolean(doc.apiEndpoint && doc.apiKey);
     res.json({
       ok: hasShortUrl || hasApi,

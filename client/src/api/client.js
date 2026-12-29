@@ -279,7 +279,7 @@ export const api = {
   },
 
   getAdConfig() {
-    return request('/coins/ads/config');
+    return request('/coins/ads/config', { cache: 'no-store' });
   },
 
   startAdReward(providerIndex) {
@@ -297,7 +297,7 @@ export const api = {
   },
 
   getActiveAdSession() {
-    return request('/coins/ads/active');
+    return request('/coins/ads/active', { cache: 'no-store' });
   },
 
   getAdRewardStatus(sessionId) {
@@ -638,7 +638,7 @@ export const api = {
   },
 
   getAdminRewardProviders() {
-    return request('/admin/reward-providers');
+    return request('/admin/reward-providers', { cache: 'no-store' });
   },
 
   createAdminRewardProvider(payload) {
