@@ -1,3 +1,5 @@
+import RazorpayTestLinks from '../components/RazorpayTestLinks';
+import { useLocation } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -27,6 +29,19 @@ function detectDefaultCountry() {
 }
 
 export default function CoinPurchasePage() {
+  const { search } = useLocation();
+  if (new URLSearchParams(search).get('testLinks') === '1') {
+    return (
+      <main className="mx-auto max-w-3xl space-y-5 px-4 py-10">
+        <RazorpayTestLinks />
+        <Link className="inline-block underline" to="/coins">Back to coin store</Link>
+      </main>
+    );
+  }
+  return <CoinStore />;
+}
+
+function CoinStore() {
   const { account, setAccount, refreshAuth, hasAdFreeAccess } = useAuth();
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
