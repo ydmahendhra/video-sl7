@@ -251,6 +251,10 @@ export const api = {
     return request('/coins/live-gold-test/reconcile/' + encodeURIComponent(orderId), { method: 'POST', body: JSON.stringify({ paymentId }) });
   },
 
+  recoverLiveGoldPayment() {
+    return request('/coins/live-gold-test/recover', { method: 'POST', body: '{}' });
+  },
+
   startLiveGoldTest() {
     return request('/coins/live-gold-test/start', { method: 'POST', body: '{}' });
   },
