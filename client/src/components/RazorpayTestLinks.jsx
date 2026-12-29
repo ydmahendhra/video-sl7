@@ -1,11 +1,7 @@
 import { Coins, CreditCard, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
-// Dashboard-created sandbox links have no wallet order or user binding.
-const packages = [
-  { amount: 29, name: 'Gold Coin Pack', url: 'https://rzp.io/rzp/sABDzHpp' },
-  { amount: 69, name: 'Base Combo', url: 'https://rzp.io/rzp/LJZTL9Re' },
-  { amount: 99, name: 'Plus Combo', url: 'https://rzp.io/rzp/LNjW9pKB' },
-];
+import { hostedTestPackages } from '../utils/hostedLinkTest';
 
 export default function RazorpayTestLinks() {
   return (
@@ -18,7 +14,7 @@ export default function RazorpayTestLinks() {
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
-        {packages.map(({ amount, name, url }) => (
+        {hostedTestPackages.map(({ priceInr: amount, name, url }) => (
           <article key={amount} className="flex flex-col gap-4 rounded-2xl border border-amber-400/30 bg-[#111624] p-5 text-white">
             <Coins className="h-8 w-8 text-amber-300" aria-hidden="true" />
             <div>
@@ -35,6 +31,7 @@ export default function RazorpayTestLinks() {
           </article>
         ))}
       </div>
+      <Link to="/coins?testLinks=1" className="text-sm font-bold text-amber-300 underline">Open coin store in sandbox</Link>
       <p className="text-xs text-slate-400">Check the transaction in Razorpay Dashboard under Test Mode → Payment Links.</p>
     </section>
   );

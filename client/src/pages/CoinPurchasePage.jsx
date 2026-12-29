@@ -1,5 +1,4 @@
-import RazorpayTestLinks from '../components/RazorpayTestLinks';
-import { useLocation } from 'react-router-dom';
+import { getHostedTestLink, hostedTestPackages, useHostedLinkTestMode } from '../utils/hostedLinkTest';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -29,26 +28,15 @@ function detectDefaultCountry() {
 }
 
 export default function CoinPurchasePage() {
-  const { search } = useLocation();
-  if (new URLSearchParams(search).get('testLinks') === '1') {
-    return (
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-10">
-        <RazorpayTestLinks />
-        <Link className="inline-block underline" to="/coins">Back to coin store</Link>
-      </main>
-    );
-  }
-  return <CoinStore />;
-}
-
-function CoinStore() {
   const { account, setAccount, refreshAuth, hasAdFreeAccess } = useAuth();
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const testMode = useHostedLinkTestMode();
 
-  const [packages, setPackages] = useState([]);
+  const [livePackages, setPackages] = useState([]);
+  const packages = testMode ? hostedTestPackages : livePackages;
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedPkg, setSelectedPkg] = useState(null);
@@ -64,6 +52,17 @@ function CoinStore() {
   });
 
   useEffect(() => {
+    setCheckoutData(null);
+    setSuccessBanner('');
+    if (testMode) {
+      setPaymentCountry('IN');
+      setSelectedPkg(hostedTestPackages[1]);
+      setLoading(false);
+      setError('');
+      return;
+    }
+    setLoading(true);
+    setSelectedPkg(null);
     let ignore = false;
     Promise.all([api.getCoinPackages(), api.getPaymentConfig().catch(() => null)])
       .then(([list, cfg]) => {
@@ -90,7 +89,7 @@ function CoinStore() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [testMode]);
 
   const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
 
@@ -118,7 +117,7 @@ function CoinStore() {
 
   async function handleStartAirpayCheckout(pkgOverride = null) {
     const pkg = pkgOverride || selectedPkg;
-    if (!pkg) return;
+    if (!pkg || testMode || String(pkg.id).startsWith('test-')) return;
     if (pkgOverride) setSelectedPkg(pkgOverride);
 
     if (!account) {
@@ -251,6 +250,12 @@ function CoinStore() {
         </div>
       )}
 
+      {testMode && (
+        <p className="rounded-xl border border-amber-400/30 bg-[#111624] p-3 text-sm text-amber-200">
+          Sandbox checkout · no real payment, coins or ad-free credit. <Link className="underline" to="/coins?testLinks=0">Exit sandbox</Link>
+        </p>
+      )}
+
       {/* Coin Packages Grid */}
       <section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -281,6 +286,7 @@ function CoinStore() {
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             {packages.map((pkg) => {
               const isSelected = selectedPkg?.id === pkg.id;
+              const testLink = testMode ? getHostedTestLink(pkg.priceInr) : null;
               const bonus = Number(pkg.bonusCoins) || 0;
               const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
               const silverTotal = Number(pkg.silverCoins) || 0;
@@ -566,6 +572,11 @@ function CoinStore() {
                   </div>
 
                   <div className="mt-5">
+                    {testMode ? (
+                      testLink ? <a href={testLink} rel="noreferrer" onClick={(e) => e.stopPropagation()}
+                        className="block w-full rounded-xl bg-amber-400 py-3 text-center text-xs font-extrabold text-[#030407] hover:brightness-95">Buy Now</a>
+                      : <p className="text-xs text-amber-200">Link unavailable</p>
+                    ) : (
                     <button
                       type="button"
                       disabled={submitting}
@@ -581,6 +592,7 @@ function CoinStore() {
                     >
                       {submitting && isSelected ? 'Processing Payment...' : 'Buy Now'}
                     </button>
+                    )}
                   </div>
                 </div>
               );
@@ -624,7 +636,7 @@ function CoinStore() {
                     )}
                   </span>
                 </div>
-                {account && account.role !== 'admin' && (
+                {!testMode && account && account.role !== 'admin' && (
                   <div className="flex items-center justify-between">
                     <span className="text-[#94A3C0]">Wallet After Verification</span>
                     <span className="font-bold text-white">
@@ -646,7 +658,7 @@ function CoinStore() {
               <div className="flex items-start gap-2.5 rounded-xl border border-[#1558C9]/35 bg-[#1558C9]/15 p-4 text-xs text-[#CBD5E8]">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                 <p>
-                  All payments are verified securely before Gold Coins are credited to your wallet.
+                  {testMode ? 'Sandbox payments do not credit your wallet.' : 'All payments are verified securely before Gold Coins are credited to your wallet.'}
                 </p>
               </div>
             </div>
@@ -667,14 +679,19 @@ function CoinStore() {
                       Secure Online Payment
                     </span>
                     <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] text-[#6DA2FF]">
-                      {paymentConfig?.razorpayConfigured && paymentConfig.indiaEnabled ? 'Ready' : 'Unavailable'}
+                      {testMode ? 'Sandbox' : paymentConfig?.razorpayConfigured && paymentConfig.indiaEnabled ? 'Ready' : 'Unavailable'}
                     </span>
                   </div>
                 </div>
               </div>
 
               <div className="mt-5">
-                {!account ? (
+                {testMode ? (
+                  getHostedTestLink(selectedPkg.priceInr) ? <a href={getHostedTestLink(selectedPkg.priceInr)} rel="noreferrer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-[#030407] hover:brightness-95">
+                    <CreditCard className="h-4 w-4" /> Pay Now — {formatPkgPrice(selectedPkg)}
+                  </a> : <p className="text-xs text-amber-200">Link unavailable</p>
+                ) : !account ? (
                   <Link
                     to="/login"
                     state={{ from: '/coins' }}
@@ -707,7 +724,7 @@ function CoinStore() {
       )}
 
       {/* Payment Modal */}
-      {checkoutData && (
+      {!testMode && checkoutData && (
         <CashfreeCheckoutModal
           checkoutData={checkoutData}
           onClose={() => setCheckoutData(null)}

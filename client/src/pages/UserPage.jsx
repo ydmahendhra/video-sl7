@@ -17,6 +17,7 @@ import { api } from '../api/client';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
+import { getHostedTestLink, hostedTestPackages, useHostedLinkTestMode } from '../utils/hostedLinkTest';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -29,6 +30,7 @@ export default function UserPage() {
   const { account, setAccount, logout } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const testMode = useHostedLinkTestMode();
   const activeCoinFocus = searchParams.get('coin');
 
   const [displayName, setDisplayName] = useState(account?.displayName || '');
@@ -42,7 +44,8 @@ export default function UserPage() {
 
   const [wallet, setWallet] = useState(null);
   const [walletLoading, setWalletLoading] = useState(true);
-  const [packages, setPackages] = useState([]);
+  const [livePackages, setPackages] = useState([]);
+  const packages = testMode ? hostedTestPackages : livePackages;
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [paymentCountry, setPaymentCountry] = useState('IN');
   const [buyingPkgId, setBuyingPkgId] = useState('');
@@ -50,6 +53,11 @@ export default function UserPage() {
   const [saving, setSaving] = useState(false);
   const [purchaseError, setPurchaseError] = useState(null);
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    setCheckoutData(null);
+    setPurchaseError(null);
+  }, [testMode]);
 
   useEffect(() => {
     if (!account) return;
@@ -153,7 +161,7 @@ export default function UserPage() {
   }
 
   async function handleBuyGoldPackage(pkg) {
-    if (!pkg || buyingPkgId) return;
+    if (!pkg || buyingPkgId || testMode) return;
     setBuyingPkgId(pkg.id);
     setPurchaseError(null);
     setMessage('');
@@ -457,6 +465,11 @@ export default function UserPage() {
               </div>
             </div>
 
+            {testMode && (
+              <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
+                Sandbox checkout · no real payment, coins or ad-free credit. <Link className="underline" to="/user?coin=gold&testLinks=0">Exit sandbox</Link>
+              </p>
+            )}
             {packages.length === 0 ? (
               <p className="mt-4 text-xs text-[#8496B8]">
                 No Gold Coin packages are active yet.
@@ -464,6 +477,7 @@ export default function UserPage() {
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
+                  const testLink = testMode ? getHostedTestLink(pkg.priceInr) : null;
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
                   const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
@@ -660,6 +674,11 @@ export default function UserPage() {
                           isLight ? 'border-[#E2E8F0]' : 'border-white/10'
                         }`}
                       >
+                        {testMode ? (
+                          testLink ? <a href={testLink} rel="noreferrer"
+                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] hover:brightness-95">Buy Now</a>
+                          : <p className="text-xs text-amber-200">Link unavailable</p>
+                        ) : (
                         <button
                           type="button"
                           disabled={Boolean(buyingPkgId)}
@@ -668,6 +687,7 @@ export default function UserPage() {
                         >
                           {buyingPkgId === pkg.id ? 'Preparing...' : 'Buy Now'}
                         </button>
+                        )}
                         {purchaseError?.id === pkg.id && (
                           <p role="alert" className={isLight ? 'mt-2 text-xs text-red-800' : 'mt-2 text-xs text-red-200'}>
                             {purchaseError.message}
@@ -685,7 +705,7 @@ export default function UserPage() {
         </section>
       )}
 
-      {checkoutData && (
+      {!testMode && checkoutData && (
         <CashfreeCheckoutModal
           checkoutData={checkoutData}
           onClose={() => setCheckoutData(null)}
