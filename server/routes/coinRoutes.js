@@ -1,5 +1,5 @@
 const paymentLinks = require('../utils/paymentLinks');
-const liveGoldTest = require('../utils/liveGoldTest');
+const liveGoldTest = require('../utils/liveGoldCheckout');
 const { csrfOriginGuard } = require('../middleware/security');
 const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider } = require('../utils/rewardAds');
 const { connectDatabases } = require('../config/db');

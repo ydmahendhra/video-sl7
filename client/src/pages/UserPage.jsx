@@ -90,7 +90,7 @@ export default function UserPage() {
       setLiveMessage('Payment verified. 50 Gold Coins credited.');
     }).catch(() => setLiveMessage('Payment verified. Refresh your profile to see your updated wallet.'));
     return () => { cancelled = true; };
-  }, [liveTest?.status, liveTest?.accountId, accountId, setAccount]);
+  }, [liveTest?.status, liveTest?.orderId, liveTest?.accountId, accountId, setAccount]);
 
   async function startLiveGoldPurchase() {
     if (liveBusy || !liveTest?.eligible || liveTest.accountId !== accountId) return;
@@ -99,7 +99,7 @@ export default function UserPage() {
     try {
       const result = await api.startLiveGoldTest();
       if (!result.checkoutUrl) throw new Error('Live payment link unavailable.');
-      setLiveTest({ eligible: true, status: 'pending', accountId });
+      setLiveTest({ eligible: true, status: 'pending', orderId: result.orderId, repeatable: result.repeatable, accountId });
       window.location.assign(result.checkoutUrl);
     } catch (err) {
       setLiveMessage(err.message || 'Unable to open the live test.');
@@ -477,7 +477,7 @@ export default function UserPage() {
 
             <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
               {liveTest?.eligible && liveTest.accountId === accountId
-                ? 'Only the ₹29 package is a one-time live payment test for your account. The ₹69 and ₹99 packages remain sandbox links; they do not credit coins.'
+                ? 'The ₹29 package is enabled for your account. Each purchase has its own Razorpay payment link and verified coin credit. The ₹69 and ₹99 packages remain sandbox links.'
                 : <>Profile payments are temporarily in sandbox mode. No real payment, coins or ad-free credit. For a normal purchase, <Link className="underline" to="/coins">use Coin Store</Link>.</>}
 
             </p>
@@ -695,10 +695,10 @@ export default function UserPage() {
                       >
                         {isLive29 || checking29 ? (
                           <button type="button" onClick={startLiveGoldPurchase}
-                            disabled={checking29 || liveBusy || !['available', 'pending'].includes(liveTest?.status)}
+                            disabled={checking29 || liveBusy || !['available', 'pending', ...(liveTest?.repeatable ? ['completed'] : [])].includes(liveTest?.status)}
                             className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-60">
                             {checking29 ? 'Checking…' : liveBusy ? 'Opening…' : liveTest.status === 'completed'
-                              ? 'Payment Verified' : liveTest.status === 'pending' ? 'Open Payment Link' : 'Buy Now'}
+                              ? (liveTest.repeatable ? 'Buy Again' : 'Payment Verified') : liveTest.status === 'pending' ? 'Open Payment Link' : 'Buy Now'}
                           </button>
                         ) : paymentLink ? (
                           <a href={paymentLink} rel="noreferrer"
