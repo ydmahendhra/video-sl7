@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import './login-glass.css';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, Phone, UserPlus } from 'lucide-react';
@@ -44,6 +44,12 @@ export default function LoginPage() {
 
   const isRegisterInitial = location.pathname === '/register';
   const [mode, setMode] = useState(isRegisterInitial ? 'register' : 'login');
+  const [transitionStage, setTransitionStage] = useState('');
+  const transitionTimers = useRef([]);
+  const switching = useRef(false);
+  const shellRef = useRef(null);
+  const previousHeight = useRef(0);
+  const heightAnimation = useRef(null);
 
   const [mobileNumber, setMobileNumber] = useState('');
   const [email, setEmail] = useState('');
@@ -58,8 +64,40 @@ export default function LoginPage() {
 
   useEffect(() => {
     setMode(location.pathname === '/register' ? 'register' : 'login');
+    setTransitionStage('');
     setError('');
+    return () => {
+      transitionTimers.current.forEach(clearTimeout);
+      transitionTimers.current = [];
+      switching.current = false;
+      heightAnimation.current?.cancel();
+    };
   }, [location.pathname]);
+
+  useLayoutEffect(() => {
+    if (transitionStage !== 'reveal' || !shellRef.current || !previousHeight.current) return;
+    const shell = shellRef.current;
+    const nextHeight = shell.offsetHeight;
+    if (Math.abs(nextHeight - previousHeight.current) > 2 && shell.animate) {
+      heightAnimation.current = shell.animate([{height: `${previousHeight.current}px`}, {height: `${nextHeight}px`}], {duration: 340, easing: 'cubic-bezier(.22,1,.36,1)'});
+    }
+  }, [mode, transitionStage]);
+
+  function changeMode(nextMode) {
+    if (nextMode === mode || switching.current || submitting) return;
+    setError('');
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setMode(nextMode);
+      return;
+    }
+    previousHeight.current = shellRef.current?.offsetHeight || 0;
+    switching.current = true;
+    setTransitionStage('conceal');
+    transitionTimers.current = [
+      window.setTimeout(() => { setMode(nextMode); setTransitionStage('reveal'); }, 440),
+      window.setTimeout(() => { setTransitionStage(''); switching.current = false; transitionTimers.current = []; }, 1080),
+    ];
+  }
 
   useEffect(() => {
     if (!account) return;
@@ -72,6 +110,7 @@ export default function LoginPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (switching.current) return;
     setError('');
     setSubmitting(true);
 
@@ -136,7 +175,8 @@ export default function LoginPage() {
 
   return (
     <main className="dt-auth-page">
-      <div className="dt-auth-shell" data-mode={mode}>
+      <div ref={shellRef} className="dt-auth-shell" data-mode={mode} data-transition={transitionStage || undefined}>
+        {transitionStage && <div className="dt-auth-switch-fx" aria-hidden="true"><span/><span/><i/></div>}
         <aside className="dt-auth-brand" aria-label="Donghua Tamil">
           <div className="dt-auth-brand-art" aria-hidden="true"><span/><span/><span/></div>
           <Link to="/" className="dt-auth-brand-logo">
@@ -157,20 +197,14 @@ export default function LoginPage() {
         <div className="dt-auth-tabs" role="group" aria-label="Account access mode">
           <button
             type="button"
-            onClick={() => {
-              setMode('login');
-              setError('');
-            }}
+            onClick={() => changeMode('login')}
             className="dt-auth-tab" aria-pressed={mode === 'login'}
           >
             Login
           </button>
           <button
             type="button"
-            onClick={() => {
-              setMode('register');
-              setError('');
-            }}
+            onClick={() => changeMode('register')}
             className="dt-auth-tab" aria-pressed={mode === 'register'}
           >
             Register
