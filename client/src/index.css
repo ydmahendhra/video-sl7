@@ -629,7 +629,7 @@ html.dt-theme-reveal::view-transition { pointer-events: none; }
   position: fixed; z-index: 40; left: 50%; bottom: max(10px, env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%); padding: 6px; width: max-content; max-width: calc(100% - 16px);
   border: 1px solid rgba(255,255,255,.14); border-radius: 999px;
-  background: rgba(29,27,29,.94); backdrop-filter: blur(16px) saturate(1.1);
+  background: rgba(27,30,34,.94); backdrop-filter: blur(16px) saturate(1.1);
   box-shadow: 0 14px 36px #0006, inset 0 1px 0 #ffffff15;
 }
 html.light .dt-elastic-dock {
@@ -659,7 +659,7 @@ html.light .dt-elastic-dock {
 .dt-bottom-nav-link {
   position: relative; display: flex; flex: 0 0 auto; width: var(--dt-tab-size); min-height: 48px;
   align-items: center; justify-content: center; border-radius: 999px; overflow: hidden;
-  color: #c8c2bd; touch-action: manipulation; font-size: 12px; font-weight: 700; text-decoration: none;
+  color: #c6cbd1; touch-action: manipulation; font-size: 12px; font-weight: 700; text-decoration: none;
   transition: width .42s cubic-bezier(.34,1.3,.64,1), color .2s ease;
 }
 html.light .dt-bottom-nav-link { color: #667085; }
@@ -713,67 +713,86 @@ body > div:has(> a[href*="8ece25e984bc376f715160c82f482e47"]) {
 }
 
 
-/* Espresso Graphite glass — consumer dark mode only; original content and Light mode remain. */
+/* Neutral smoked-glass theme — dark consumer pages only.
+   Broad silver reflections are painted into surfaces, never over video or artwork. */
 html.dark .dt-site-shell {
-  --brand-bg: #201d1c; --brand-obsidian: #201d1c; --brand-surface: #302b2a;
-  --brand-surface-elevated: #393432; --brand-border: #514b48;
-  --brand-text: #f5f1ed; --brand-muted: #c9c1ba;
-  --brand-footer-bg: #242221; --brand-footer-text: #c9c1ba;
-  background: radial-gradient(ellipse at 16% 0%, #6b524033, transparent 36rem),
-    radial-gradient(ellipse at 95% 20%, #aeb6bb13, transparent 40rem),
-    linear-gradient(155deg,#24201e 0%,#171818 52%,#242221 100%) !important;
-  color: #f5f1ed;
+  --brand-bg: #17191c; --brand-obsidian: #17191c; --brand-surface: #25282c;
+  --brand-surface-elevated: #34383d; --brand-border: #52565c;
+  --brand-text: #f3f4f6; --brand-muted: #c1c5cb;
+  --brand-footer-bg: #1c1f22; --brand-footer-text: #c1c5cb;
+  --dt-glass-fill: linear-gradient(145deg, rgba(255,255,255,.075), transparent 38%, rgba(255,255,255,.025) 68%, rgba(0,0,0,.16)), rgba(28,31,35,.84);
+  --dt-glass-rim: rgba(222,228,235,.20);
+  --dt-glass-shadow: inset 0 1px 0 rgba(255,255,255,.17), inset 0 -1px 0 rgba(0,0,0,.35), 0 8px 28px rgba(0,0,0,.30);
+  background:
+    radial-gradient(ellipse 34rem 27rem at 12% 4%, rgba(206,213,224,.14), transparent 82%),
+    radial-gradient(ellipse 42rem 30rem at 93% 16%, rgba(182,190,201,.12), transparent 80%),
+    linear-gradient(145deg,#303339 0%,#1c1f23 34%,#15171a 68%,#26292d 100%) !important;
+  color: var(--brand-text);
 }
 html.dark .dt-site-shell > header {
-  background: rgba(35,31,30,.9) !important; border-color: #ffffff1d !important;
-  box-shadow: inset 0 1px 0 #ffffff10, 0 6px 20px #0003;
+  background: linear-gradient(120deg,rgba(66,71,77,.86),rgba(21,24,27,.91)) !important;
+  border-color: var(--dt-glass-rim) !important;
+  box-shadow: var(--dt-glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(.85);
+  backdrop-filter: blur(18px) saturate(.85);
 }
 html.dark .dt-site-shell > footer,
 html.dark .dt-site-shell footer .bg-\[\#030407\],
 html.dark .dt-site-shell footer .bg-\[\#080D17\] {
-  background: linear-gradient(145deg,#292523,#1b1c1c) !important; border-color: #ffffff13 !important;
+  background: linear-gradient(145deg,#2c3035,#1b1e22) !important;
+  border-color: var(--dt-glass-rim) !important;
 }
 html.dark .dt-site-shell :is(.bg-\[\#0B0E17\],.bg-\[\#111624\],.bg-\[\#101522\],.bg-\[\#070A12\],.bg-\[\#101725\]) {
-  background-color: #2c2928 !important;
+  background-color: rgba(29,32,36,.88) !important;
 }
-html.dark .dt-site-shell :is(.rounded-2xl,.rounded-3xl):is(.bg-\[\#0B0E17\],.bg-\[\#111624\],.bg-\[\#101522\]) {
-  background-image: linear-gradient(150deg,#ffffff0d 0%,#e3cbb408 34%,#0000000a 100%) !important;
+html.dark .dt-site-shell :is(.rounded-2xl,.rounded-3xl):is(.bg-\[\#0B0E17\],.bg-\[\#111624\],.bg-\[\#101522\],.bg-\[\#070A12\],.bg-\[\#101725\]) {
+  background: var(--dt-glass-fill) !important;
+  box-shadow: var(--dt-glass-shadow) !important;
 }
 html.dark .dt-site-shell :is(.border-\[\#1C2640\],.border-\[\#263247\],.border-blue-900\/50) {
-  border-color: #ffffff1c !important;
+  border-color: var(--dt-glass-rim) !important;
 }
 html.dark .dt-site-shell :is(.text-\[\#8496B8\],.text-\[\#94A3C0\],.text-\[\#B8C4D6\],.text-\[\#6E7FA3\]) {
-  color: #c6c0ba !important;
+  color: var(--brand-muted) !important;
 }
 html.dark .dt-site-shell :is(.shadow-cardBlue,.shadow-blueGlow) {
-  box-shadow: 0 8px 24px #0004,inset 0 1px 0 #ffffff12 !important;
+  box-shadow: var(--dt-glass-shadow) !important;
 }
-html.dark .dt-site-shell .featured-section {
-  background: radial-gradient(ellipse at 8% 5%,#b0b5b31a,transparent 45%),
-    radial-gradient(ellipse at 95% 95%,#a4775429,transparent 50%),
-    linear-gradient(135deg,#37302d,#242526 65%,#2e2926) !important;
-  border-color: #ffffff24 !important;
-  box-shadow: 0 12px 35px #0004,inset 0 1px 0 #ffffff1f !important;
+html.dark .dt-site-shell :is(.featured-section,section.profile-card-light) {
+  background:
+    linear-gradient(121deg,transparent 12%,rgba(231,236,245,.065) 29%,rgba(255,255,255,.012) 47%,transparent 60%),
+    radial-gradient(ellipse at 0% 0%,rgba(222,229,239,.17),transparent 55%),
+    radial-gradient(ellipse at 100% 100%,rgba(197,206,218,.11),transparent 52%),
+    linear-gradient(145deg,rgba(55,59,65,.88),rgba(25,28,32,.91) 67%,rgba(42,46,51,.92)) !important;
+  border-color: var(--dt-glass-rim) !important;
+  box-shadow: var(--dt-glass-shadow) !important;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
-html.dark .dt-site-shell section.profile-card-light {
-  background: radial-gradient(ellipse at 0% 0%,#c2a18d25,transparent 55%),
-    linear-gradient(130deg,#3d3530,#282828 66%,#47372e) !important;
-  border-color: #c2a18d45 !important;
-  box-shadow: 0 10px 35px #0005,inset 0 1px 0 #ffffff26 !important;
+html.dark .dt-site-shell :is(.profile-inner-light,div.profile-card-light,.bg-\[\#070B14\]\/75,.bg-\[\#030407\]\/45,.bg-\[\#030407\]\/50) {
+  background-color: rgba(17,19,22,.57) !important;
+  border-color: rgba(234,238,244,.14) !important;
 }
-html.dark .dt-site-shell .profile-inner-light,
-html.dark .dt-site-shell div.profile-card-light {
-  background: #252323a8 !important; border-color: #ffffff22 !important;
+html.dark .dt-site-shell :is(.silver-card-light,.gold-card-light,.rewards-card-light) {
+  background: var(--dt-glass-fill) !important;
+  box-shadow: var(--dt-glass-shadow) !important;
 }
-html.dark .dt-site-shell .silver-card-light {
-  background: linear-gradient(135deg,#454647,#333332 55%,#292827) !important;
+/* Preserve semantic gold / reward accents and existing coloured action buttons. */
+html.dark .dt-site-shell .dt-theme-switch {
+  background: rgba(24,27,31,.84); border-color: var(--dt-glass-rim); color: #c4c8ce;
 }
-html.dark .dt-site-shell .gold-card-light {
-  background: linear-gradient(135deg,#443628,#302722 55%,#272321) !important;
-}
-html.dark .dt-site-shell .dt-theme-switch { background: #302b29; border-color: #ffffff22; color: #cbc1b8; }
 html.dark .dt-site-shell .dt-theme-switch[data-theme="dark"] .dt-theme-thumb {
-  background: linear-gradient(140deg,#64514a,#403737); box-shadow: inset 0 1px 0 #ffffff25,0 2px 6px #0004;
+  background: linear-gradient(145deg,#686e76,#34383e);
+  box-shadow: inset 0 1px 0 #ffffff30,0 2px 6px #0005;
 }
+/* The dock retains its five animated gradient selections; only its glass housing changes. */
+html.dark .dt-elastic-dock {
+  background: linear-gradient(145deg,rgba(62,66,72,.87),rgba(23,26,30,.94));
+  border-color: rgba(234,238,244,.23);
+  box-shadow: 0 14px 36px #0007,inset 0 1px 0 #ffffff22;
+}
+html.dark .dt-bottom-nav-link:not([data-selected="true"]) { color: #c6cbd1; }
 /* Preserve the video canvas and embedded ad/player contents. */
-html.dark .dt-site-shell :is(.video-container,.google-drive-player-container) { background-color: #000 !important; background-image: none !important; }
+html.dark .dt-site-shell :is(.video-container,.google-drive-player-container) {
+  background-color: #000 !important; background-image: none !important;
+}
