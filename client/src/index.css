@@ -941,9 +941,9 @@ html.light .dt-site-shell {
   --brand-text: #15334a;
   --brand-muted: #426277;
   --brand-border: #a7d5e4;
-  --dt-light-glass: linear-gradient(145deg,rgba(255,255,255,.90),rgba(245,248,253,.72));
-  --dt-light-rim: rgba(255,255,255,.86);
-  --dt-light-shadow: 0 9px 26px rgba(10,33,71,.12),inset 0 1px 0 #fff;
+  --dt-light-glass: linear-gradient(145deg,rgba(255,255,255,.84),rgba(245,248,253,.62));
+  --dt-light-rim: rgba(255,255,255,.94);
+  --dt-light-shadow: 0 9px 26px rgba(18,66,192,.12),inset 0 1px 1px #fff,inset 0 -1px 0 rgba(255,255,255,.48);
   background: #ffffff !important;
   color: #15334a;
 }
@@ -970,6 +970,10 @@ html.light .dt-site-shell {
     /* Dark-blue caustic fog crosses the viewport, not just the corners.
        The soft gradient edges require no live blur or per-frame repaints. */
     background:
+      /* White glass caustics move with the blue fog on the same composite layer. */
+      radial-gradient(ellipse 61% 47% at 18% 77%,transparent 54%,rgba(225,239,255,.08) 57%,rgba(255,255,255,.54) 59%,rgba(255,255,255,.80) 59.6%,rgba(238,247,255,.24) 61%,transparent 65%),
+      linear-gradient(119deg,transparent 34%,rgba(231,242,255,.10) 37%,rgba(255,255,255,.72) 39%,rgba(255,255,255,.88) 39.5%,rgba(218,236,255,.30) 40.7%,transparent 45%),
+      linear-gradient(151deg,transparent 47%,rgba(229,240,255,.12) 50%,rgba(255,255,255,.66) 52%,rgba(255,255,255,.82) 52.5%,rgba(218,236,255,.20) 54.2%,transparent 58%),
       linear-gradient(119deg,transparent 23%,rgba(28,80,194,.025) 28%,rgba(36,98,214,.10) 33%,rgba(24,82,212,.27) 38%,rgba(18,66,192,.48) 40%,rgba(24,82,212,.32) 43%,rgba(77,132,230,.13) 48%,rgba(77,132,230,.035) 53%,transparent 59%),
       linear-gradient(151deg,transparent 40%,rgba(31,91,210,.055) 45%,rgba(24,82,212,.22) 50%,rgba(18,66,192,.38) 53%,rgba(31,91,210,.17) 56%,rgba(77,132,230,.035) 62%,transparent 68%),
       radial-gradient(ellipse 49% 35% at 16% 15%,rgba(18,66,192,.65) 0%,rgba(24,82,212,.40) 20%,rgba(31,91,210,.17) 39%,transparent 72%),
@@ -1014,9 +1018,9 @@ html.light .dt-site-shell .gold-card-light {
 }
 html.light .dt-site-shell .featured-section {
   background-image:
-    linear-gradient(119deg,transparent 18%,rgba(24,82,212,.07) 32%,rgba(24,82,212,.13) 43%,rgba(24,82,212,.05) 49%,transparent 61%),
-    linear-gradient(145deg,rgba(255,255,255,.74),rgba(247,249,252,.62) 62%,rgba(255,255,255,.78)) !important;
-  background-color: rgba(255,255,255,.40) !important;
+    linear-gradient(119deg,transparent 18%,rgba(24,82,212,.07) 32%,rgba(24,82,212,.13) 39%,rgba(255,255,255,.76) 43%,rgba(255,255,255,.25) 45%,rgba(24,82,212,.05) 49%,transparent 61%),
+    linear-gradient(145deg,rgba(255,255,255,.66),rgba(247,249,252,.48) 62%,rgba(255,255,255,.72)) !important;
+  background-color: rgba(255,255,255,.27) !important;
   background-size: 190% 100%,100% 100%;
   background-repeat: no-repeat;
   animation: dt-light-glass-sweep 9s ease-in-out infinite alternate;
