@@ -9,39 +9,88 @@ const native = `<script async fetchpriority="high" data-cfasync="false" src="htt
 function AdFrame({ title, tags }) {
   const frame = useRef(null);
   const [height, setHeight] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const el = frame.current;
+    if (!el) return;
+    let ready = false;
+    const timer = setTimeout(() => {
+      if (!ready) setFailed(true);
+    }, 6500);
     const resize = event => {
-      if (event.source !== el.contentWindow || event.data?.type !== 'dt-ad-size') return;
+      if (event.source !== el.contentWindow) return;
+      if (event.data?.type === 'dt-native-failed') {
+        clearTimeout(timer);
+        setFailed(true);
+        return;
+      }
+      if (event.data?.type !== 'dt-native-size') return;
       const h = event.data.height;
-      if (Number.isFinite(h)) setHeight(Math.min(900, Math.max(0, Math.ceil(h))));
+      if (Number.isFinite(h) && h > 1) {
+        ready = true;
+        clearTimeout(timer);
+        setHeight(Math.min(900, Math.ceil(h)));
+      }
     };
     window.addEventListener('message', resize);
-    // Opaque origin isolates ad scripts from login cookies and the app DOM.
+    // Native scripts requiring first-party cookies cannot run in this
+    // opaque sandbox. Collapse their slot instead of weakening isolation.
     const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-      <style>body{margin:0;overflow-x:hidden}img{max-width:100%}</style>
+      <style>:root{color-scheme:light dark}html,body{background:transparent!important}
+      body{margin:0;overflow:hidden}img{max-width:100%}</style>
       <body><script>
+        const loadedFrames = new WeakSet();
         function measure(){
-          let height = document.body.offsetHeight;
-          for (const el of document.body.children) {
+          const container = document.getElementById('container-${nativeKey}');
+          if (!container) return;
+          const media = [...container.querySelectorAll('img,iframe')].filter(el => {
             const box = el.getBoundingClientRect();
-            if (box.width && box.height) height = Math.max(height,
-              getComputedStyle(el).position === 'fixed' ? box.height : box.bottom);
-          }
-          parent.postMessage({type:'dt-ad-size', height}, '*');
+            return box.width > 2 && box.height > 2 && (el.tagName === 'IMG'
+              ? el.complete && el.naturalWidth > 1 && el.naturalHeight > 1
+              : loadedFrames.has(el));
+          });
+          if (!media.length) return;
+          const height = Math.max(container.getBoundingClientRect().bottom,
+            ...media.map(el => el.getBoundingClientRect().bottom));
+          parent.postMessage({type:'dt-native-size', height}, '*');
         }
+        function contentLoaded(el) {
+          if (el?.tagName === 'IFRAME' && (el.getAttribute('srcdoc') ||
+            (el.getAttribute('src') && !el.getAttribute('src').startsWith('about:blank')))) loadedFrames.add(el);
+          measure();
+        }
+        const watched = new WeakSet();
+        function watchContent() {
+          for (const el of document.querySelectorAll('iframe,img')) {
+            if (watched.has(el)) continue;
+            watched.add(el);
+            el.addEventListener('load', () => contentLoaded(el));
+            if (el.tagName === 'IMG' && el.complete) contentLoaded(el);
+          }
+        }
+        document.addEventListener('load', event => contentLoaded(event.target), true);
+        new MutationObserver(watchContent).observe(document.body,{childList:true,subtree:true});
+        addEventListener('error', event => {
+          if (event.target?.tagName === 'SCRIPT' ||
+            (/cookie|sandbox|securityerror|script error/i.test(String(event.error || event.message)))) {
+            parent.postMessage({type:'dt-native-failed'}, '*');
+          }
+        }, true);
         new ResizeObserver(measure).observe(document.body);
         new MutationObserver(measure).observe(document.body,{childList:true,subtree:true,attributes:true});
-        addEventListener('load',measure);
       </script>${tags}</body>`;
-    if (el.srcdoc !== html) el.srcdoc = html;
-    return () => window.removeEventListener('message', resize);
+    el.srcdoc = html;
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('message', resize);
+    };
   }, [tags]);
-  return <div className="w-full min-w-0 text-center">
+  if (failed) return null;
+  return <div className="w-full min-w-0 text-center" aria-hidden={!height}>
     {height > 0 && <span className="text-[10px] uppercase tracking-widest text-[#8595b0]">Sponsored</span>}
     <iframe ref={frame} title={title} className="block w-full border-0"
       sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-      style={{ height: height || 1, visibility: height ? 'visible' : 'hidden' }} />
+      style={{ height: height || 1, visibility: height ? 'visible' : 'hidden', colorScheme: 'light dark', background: 'transparent' }} />
   </div>;
 }
 
