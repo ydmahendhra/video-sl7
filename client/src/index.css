@@ -935,7 +935,7 @@ html.light .dt-top-view-progress button[aria-current="true"]::after { background
 /* Light mode: white canvas with drifting saturated dark-blue fog behind translucent glass.
    Exclude the admin, video canvas, poster art and payment/ad business logic. */
 html.light .dt-site-shell {
-  --brand-bg: #ffffff;
+  --brand-bg: #f4f5f7;
   --brand-surface: #ffffff;
   --brand-surface-elevated: #f5f7fb;
   --brand-text: #15334a;
@@ -944,11 +944,11 @@ html.light .dt-site-shell {
   --dt-light-glass: linear-gradient(145deg,rgba(255,255,255,.84),rgba(245,248,253,.62));
   --dt-light-rim: rgba(255,255,255,.94);
   --dt-light-shadow: 0 9px 26px rgba(18,66,192,.12),inset 0 1px 1px #fff,inset 0 -1px 0 rgba(255,255,255,.48);
-  background: #ffffff !important;
+  background: #f4f5f7 !important;
   color: #15334a;
 }
 @supports selector(html:has(.dt-site-shell)) {
-  html.light:has(.dt-site-shell) { background: #ffffff; }
+  html.light:has(.dt-site-shell) { background: #f4f5f7; }
   html.light:has(.dt-site-shell) body,
   html.light:has(.dt-site-shell) .dt-site-shell {
     background: transparent !important;
@@ -963,7 +963,7 @@ html.light .dt-site-shell {
   }
   html.light .dt-site-shell::before {
     inset: 0;
-    background: #ffffff;
+    background: #f4f5f7;
   }
   html.light .dt-site-shell::after {
     inset: -27%;
@@ -1156,7 +1156,7 @@ html.light .dt-top-period-btn[aria-pressed="true"] { color: #fff; }
 .dt-site-shell .dt-featured-info h3{font-size:clamp(15px,1.4vw,20px);}
 .dt-site-shell .dt-featured-card[data-active="false"] .dt-featured-info h3{font-size:clamp(12px,1.2vw,16px);}
 .dt-site-shell .dt-featured-info p{font-size:11px;font-weight:650;line-height:1.4;}
-.dt-site-shell .dt-featured-badges{display:flex;justify-content:space-between;align-items:center;flex-wrap:nowrap;gap:6px;z-index:2;}
+.dt-site-shell .dt-featured-badges{display:none!important;}
 .dt-site-shell :is(.dt-featured-rating,.dt-featured-access){
   display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:999px;
   min-height:25px;font-family:var(--dt-small-font);font-size:11px;font-weight:700;line-height:1;
@@ -1179,4 +1179,9 @@ html.light .dt-site-shell .dt-featured-card .dt-featured-shade{background:linear
   .dt-site-shell .dt-featured-info p{font-size:10px;}
   .dt-site-shell :is(.dt-featured-rating,.dt-featured-access){font-size:10px;min-height:23px;padding:4px 7px;}
   .dt-site-shell .dt-featured-actions a{font-size:10px;letter-spacing:-.02em;}
+}
+
+/* Only the TAMIL portion of the existing shared logo wordmark. */
+.dt-site-shell [aria-label="Donghua Tamil home"] .font-display > span:is(.text-blue-700,.text-blue-300) {
+  color: #1d4ed8 !important;
 }
