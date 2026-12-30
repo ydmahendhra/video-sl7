@@ -3,11 +3,24 @@ export function bindQuality(video, menu, ticket, notify) {
   let seq = 0;
   let active;
   let renewal;
+  let pendingRenewal = false;
+  let inFlightAbort = null;
   let cleanup = () => {};
+
+  const onPlayForRenewal = () => {
+    if (pendingRenewal && active) {
+      pendingRenewal = false;
+      change(active);
+    }
+  };
+  video.addEventListener?.('play', onPlayForRenewal);
 
   async function change(q, start = video.currentTime, play = !video.paused) {
     const id = ++seq;
     clearTimeout(renewal);
+    pendingRenewal = false;
+    inFlightAbort?.abort();
+    inFlightAbort = typeof AbortController === 'function' ? new AbortController() : null;
     cleanup();
     menu.disabled = true;
     const rate = video.playbackRate;
@@ -20,7 +33,7 @@ export function bindQuality(video, menu, ticket, notify) {
       notify('Stream unavailable. Retry or choose another quality.');
     };
     try {
-      const data = await ticket(q);
+      const data = await ticket(q, { signal: inFlightAbort?.signal });
       if (seq !== id) return;
       const url = new URL(data.streamUrl, location.href);
       if (
@@ -50,7 +63,15 @@ export function bindQuality(video, menu, ticket, notify) {
           video.play().catch(() => notify('Tap Play to continue.'));
         }
         const ms = data.expiresAt * 1000 - Date.now() - 45000;
-        if (ms > 0) renewal = setTimeout(() => change(active), ms);
+        if (ms > 0) {
+          renewal = setTimeout(() => {
+            if (video.paused) {
+              pendingRenewal = true;
+            } else {
+              change(active);
+            }
+          }, ms);
+        }
       };
       video.addEventListener('loadedmetadata', ready, { once: true });
       video.addEventListener('error', failed, { once: true });
@@ -60,7 +81,8 @@ export function bindQuality(video, menu, ticket, notify) {
       };
       video.src = url.href;
       video.load();
-    } catch {
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
       failed();
     }
   }
@@ -72,7 +94,11 @@ export function bindQuality(video, menu, ticket, notify) {
     dispose() {
       ++seq;
       clearTimeout(renewal);
+      pendingRenewal = false;
+      inFlightAbort?.abort();
+      inFlightAbort = null;
       cleanup();
+      video.removeEventListener?.('play', onPlayForRenewal);
       menu.onchange = null;
       video.pause();
       video.removeAttribute('src');

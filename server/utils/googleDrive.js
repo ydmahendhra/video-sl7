@@ -26,8 +26,13 @@ const CATEGORY_ENV_MAP = {
   banner: 'GOOGLE_DRIVE_FOLDER_COVERS',
 };
 
-let cachedToken = null;
-let cachedTokenExpiry = 0;
+const driveTokenCache =
+  globalThis.__aniverseDriveTokenCache ||
+  (globalThis.__aniverseDriveTokenCache = {
+    token: null,
+    expiry: 0,
+    inFlight: null,
+  });
 const folderIdCache = new Map();
 
 function normalizePrivateKey(rawKey) {
@@ -235,8 +240,12 @@ async function fetchAccessTokenFromOAuth(oauth) {
 }
 
 async function getDriveAccessToken() {
-  if (cachedToken && Date.now() < cachedTokenExpiry - 60000) {
-    return cachedToken;
+  if (driveTokenCache.token && Date.now() < driveTokenCache.expiry - 60000) {
+    return driveTokenCache.token;
+  }
+
+  if (driveTokenCache.inFlight) {
+    return driveTokenCache.inFlight;
   }
 
   const oauth = getOAuthConfig();
@@ -247,13 +256,20 @@ async function getDriveAccessToken() {
     );
   }
 
-  const result = oauth
-    ? await fetchAccessTokenFromOAuth(oauth)
-    : await fetchAccessTokenFromServiceAccount(sa);
+  driveTokenCache.inFlight = (oauth
+    ? fetchAccessTokenFromOAuth(oauth)
+    : fetchAccessTokenFromServiceAccount(sa)
+  )
+    .then((result) => {
+      driveTokenCache.token = result.token;
+      driveTokenCache.expiry = Date.now() + result.expiresIn * 1000;
+      return driveTokenCache.token;
+    })
+    .finally(() => {
+      driveTokenCache.inFlight = null;
+    });
 
-  cachedToken = result.token;
-  cachedTokenExpiry = Date.now() + result.expiresIn * 1000;
-  return cachedToken;
+  return driveTokenCache.inFlight;
 }
 
 function normalizeFolderId(rawValue) {

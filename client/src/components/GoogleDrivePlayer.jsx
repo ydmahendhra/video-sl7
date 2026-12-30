@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, RotateCcw } from 'lucide-react';
+import { AlertCircle, Play, RotateCcw } from 'lucide-react';
 import { bindQuality } from '../utils/driveSwitch.mjs';
 
 export function extractGoogleDriveFileId(rawUrl) {
@@ -40,10 +40,12 @@ export default function GoogleDrivePlayer({
   const endedSentRef = useRef(false);
   const [fatalError, setFatalError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
+  const [hasStarted, setHasStarted] = useState(false);
 
   useEffect(() => {
     endedSentRef.current = false;
     setFatalError('');
+    setHasStarted(false);
     const video = videoRef.current;
     const menu = menuRef.current;
     if (!video) return undefined;
@@ -54,7 +56,6 @@ export default function GoogleDrivePlayer({
         return undefined;
       }
       video.src = videoUrl;
-      video.load();
       return () => {
         video.pause();
         video.removeAttribute('src');
@@ -73,10 +74,11 @@ export default function GoogleDrivePlayer({
     const controller = bindQuality(
       video,
       menu,
-      async (quality) => {
+      async (quality, opts = {}) => {
         const res = await fetch(`/api/videos/${encodeURIComponent(episodeId)}/ticket`, {
           method: 'POST',
           credentials: 'include',
+          signal: opts.signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ quality: quality || '' }),
         });
@@ -90,14 +92,26 @@ export default function GoogleDrivePlayer({
     );
 
     playerRef.current = controller;
-    notify('');
-    controller.change('', Number(initialTime) || 0, false);
+    notify('Tap Play to load video');
+    menu.replaceChildren(new Option('On-demand', ''));
+    menu.disabled = true;
 
     return () => {
       controller.dispose();
       playerRef.current = null;
     };
   }, [episodeId, videoUrl, initialTime, retryKey]);
+
+  const handleStartPlayback = () => {
+    if (hasStarted) return;
+    setHasStarted(true);
+    if (episodeId && playerRef.current) {
+      if (statusRef.current) statusRef.current.textContent = '';
+      playerRef.current.change('', Number(initialTime) || 0, true);
+    } else if (videoRef.current) {
+      videoRef.current.play().catch(() => {});
+    }
+  };
 
   if (fatalError) {
     return (
@@ -124,14 +138,14 @@ export default function GoogleDrivePlayer({
 
   return (
     <div className="w-full min-w-0">
-      <div className="google-drive-player-container">
+      <div className="google-drive-player-container relative">
         <video
           ref={videoRef}
           id="google-drive-player"
           poster={poster || undefined}
           controls
           playsInline
-          preload="metadata"
+          preload="none"
           controlsList="nodownload"
           style={{
             width: '100%',
@@ -160,6 +174,19 @@ export default function GoogleDrivePlayer({
             }
           }}
         />
+        {episodeId && !hasStarted && (
+          <button
+            type="button"
+            onClick={handleStartPlayback}
+            aria-label="Play Google Drive video"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/45 text-white transition hover:bg-black/35"
+          >
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1558C9] shadow-lg">
+              <Play className="ml-0.5 h-6 w-6 fill-current" />
+            </span>
+            <span className="text-xs font-bold tracking-wide text-white/95">Tap to Play</span>
+          </button>
+        )}
       </div>
 
       {episodeId && (

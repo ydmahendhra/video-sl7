@@ -10,7 +10,31 @@ const { getDriveAccessToken, extractDriveFileIdFromUrl } = require('../utils/goo
 
 const router = express.Router();
 const VERCEL_MAX_CHUNK_BYTES = 4 * 1024 * 1024;
+const AUTH_CACHE_TTL_MS = 60 * 1000;
+const VIEWER_CACHE_TTL_MS = 30 * 1000;
+const MAX_CACHE_ENTRIES = 200;
 let handlersPromise = null;
+
+const authCache = new Map();
+const viewerCache = new Map();
+
+function getCachedEntry(cache, key) {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCachedEntry(cache, key, value, ttlMs) {
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
 
 function getTicketSecret() {
   return (
@@ -75,8 +99,16 @@ async function resolveViewerFromWebReq(req) {
   });
 }
 
-async function authorizeEpisode(req, episodeId) {
+async function authorizeEpisode(req, episodeId, options = {}) {
   if (!mongoose.Types.ObjectId.isValid(String(episodeId || ''))) return null;
+  const account = await resolveViewerFromWebReq(req);
+  const viewerKey = account?.id ? String(account.id) : 'anon';
+  const cacheKey = `${episodeId}:${viewerKey}`;
+  if (options.useCache) {
+    const cached = getCachedEntry(authCache, cacheKey);
+    if (cached !== null) return cached;
+  }
+
   const { Donghua, Episode } = getAdminModels();
   const episode = await Episode.findById(episodeId).lean();
   if (!episode || ['pending', 'rejected'].includes(episode.approvalStatus)) return null;
@@ -98,14 +130,15 @@ async function authorizeEpisode(req, episodeId) {
     driveSources = { Original: fallbackId };
   }
 
-  const account = await resolveViewerFromWebReq(req);
   const access = await checkAccess(episode, 'episode', account);
   if (!access?.allowed) return null;
 
-  return {
+  const result = {
     id: String(episode._id),
     driveSources,
   };
+  setCachedEntry(authCache, cacheKey, result, AUTH_CACHE_TTL_MS);
+  return result;
 }
 
 async function issueTicket(req, { episodeId, quality, expiresAt }) {
@@ -126,8 +159,11 @@ async function verifyTicketForReq(req, token) {
   const uaf = uaFingerprint(req?.headers?.get ? req.headers.get('user-agent') : '');
   if (data.uaf && data.uaf !== uaf) return null;
   if (data.uid && data.uid !== 'anon') {
+    const cachedAccount = getCachedEntry(viewerCache, String(data.uid));
+    if (cachedAccount) return data;
     const account = await resolveViewerFromWebReq(req);
     if (!account || String(account.id) !== String(data.uid)) return null;
+    setCachedEntry(viewerCache, String(data.uid), true, VIEWER_CACHE_TTL_MS);
   }
   return data;
 }
@@ -136,7 +172,8 @@ async function getHandlers() {
   if (!handlersPromise) {
     handlersPromise = import('../utils/driveRoutes.mjs').then(({ driveQualityRoutes }) =>
       driveQualityRoutes({
-        authorize: authorizeEpisode,
+        authorize: (req, episodeId, meta) =>
+          authorizeEpisode(req, episodeId, { useCache: meta?.purpose === 'stream' }),
         issue: issueTicket,
         verify: verifyTicketForReq,
         accessToken: () => getDriveAccessToken(),

@@ -9,7 +9,7 @@ export function driveQualityRoutes({ authorize, issue, verify, accessToken, send
 
   return {
     async ticket(req, episodeId, quality) {
-      const item = await authorize(req, episodeId);
+      const item = await authorize(req, episodeId, { purpose: 'ticket' });
       if (!item) return fail(403);
       let pick;
       try {
@@ -34,7 +34,7 @@ export function driveQualityRoutes({ authorize, issue, verify, accessToken, send
     async stream(req, token) {
       const t = await verify(req, token);
       if (!t || !(t.expiresAt > Date.now() / 1000)) return fail(403);
-      const item = await authorize(req, t.episodeId);
+      const item = await authorize(t ? req : req, t.episodeId, { purpose: 'stream' });
       if (!item) return fail(403);
       let pick;
       try {
@@ -53,15 +53,31 @@ export function driveQualityRoutes({ authorize, issue, verify, accessToken, send
         'https://www.googleapis.com/drive/v3/files/' +
         encodeURIComponent(pick.fileId) +
         '?alt=media&supportsAllDrives=true';
-      const r = await send(url, {
-        signal: req.signal,
-        redirect: 'follow',
-        headers: {
-          Authorization: 'Bearer ' + key,
-          'Accept-Encoding': 'identity',
-          ...(range ? { Range: range } : {}),
-        },
-      });
+      let r;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const timeoutSignal =
+          typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(20000) : undefined;
+        const signal =
+          req.signal && timeoutSignal && typeof AbortSignal?.any === 'function'
+            ? AbortSignal.any([req.signal, timeoutSignal])
+            : req.signal || timeoutSignal;
+        try {
+          r = await send(url, {
+            signal,
+            redirect: 'follow',
+            headers: {
+              Authorization: 'Bearer ' + key,
+              'Accept-Encoding': 'identity',
+              ...(range ? { Range: range } : {}),
+            },
+          });
+          if (![429, 503].includes(r.status) || attempt === 2 || req.signal?.aborted) break;
+          await r.body?.cancel();
+        } catch (err) {
+          if (attempt === 2 || req.signal?.aborted) throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
+      }
       const h = new Headers(baseHeaders);
       const cr = r.headers.get('content-range') || '';
       const rawType = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
