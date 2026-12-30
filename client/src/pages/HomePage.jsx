@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Coins, Eye, Flame, Film, Sparkles, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -41,6 +41,26 @@ const SectionHeader = memo(function SectionHeader({
     </div>
   );
 });
+
+function HomeRevealSection({ children }) {
+  const section = useRef(null);
+  useEffect(() => {
+    if (!section.current || typeof IntersectionObserver !== 'function' ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let motion;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      motion = entry.target.animate?.(
+        [{ opacity: 0.86, transform: 'translateY(9px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 340, easing: 'cubic-bezier(.2,.7,.25,1)' }
+      );
+      observer.disconnect();
+    }, { threshold: 0.08 });
+    observer.observe(section.current);
+    return () => { observer.disconnect(); motion?.cancel(); };
+  }, []);
+  return <section ref={section}>{children}</section>;
+}
 
 export default function HomePage() {
   const { account } = useAuth();
@@ -133,7 +153,7 @@ export default function HomePage() {
 
       {/* Continue Watching */}
       {account && continueWatching.length > 0 && (
-        <section>
+        <HomeRevealSection>
           <SectionHeader
             icon={Clock}
             title="Continue Watching"
@@ -186,12 +206,12 @@ export default function HomePage() {
               );
             })}
           </div>
-        </section>
+        </HomeRevealSection>
       )}
 
       {/* Latest Episodes */}
       {!loading && recentEpisodes.length > 0 && (
-        <section>
+        <HomeRevealSection>
           <SectionHeader
             icon={Sparkles}
             title="Latest Donghua Episodes"
@@ -237,7 +257,7 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
-        </section>
+        </HomeRevealSection>
       )}
 
       {/* Responsive Mid-Page Ad Banner */}
@@ -245,7 +265,7 @@ export default function HomePage() {
 
       {/* Dynamic Top Views */}
       {topViews.length > 0 && (
-        <section>
+        <HomeRevealSection>
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1558C9]/45 bg-[#1558C9]/20 text-[#D4FF24] shadow-sm">
@@ -326,11 +346,11 @@ export default function HomePage() {
               );
             })}
           </div>
-        </section>
+        </HomeRevealSection>
       )}
 
       {/* Popular Donghua */}
-      <section>
+      <HomeRevealSection>
         <SectionHeader
           icon={Flame}
           title="Donghua Series"
@@ -351,13 +371,13 @@ export default function HomePage() {
             description="Admins can add new Donghua series and episodes from the Admin Panel."
           />
         )}
-      </section>
+      </HomeRevealSection>
 
       {/* Responsive Banner Between Series & Movies */}
       <ResponsiveAdBanner />
 
       {/* Donghua Movies */}
-      <section>
+      <HomeRevealSection>
         <SectionHeader
           icon={Film}
           title="Donghua Movies"
@@ -378,7 +398,7 @@ export default function HomePage() {
             description="Admins can add Donghua Movies with Rumble or YouTube playback links."
           />
         )}
-      </section>
+      </HomeRevealSection>
 
       {/* Bottom Balanced Ad Slot */}
       <section className="flex justify-center pt-2">

@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useEffect } from 'react';
+import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
 import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -34,6 +34,21 @@ function RouteLoader() {
 function WatchRoute({ isMovieMode = false }) {
   const { pathname } = useLocation();
   return <WatchPage key={pathname} isMovieMode={isMovieMode} />;
+}
+
+function RouteMotion({ children }) {
+  const { pathname } = useLocation();
+  const container = useRef(null);
+  useLayoutEffect(() => {
+    const publicContent = pathname === '/' || /^\/(library|donghua|movies|movie|watch|ongoing|completed|search)(\/|$)/.test(pathname);
+    if (!publicContent || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    // Opacity only: no transformed ancestor for fullscreen media or fixed controls.
+    const motion = container.current?.animate?.([{ opacity: 0.84 }, { opacity: 1 }], {
+      duration: 240, easing: 'ease-out',
+    });
+    return () => motion?.cancel();
+  }, [pathname]);
+  return <div ref={container}>{children}</div>;
 }
 
 function ScrollToTop() {
@@ -165,6 +180,7 @@ export default function App() {
 
           <div className="flex-1">
             <Suspense fallback={<RouteLoader />}>
+            <RouteMotion>
             <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -411,6 +427,7 @@ export default function App() {
               }
             />
             </Routes>
+            </RouteMotion>
             </Suspense>
           </div>
 

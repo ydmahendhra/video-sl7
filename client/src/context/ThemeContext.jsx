@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 
 const THEME_STORAGE_KEY = 'donghua_theme';
 const VALID_THEMES = ['dark', 'light', 'system'];
@@ -38,7 +38,7 @@ export function ThemeProvider({ children }) {
 
   const resolvedTheme = theme === 'system' ? systemTheme : theme;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(resolvedTheme);
