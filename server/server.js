@@ -135,18 +135,28 @@ app.get('/api/health', (req, res) => {
 });
 
 // Lazy DB initialization for both local and Vercel serverless invocations
-let initPromise = null;
 async function initBackend() {
-  if (!initPromise) {
-    initPromise = (async () => {
+  const dbHealth = getDbHealthStats();
+  if (
+    globalThis.__aniverseSeeded &&
+    dbHealth.adminDb === 'connected' &&
+    dbHealth.userDb === 'connected'
+  ) {
+    return;
+  }
+
+  if (!globalThis.__aniverseInitPromise) {
+    globalThis.__aniverseInitPromise = (async () => {
       await connectDatabases();
-      await ensureSeedData();
-    })().catch((err) => {
-      initPromise = null;
-      throw err;
+      if (!globalThis.__aniverseSeeded) {
+        await ensureSeedData();
+        globalThis.__aniverseSeeded = true;
+      }
+    })().finally(() => {
+      globalThis.__aniverseInitPromise = null;
     });
   }
-  return initPromise;
+  return globalThis.__aniverseInitPromise;
 }
 
 app.use('/api', async (req, res, next) => {

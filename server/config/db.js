@@ -2,10 +2,28 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 
-let adminDb = null;
-let userDb = null;
-let embeddedMongod = null;
-let connectPromise = null;
+// Global singleton cache reused across Vercel serverless invocations within the same runtime
+const mongoCache =
+  globalThis.__aniverseMongoCache ||
+  (globalThis.__aniverseMongoCache = {
+    adminDb: null,
+    userDb: null,
+    embeddedMongod: null,
+    connectPromise: null,
+  });
+
+function getPoolConfig() {
+  const isVercel = Boolean(process.env.VERCEL);
+  const envMax = Number(process.env.MONGODB_MAX_POOL_SIZE);
+  const maxPoolSize =
+    Number.isFinite(envMax) && envMax >= 1 && envMax <= 50 ? Math.floor(envMax) : isVercel ? 5 : 15;
+  return {
+    maxPoolSize,
+    minPoolSize: 0,
+    maxIdleTimeMS: 30000,
+    waitQueueTimeoutMS: 10000,
+  };
+}
 
 function isLocalhostUri(uri) {
   return /^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(String(uri || ''));
@@ -49,20 +67,20 @@ function extractDbName(uri, fallback) {
 }
 
 async function openConnection(uri, label) {
-  const isVercel = Boolean(process.env.VERCEL);
+  const pool = getPoolConfig();
   const conn = mongoose.createConnection(uri, {
     serverSelectionTimeoutMS: 5000,
     connectTimeoutMS: 10000,
     socketTimeoutMS: 30000,
-    waitQueueTimeoutMS: 5000,
-    maxPoolSize: isVercel ? 8 : 25,
-    minPoolSize: 0,
-    maxIdleTimeMS: 60000,
+    ...pool,
     retryWrites: true,
     retryReads: true,
   });
+  conn.on('error', (err) => {
+    console.error(`[MongoDB] ${label} connection error:`, err?.message || err);
+  });
   await conn.asPromise();
-  console.log(`[MongoDB] Connected ${label} database: ${conn.name}`);
+  console.log(`[MongoDB] Connected ${label} database: ${conn.name} (maxPoolSize=${pool.maxPoolSize})`);
   return conn;
 }
 
@@ -74,28 +92,33 @@ async function startEmbeddedMongo() {
   }
 
   console.log('[MongoDB] Starting persistent local MongoDB...');
-  embeddedMongod = await MongoMemoryServer.create({
+  mongoCache.embeddedMongod = await MongoMemoryServer.create({
     instance: {
       dbPath,
       storageEngine: 'wiredTiger',
       launchTimeout: 30000,
     },
   });
-  const uri = embeddedMongod.getUri();
+  const uri = mongoCache.embeddedMongod.getUri();
   console.log(`[MongoDB] Local persistent mongod ready (${dbPath})`);
   return uri;
 }
 
 async function connectDatabases() {
-  if (adminDb && userDb && adminDb.readyState === 1 && userDb.readyState === 1) {
-    return { adminDb, userDb };
+  if (
+    mongoCache.adminDb &&
+    mongoCache.userDb &&
+    mongoCache.adminDb.readyState === 1 &&
+    mongoCache.userDb.readyState === 1
+  ) {
+    return { adminDb: mongoCache.adminDb, userDb: mongoCache.userDb };
   }
 
-  if (connectPromise) {
-    return connectPromise;
+  if (mongoCache.connectPromise) {
+    return mongoCache.connectPromise;
   }
 
-  connectPromise = (async () => {
+  mongoCache.connectPromise = (async () => {
     const singleUri = process.env.MONGODB_URI || '';
     let adminUri =
       process.env.MONGODB_ADMIN_URI || (singleUri ? withDbName(singleUri, 'donghua_admin') : '');
@@ -113,20 +136,20 @@ async function connectDatabases() {
 
     try {
       if (adminUri === userUri) {
-        adminDb = await openConnection(adminUri, 'Admin+User');
-        userDb = adminDb;
+        mongoCache.adminDb = await openConnection(adminUri, 'Admin+User');
+        mongoCache.userDb = mongoCache.adminDb;
       } else if (sameMongoClusterCredentials(adminUri, userUri)) {
-        adminDb = await openConnection(adminUri, 'Admin (Shared Client)');
+        mongoCache.adminDb = await openConnection(adminUri, 'Admin (Shared Client)');
         const userDbName = extractDbName(userUri, 'aniverse_user');
-        userDb = adminDb.useDb(userDbName, { useCache: true });
+        mongoCache.userDb = mongoCache.adminDb.useDb(userDbName, { useCache: true });
         console.log(`[MongoDB] Reusing client for User database: ${userDbName}`);
       } else {
-        [adminDb, userDb] = await Promise.all([
+        [mongoCache.adminDb, mongoCache.userDb] = await Promise.all([
           openConnection(adminUri, 'Admin'),
           openConnection(userUri, 'User'),
         ]);
       }
-      return { adminDb, userDb };
+      return { adminDb: mongoCache.adminDb, userDb: mongoCache.userDb };
     } catch (err) {
       const canUseEmbedded =
         !process.env.VERCEL &&
@@ -134,7 +157,6 @@ async function connectDatabases() {
         (isLocalhostUri(adminUri) || isLocalhostUri(userUri));
 
       if (!canUseEmbedded) {
-        connectPromise = null;
         throw err;
       }
 
@@ -142,28 +164,32 @@ async function connectDatabases() {
       adminUri = withDbName(baseUri, 'donghua_admin');
       userUri = withDbName(baseUri, 'donghua_user');
 
-      [adminDb, userDb] = await Promise.all([
+      [mongoCache.adminDb, mongoCache.userDb] = await Promise.all([
         openConnection(adminUri, 'Admin'),
         openConnection(userUri, 'User'),
       ]);
-      return { adminDb, userDb };
+      return { adminDb: mongoCache.adminDb, userDb: mongoCache.userDb };
     }
-  })();
+  })().finally(() => {
+    mongoCache.connectPromise = null;
+  });
 
-  return connectPromise;
+  return mongoCache.connectPromise;
 }
 
 function getAdminDb() {
-  if (!adminDb) throw new Error('Admin database is not connected yet.');
-  return adminDb;
+  if (!mongoCache.adminDb) throw new Error('Admin database is not connected yet.');
+  return mongoCache.adminDb;
 }
 
 function getUserDb() {
-  if (!userDb) throw new Error('User database is not connected yet.');
-  return userDb;
+  if (!mongoCache.userDb) throw new Error('User database is not connected yet.');
+  return mongoCache.userDb;
 }
 
 function getDbHealthStats() {
+  const { adminDb, userDb } = mongoCache;
+  const pool = getPoolConfig();
   const stateLabel = (conn) => {
     if (!conn) return 'disconnected';
     const map = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
@@ -176,19 +202,21 @@ function getDbHealthStats() {
     userDb: stateLabel(userDb),
     sharedConnection: Boolean(adminDb && userDb && adminDb === userDb),
     activeConnections: activeCount,
-    maxPoolSizePerConn: process.env.VERCEL ? 10 : 50,
+    maxPoolSizePerConn: pool.maxPoolSize,
+    poolSettings: pool,
   };
 }
 
 async function closeDatabases() {
+  const { adminDb, userDb, embeddedMongod } = mongoCache;
   const same = adminDb && userDb && adminDb === userDb;
   if (adminDb) await adminDb.close();
   if (userDb && !same) await userDb.close();
   if (embeddedMongod) await embeddedMongod.stop();
-  adminDb = null;
-  userDb = null;
-  embeddedMongod = null;
-  connectPromise = null;
+  mongoCache.adminDb = null;
+  mongoCache.userDb = null;
+  mongoCache.embeddedMongod = null;
+  mongoCache.connectPromise = null;
 }
 
 module.exports = {
