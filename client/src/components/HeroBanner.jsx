@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Info, Lock, Play, Star } from 'lucide-react';
+import { Info, Lock, Play, Star } from 'lucide-react';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import { useTheme } from '../context/ThemeContext';
 
@@ -307,35 +307,7 @@ export default function HeroBanner({ items = [] }) {
           );
         })}
 
-        {/* Prev / Next Arrows */}
-        {total > 1 && (
-          <>
-            <button
-              type="button"
-              onClick={goPrev}
-              aria-label="Previous Featured Donghua"
-              className={`absolute left-2 top-1/3 z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-lg transition sm:left-3 sm:top-1/2 sm:h-10 sm:w-10 ${
-                isLight
-                  ? 'border-[#DDE3EC] bg-white/95 text-[#111827] hover:bg-white'
-                  : 'border-white/20 bg-[#05070C]/85 text-white hover:border-[#D4FF24] hover:bg-[#2563EB]'
-              }`}
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={goNext}
-              aria-label="Next Featured Donghua"
-              className={`absolute right-2 top-1/3 z-40 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-lg transition sm:right-3 sm:top-1/2 sm:h-10 sm:w-10 ${
-                isLight
-                  ? 'border-[#DDE3EC] bg-white/95 text-[#111827] hover:bg-white'
-                  : 'border-white/20 bg-[#05070C]/85 text-white hover:border-[#D4FF24] hover:bg-[#2563EB]'
-              }`}
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </>
-        )}
+
       </div>
 
       {/* Single Bottom Counter & Draggable Scrubber */}
