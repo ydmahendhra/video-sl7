@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Coins, Eye, Flame, Film, Sparkles, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -63,161 +63,152 @@ function HomeRevealSection({ children }) {
 }
 
 
-/* Real horizontal scroll + scroll snap keeps touch momentum and trackpad support.
-   Perspective is derived from each card's distance to the viewport centre. */
-function TopViewsCarousel({ items, period }) {
-  const viewport = useRef(null);
-  const drag = useRef(null);
-  const suppressClick = useRef(0);
-  const frame = useRef(0);
-  const [activeIndex, setActiveIndex] = useState(0);
+/* Top Views has an independent glass carousel. Actual ranking indices stay tied
+   to the API; scrolling never reorders or changes view counts. */
+const topMod = (n,t) => ((n%t)+t)%t;
+const topClamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
+const topOffset = (index,p,total) => total>2 ? topMod(index-p+total/2,total)-total/2 : index-p;
 
-  const updatePerspective = () => {
-    const el = viewport.current;
-    if (!el) return;
-    const center = el.scrollLeft + el.clientWidth / 2;
-    let nearest = 0;
-    let nearestDistance = Infinity;
-    const gap = Number.parseFloat(getComputedStyle(el).columnGap) || 0;
-    for (const [index, card] of Array.from(el.children).entries()) {
-      const delta = (card.offsetLeft + card.offsetWidth / 2 - center) / (card.offsetWidth + gap);
-      const distance = Math.abs(delta);
-      if (distance < nearestDistance) {
-        nearest = index;
-        nearestDistance = distance;
-      }
-      const depth = Math.min(distance, 2.5);
-      card.style.setProperty('--dt-top-rotate', `${Math.max(-27, Math.min(27, -delta * 15))}deg`);
-      card.style.setProperty('--dt-top-scale', String(1 - depth * .05));
-      card.style.setProperty('--dt-top-lift', `${Math.min(16, depth * 7)}px`);
-      card.style.setProperty('--dt-top-dim', String(1 - depth * .10));
-      card.style.zIndex = String(10 - Math.round(depth * 2));
-    }
-    setActiveIndex(nearest);
-  };
-
-  const schedulePerspective = () => {
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      updatePerspective();
-    });
-  };
-
-  useEffect(() => {
-    const el = viewport.current;
-    if (!el) return undefined;
-    el.scrollLeft = 0;
-    setActiveIndex(0);
-    schedulePerspective();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedulePerspective) : null;
-    observer?.observe(el);
-    window.addEventListener('resize', schedulePerspective);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', schedulePerspective);
-      if (frame.current) cancelAnimationFrame(frame.current);
-      frame.current = 0;
+function TopViewsCarousel({items,period}) {
+  const total=items.length;
+  const viewport=useRef(null), positionRef=useRef(0), targetRef=useRef(0), frame=useRef(0);
+  const drag=useRef(null), suppressClick=useRef(0), wheelTimer=useRef(0);
+  const [position,setPosition]=useState(0);
+  const [dragging,setDragging]=useState(false);
+  const activeIndex=total?topMod(Math.round(position),total):0;
+  const centreSlot=Math.round(position);
+  const write=useCallback(value=>{positionRef.current=value;setPosition(value);},[]);
+  const stop=useCallback(()=>{cancelAnimationFrame(frame.current);frame.current=0;},[]);
+  const animateTo=useCallback(destination=>{
+    if(total<=1)return;
+    stop();
+    const to=total===2?topClamp(destination,0,1):destination;
+    const from=positionRef.current;
+    targetRef.current=to;
+    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<.002){write(to);return;}
+    const start=performance.now();
+    const tick=now=>{
+      const t=topClamp((now-start)/820,0,1);
+      write(from+(to-from)*(1-Math.pow(1-t,3)));
+      if(t<1)frame.current=requestAnimationFrame(tick);
+      else {frame.current=0;write(to);}
     };
-  }, [items, period]);
+    frame.current=requestAnimationFrame(tick);
+  },[total,stop,write]);
+  const goTo=useCallback(index=>{
+    const base=Math.round(targetRef.current);
+    animateTo(total>2?base+topOffset(index,base,total):index);
+  },[total,animateTo]);
 
-  const scrollToCard = (index, target = viewport.current) => {
-    const card = target?.children[Math.max(0, Math.min(items.length - 1, index))];
-    if (!card) return;
-    target.scrollTo({
-      left: card.offsetLeft + card.offsetWidth / 2 - target.clientWidth / 2,
-      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    });
-  };
+  useEffect(()=>{
+    stop(); clearTimeout(wheelTimer.current); drag.current=null; setDragging(false);
+    targetRef.current=0;write(0);
+    return ()=>{stop();clearTimeout(wheelTimer.current);};
+  },[items,period,stop,write]);
 
-  const onPointerDown = (event) => {
-    if (event.pointerType !== 'mouse' || event.button !== 0) return;
-    drag.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft, moved: false };
+  useEffect(()=>{
+    const el=viewport.current;
+    if(!el||total<=1)return;
+    const onWheel=e=>{
+      // Preserve vertical page scroll. Horizontal trackpad/wheel moves the cards.
+      if(Math.abs(e.deltaX)<=Math.abs(e.deltaY)||!e.deltaX)return;
+      e.preventDefault();
+      if(drag.current)return;
+      stop();
+      const unit=(el.querySelector('.dt-top-view-slot')?.offsetWidth||280)*.90;
+      const next=positionRef.current+e.deltaX*(e.deltaMode===1?16:1)/unit;
+      write(total===2?topClamp(next,0,1):next);
+      targetRef.current=Math.round(positionRef.current);
+      clearTimeout(wheelTimer.current);
+      wheelTimer.current=setTimeout(()=>animateTo(Math.round(positionRef.current)),130);
+    };
+    el.addEventListener('wheel',onWheel,{passive:false});
+    return()=>el.removeEventListener('wheel',onWheel);
+  },[total,animateTo,stop,write]);
+
+  const onDown=e=>{
+    if(total<=1||!e.isPrimary||e.button!==0)return;
+    clearTimeout(wheelTimer.current);stop();targetRef.current=Math.round(positionRef.current);
+    const unit=(viewport.current?.querySelector('.dt-top-view-slot')?.offsetWidth||280)*.90;
+    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:positionRef.current,lastX:e.clientX,lastT:performance.now(),velocity:0,unit,moved:false};
   };
-  const onPointerMove = (event) => {
-    const d = drag.current;
-    if (!d || event.pointerId !== d.id || !(event.buttons & 1)) return;
-    const dx = event.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < 7) return;
-    if (!d.moved) {
-      d.moved = true;
-      event.currentTarget.dataset.dragging = 'true';
-      event.currentTarget.setPointerCapture(event.pointerId);
+  const onMove=e=>{
+    const d=drag.current;
+    if(!d||e.pointerId!==d.id)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!d.moved){
+      if(Math.abs(dx)<7||Math.abs(dx)<Math.abs(dy))return;
+      d.moved=true;setDragging(true);e.currentTarget.setPointerCapture(e.pointerId);
     }
-    event.preventDefault();
-    event.currentTarget.scrollLeft = d.left - dx;
+    const now=performance.now();
+    d.velocity=d.velocity*.6+(e.clientX-d.lastX)/Math.max(8,now-d.lastT)*.4;
+    d.lastT=now;d.lastX=e.clientX;
+    const next=d.start-dx/d.unit;
+    write(total===2?topClamp(next,0,1):next);
+    e.preventDefault();
   };
-  const finishDrag = (event) => {
-    const d = drag.current;
-    if (!d || event.pointerId !== d.id) return;
-    drag.current = null;
-    if (!d.moved) return;
-    const el = event.currentTarget;
-    suppressClick.current = Date.now() + 350;
-    delete el.dataset.dragging;
-    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
-    const cards = Array.from(el.children);
-    const center = el.scrollLeft + el.clientWidth / 2;
-    const closest = cards.reduce((best, card, index) =>
-      Math.abs(card.offsetLeft + card.offsetWidth / 2 - center) <
-      Math.abs(cards[best].offsetLeft + cards[best].offsetWidth / 2 - center) ? index : best, 0);
-    scrollToCard(closest, el);
+  const onEnd=e=>{
+    const d=drag.current;
+    if(!d||e.pointerId!==d.id)return;
+    drag.current=null;
+    if(!d.moved){
+      if(Math.abs(positionRef.current-Math.round(positionRef.current))>.002)animateTo(Math.round(positionRef.current));
+      return;
+    }
+    setDragging(false);suppressClick.current=Date.now()+350;
+    if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+    const v=performance.now()-d.lastT<100&&e.type==='pointerup'?d.velocity:0;
+    animateTo(Math.round(positionRef.current+topClamp(-v*200/d.unit,-1.5,1.5)));
   };
-
+  const slots=total>2?Array.from({length:7},(_,i)=>Math.floor(position)-3+i):items.map((_,i)=>i);
   return (
     <div className="dt-top-views-carousel">
-      <div
-        ref={viewport}
-        className="dt-top-views-scroll"
-        aria-label="Top viewed titles, swipe or drag to browse"
-        role="region"
-        tabIndex={0}
-        onScroll={schedulePerspective}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={finishDrag}
-        onPointerCancel={finishDrag}
-        onLostPointerCapture={finishDrag}
-        onPointerLeave={(event) => { if (drag.current && !drag.current.moved) drag.current = null; }}
-        onClickCapture={(event) => {
-          if (Date.now() < suppressClick.current) {
-            event.preventDefault();
-            event.stopPropagation();
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          scrollToCard(event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : activeIndex + (event.key === 'ArrowRight' ? 1 : -1));
-        }}
-      >
-        {items.map((entry, idx) => {
-          const targetUrl = entry.contentType === 'movie'
-            ? `/movie/${entry.id || entry.slug}`
-            : `/donghua/${entry.id || entry.slug}`;
-          const viewsLabel = period === 'all' ? entry.viewsCount || 0 : entry.periodViews || 0;
+      <div ref={viewport} className="dt-top-views-scroll" data-dragging={dragging}
+        role="region" aria-label="Top viewed titles, swipe or drag to browse" tabIndex={0}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onEnd} onPointerCancel={onEnd}
+        onLostPointerCapture={onEnd} onPointerLeave={()=>{if(drag.current&&!drag.current.moved)drag.current=null;}}
+        onClickCapture={e=>{if(Date.now()<suppressClick.current){e.preventDefault();e.stopPropagation();}}}
+        onKeyDown={e=>{
+          if(e.target!==e.currentTarget||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+          e.preventDefault();
+          if(e.key==='Home')goTo(0);
+          else if(e.key==='End')goTo(total-1);
+          else animateTo(Math.round(targetRef.current)+(e.key==='ArrowRight'?1:-1));
+        }}>
+        {slots.map(slot=>{
+          const idx=topMod(slot,total), entry=items[idx];
+          const delta=slot-position,d=Math.abs(delta), sign=Math.sign(delta);
+          const active=slot===centreSlot, visible=d<2.65;
+          const x=sign*(Math.min(d,1)*90+Math.max(0,d-1)*74);
+          const scale=1-Math.min(d,2.6)*.075,angle=-sign*Math.min(43,d*32);
+          const fade=d>2.3?topClamp((2.65-d)/.35,0,1):1;
+          const brightness=1-Math.min(d,2)*.14;
+          const targetUrl=entry.contentType==='movie'?`/movie/${entry.id||entry.slug}`:`/donghua/${entry.id||entry.slug}`;
+          const viewsLabel=period==='all'?entry.viewsCount||0:entry.periodViews||0;
+          const src=getOptimizedImageUrl(entry.poster||entry.cover,480);
           return (
-            <div key={`${entry.contentType}-${entry.id || entry.slug}`} className="dt-top-view-slot" data-active={idx === activeIndex}>
-              <Link to={targetUrl} draggable={false} className="dt-top-view-card" aria-label={`Rank ${idx + 1}: ${entry.title}, ${viewsLabel} views`}>
+            <div key={slot} className="dt-top-view-slot" data-active={active} aria-hidden={!visible||d>1.5}
+              style={{transform:`translate3d(${x}%,0,0) perspective(1300px) rotateY(${angle}deg) scale(${scale})`,opacity:visible?(1-Math.min(d,2)*.08)*fade:0,zIndex:100-Math.round(d*20),pointerEvents:visible&&fade>.1?'auto':'none','--dt-top-brightness':brightness}}>
+              <Link to={targetUrl} draggable={false} className="dt-top-view-card" tabIndex={active?0:-1} aria-label={`Rank ${idx+1}: ${entry.title}, ${viewsLabel} views`}
+                onClick={e=>{if(!active&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();animateTo(slot);}}}>
                 <div className="dt-top-view-poster">
-                  <img src={getOptimizedImageUrl(entry.poster || entry.cover, 360)} alt={entry.title} loading={idx < 3 ? 'eager' : 'lazy'} decoding="async" onError={handleImageFallback} draggable={false} />
-                  <span className="dt-top-view-rank">#{idx + 1}</span>
-                  <span className="dt-top-view-count"><Eye size={13} /> {viewsLabel}</span>
-                </div>
-                <div className="dt-top-view-info">
-                  <h3>{entry.title}</h3>
-                  <p>{entry.contentType === 'movie' ? 'Movie' : 'Donghua'}</p>
+                  <img className="dt-top-view-image" src={src} alt={entry.title} loading={d<=2?'eager':'lazy'} decoding="async" onError={handleImageFallback} draggable={false} />
+                  <img className="dt-top-view-frost" src={src} alt="" aria-hidden="true" loading={d<=2?'eager':'lazy'} decoding="async" onError={handleImageFallback} draggable={false} />
+                  <div className="dt-top-view-shade" aria-hidden="true" />
+                  <span className="dt-top-view-rank">#{idx+1}</span>
+                  <div className="dt-top-view-info">
+                    <h3 title={entry.title}>{entry.title}</h3>
+                    <p>{entry.contentType==='movie'?'Movie':'Donghua'} <span className="dt-top-view-count"><Eye size={13}/> {viewsLabel}</span></p>
+                  </div>
                 </div>
               </Link>
             </div>
           );
         })}
       </div>
-      {items.length > 1 && (
-        <div className="dt-top-view-progress" aria-hidden="true">
-          {items.map((_, idx) => <span key={idx} data-active={idx === activeIndex} />)}
-        </div>
-      )}
+      {total>1&&<div className="dt-top-view-progress" role="group" aria-label="Top Views position">
+        {items.map((item,idx)=><button key={`${item.contentType}-${item.id||item.slug}`} type="button" aria-label={`Show rank ${idx+1}`} aria-current={idx===activeIndex?'true':undefined} onClick={()=>goTo(idx)}/>)}
+      </div>}
     </div>
   );
 }
