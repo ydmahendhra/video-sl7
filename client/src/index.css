@@ -720,7 +720,7 @@ html.dark .dt-site-shell {
   --brand-surface-elevated: #34383d; --brand-border: #52565c;
   --brand-text: #f3f4f6; --brand-muted: #c1c5cb;
   --brand-footer-bg: #1c1f22; --brand-footer-text: #c1c5cb;
-  --dt-glass-fill: linear-gradient(145deg, rgba(255,255,255,.075), transparent 38%, rgba(255,255,255,.025) 68%, rgba(0,0,0,.16)), rgba(28,31,35,.84);
+  --dt-glass-fill: linear-gradient(145deg, rgba(255,255,255,.075), transparent 38%, rgba(255,255,255,.025) 68%, rgba(0,0,0,.16)), rgba(28,31,35,.61);
   --dt-glass-rim: rgba(222,228,235,.20);
   --dt-glass-shadow: inset 0 1px 0 rgba(255,255,255,.17), inset 0 -1px 0 rgba(0,0,0,.35), 0 8px 28px rgba(0,0,0,.30);
   background:
@@ -763,7 +763,7 @@ html.dark .dt-site-shell :is(.featured-section,section.profile-card-light) {
     linear-gradient(121deg,transparent 12%,rgba(231,236,245,.065) 29%,rgba(255,255,255,.012) 47%,transparent 60%),
     radial-gradient(ellipse at 0% 0%,rgba(222,229,239,.17),transparent 55%),
     radial-gradient(ellipse at 100% 100%,rgba(197,206,218,.11),transparent 52%),
-    linear-gradient(145deg,rgba(55,59,65,.88),rgba(25,28,32,.91) 67%,rgba(42,46,51,.92)) !important;
+    linear-gradient(145deg,rgba(55,59,65,.52),rgba(25,28,32,.52) 67%,rgba(42,46,51,.60)) !important;
   border-color: var(--dt-glass-rim) !important;
   box-shadow: var(--dt-glass-shadow) !important;
   -webkit-backdrop-filter: blur(12px);
@@ -795,4 +795,79 @@ html.dark .dt-bottom-nav-link:not([data-selected="true"]) { color: #c6cbd1; }
 /* Preserve the video canvas and embedded ad/player contents. */
 html.dark .dt-site-shell :is(.video-container,.google-drive-player-container) {
   background-color: #000 !important; background-image: none !important;
+}
+
+
+/* Silver caustic light, behind the application rather than over its content.
+   One composited, oversized light field is shared across every consumer route.
+   The body remains transparent only for consumer dark mode; admin and Light
+   are unchanged. Negative stacking keeps every pointer target and player clear. */
+@supports selector(html:has(.dt-site-shell)) {
+  html.dark:has(.dt-site-shell) {
+    background: #202328;
+  }
+  html.dark:has(.dt-site-shell) body {
+    background: transparent !important;
+  }
+  html.dark:has(.dt-site-shell) .dt-site-shell {
+    background: transparent !important;
+  }
+  html.dark .dt-site-shell::before,
+  html.dark .dt-site-shell::after {
+    content: "";
+    position: fixed;
+    pointer-events: none;
+    z-index: -1;
+  }
+  html.dark .dt-site-shell::before {
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 12% 4%, #555b63 0%, transparent 52%),
+      radial-gradient(ellipse at 94% 86%, #383d44 0%, transparent 58%),
+      linear-gradient(145deg,#303339,#1c1f23 40%,#15171a 72%,#26292d);
+  }
+  html.dark .dt-site-shell::after {
+    inset: -22%;
+    background:
+      radial-gradient(ellipse 24% 18% at 30% 72%, rgba(242,246,251,.49), rgba(203,213,225,.13) 57%, transparent 85%),
+      radial-gradient(ellipse 30% 15% at 76% 30%, rgba(232,238,245,.35), transparent 81%),
+      linear-gradient(118deg, transparent 18%, rgba(215,225,236,.03) 30%, rgba(234,240,247,.25) 40%, rgba(232,240,248,.085) 45%, transparent 54%),
+      linear-gradient(152deg, transparent 45%, rgba(219,228,239,.13) 53%, rgba(240,245,251,.28) 58%, transparent 65%);
+    filter: blur(18px);
+    opacity: .86;
+    transform: translate3d(-5%,4%,0) rotate(-5deg);
+    animation: dt-silver-glow-drift 19s ease-in-out infinite alternate;
+    will-change: transform, opacity;
+  }
+}
+@keyframes dt-silver-glow-drift {
+  0% { transform: translate3d(-5%,4%,0) rotate(-5deg); opacity: .76; }
+  42% { transform: translate3d(4%,-5%,0) rotate(3deg); opacity: .98; }
+  100% { transform: translate3d(8%,3%,0) rotate(8deg); opacity: .84; }
+}
+/* Silver rim reflections on the glass without tinting posters, text or videos. */
+html.dark .dt-site-shell {
+  --dt-glass-rim: rgba(228,235,243,.27);
+  --dt-glass-shadow: inset 0 1px 0 rgba(255,255,255,.24), inset 0 -1px 0 rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.28);
+}
+html.dark .dt-site-shell :is(.featured-section,section.profile-card-light) {
+  -webkit-backdrop-filter: blur(17px);
+  backdrop-filter: blur(17px);
+}
+@media (max-width: 640px) {
+  html.dark .dt-site-shell::after {
+    filter: blur(13px);
+    animation-duration: 23s;
+  }
+  html.dark .dt-site-shell :is(.featured-section,section.profile-card-light) {
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.dark .dt-site-shell::after {
+    animation: none !important;
+    transform: none;
+    will-change: auto;
+  }
 }
