@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Clock, Coins, Eye, Flame, Film, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowDown, ArrowRight, Clock, Coins, Eye, Flame, Film, Sparkles, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
@@ -42,7 +42,7 @@ const SectionHeader = memo(function SectionHeader({
   );
 });
 
-function HomeRevealSection({ children }) {
+function HomeRevealSection({ children, id }) {
   const section = useRef(null);
   useEffect(() => {
     if (!section.current || typeof IntersectionObserver !== 'function' ||
@@ -59,7 +59,7 @@ function HomeRevealSection({ children }) {
     observer.observe(section.current);
     return () => { observer.disconnect(); motion?.cancel(); };
   }, []);
-  return <section ref={section}>{children}</section>;
+  return <section ref={section} id={id} className={id ? 'scroll-mt-24' : undefined} tabIndex={id ? -1 : undefined}>{children}</section>;
 }
 
 
@@ -78,8 +78,9 @@ function TopViewsCarousel({ items, period }) {
     const center = el.scrollLeft + el.clientWidth / 2;
     let nearest = 0;
     let nearestDistance = Infinity;
+    const gap = Number.parseFloat(getComputedStyle(el).columnGap) || 0;
     for (const [index, card] of Array.from(el.children).entries()) {
-      const delta = (card.offsetLeft + card.offsetWidth / 2 - center) / (card.offsetWidth + 16);
+      const delta = (card.offsetLeft + card.offsetWidth / 2 - center) / (card.offsetWidth + gap);
       const distance = Math.abs(delta);
       if (distance < nearestDistance) {
         nearest = index;
@@ -367,12 +368,30 @@ export default function HomePage() {
               );
             })}
           </div>
+          <button
+            type="button"
+            className="dt-home-next-section"
+            aria-label="Scroll to next section"
+            onClick={() => {
+              const next = document.getElementById('home-latest-episodes')
+                || document.getElementById('home-top-views')
+                || document.getElementById('home-donghua-series');
+              if (!next) return;
+              next.focus({ preventScroll: true });
+              next.scrollIntoView({
+                block: 'start',
+                behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+              });
+            }}
+          >
+            <ArrowDown size={22} aria-hidden="true" />
+          </button>
         </HomeRevealSection>
       )}
 
       {/* Latest Episodes */}
       {!loading && recentEpisodes.length > 0 && (
-        <HomeRevealSection>
+        <HomeRevealSection id="home-latest-episodes">
           <SectionHeader
             icon={Sparkles}
             title="Latest Donghua Episodes"
@@ -426,7 +445,7 @@ export default function HomePage() {
 
       {/* Dynamic Top Views */}
       {topViewsReady && (
-        <HomeRevealSection>
+        <HomeRevealSection id="home-top-views">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1558C9]/45 bg-[#1558C9]/20 text-[#D4FF24] shadow-sm">
@@ -475,7 +494,7 @@ export default function HomePage() {
       )}
 
       {/* Popular Donghua */}
-      <HomeRevealSection>
+      <HomeRevealSection id="home-donghua-series">
         <SectionHeader
           icon={Flame}
           title="Donghua Series"
