@@ -64,7 +64,7 @@ export default function HeroBanner({ items = [] }) {
     if(total<=1 || !e.isPrimary || e.button!==0 || e.target.closest('a,button,input')) return;
     pause(); stop(); targetRef.current=Math.round(positionRef.current);
     const width=stage.current?.querySelector('.dt-featured-card')?.offsetWidth || 280;
-    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:positionRef.current,lastX:e.clientX,lastT:performance.now(),velocity:0,unit:width*.96,moved:false};
+    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:positionRef.current,lastX:e.clientX,lastT:performance.now(),velocity:0,unit:width*.90,moved:false};
   };
   const onMove=e => {
     const d=drag.current;
@@ -153,7 +153,7 @@ export default function HeroBanner({ items = [] }) {
             const idx=mod(slot,total), item=bannerItems[idx];
             const off=slot-position, d=Math.abs(off), sign=Math.sign(off);
             const isActive=slot===centreSlot, visible=d<2.65;
-            const x=sign*(Math.min(d,1)*96+Math.max(0,d-1)*80);
+            const x=sign*(Math.min(d,1)*90+Math.max(0,d-1)*74);
             const scale=1-Math.min(d,2.6)*.075, angle=-sign*Math.min(43,d*32);
             const fade=d>2.3?clamp((2.65-d)/.35,0,1):1;
             const isMovie=item.contentType==='movie'||item.category==='Donghua Movie';
@@ -166,8 +166,8 @@ export default function HeroBanner({ items = [] }) {
                 style={{transform:`translate3d(${x}%,0,0) perspective(1500px) rotateY(${angle}deg) scale(${scale})`,opacity:visible?(1-Math.min(d,2)*.10)*fade:0,zIndex:100-Math.round(d*20),pointerEvents:visible&&fade>.1?'auto':'none'}}
                 onClick={() => { if(!isActive) animateTo(slot); }}>
                 <img className="dt-featured-image" src={getOptimizedImageUrl(item.bannerImage||item.banner,720)} alt={item.title} loading={d<=2?'eager':'lazy'} decoding="async" draggable={false} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />
+                <img className="dt-featured-frost" src={getOptimizedImageUrl(item.bannerImage||item.banner,720)} alt="" aria-hidden="true" decoding="async" draggable={false} loading={d<=2?'eager':'lazy'} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />
                 <div className="dt-featured-shade" aria-hidden="true" />
-                <div className="dt-featured-frost" aria-hidden="true" />
                 {isActive&&<div className="dt-featured-badges">
                   <span className="rounded-full bg-[#2563EB] px-2.5 py-1 text-[10px] font-extrabold uppercase text-white">Featured {isMovie?'Movie':'Donghua'}</span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[10px] font-bold text-white"><Star className="h-3 w-3 fill-[#D4FF24] text-[#D4FF24]" />{item.rating||'8.5'}</span>
