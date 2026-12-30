@@ -898,8 +898,8 @@ html.dark .dt-site-shell main :is(h1,h2,h3,h4,p) {
 
 /* Top Views: native horizontal scroll, perspective cover-flow, no arrow buttons. */
 .dt-top-views-carousel {
-  --dt-top-card: clamp(188px, 66vw, 300px);
-  --dt-top-overlap: clamp(35px, 12vw, 68px);
+  --dt-top-card: clamp(156px, 53vw, 236px);
+  --dt-top-overlap: clamp(28px, 9vw, 55px);
   position: relative;
   min-width: 0;
   max-width: 100%;
@@ -964,9 +964,9 @@ html.dark .dt-site-shell main :is(h1,h2,h3,h4,p) {
 }
 .dt-top-view-card:focus-visible { outline: 3px solid #60a5fa; outline-offset: -4px; }
 .dt-top-views-scroll[data-dragging="true"] .dt-top-view-card { cursor: grabbing; }
-/* Landscape on every viewport; the existing scroll-derived dim variable
+/* Portrait 2:3 on every viewport; the existing scroll-derived dim variable
    continuously lifts image brightness as each card approaches the centre. */
-.dt-top-view-poster { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #151b24; }
+.dt-top-view-poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; background: #151b24; }
 .dt-top-view-poster img {
   display: block; width: 100%; height: 100%; object-fit: cover; object-position: center;
   user-select: none; -webkit-user-drag: none;
@@ -1010,10 +1010,10 @@ html.light .dt-top-view-info p { color: #3a5c70; }
 html.light .dt-top-view-progress > span { background: #83a4b5; }
 html.light .dt-top-view-progress > span[data-active="true"] { background: #146a9c; }
 @media (min-width: 768px) {
-  .dt-top-views-carousel { --dt-top-card: clamp(300px, 34vw, 450px); --dt-top-overlap: clamp(65px, 10vw, 140px); }
+  .dt-top-views-carousel { --dt-top-card: clamp(220px, 24vw, 300px); --dt-top-overlap: clamp(48px, 7vw, 88px); }
 }
 @media (max-width: 375px) {
-  .dt-top-views-carousel { --dt-top-card: clamp(174px, 66vw, 245px); --dt-top-overlap: clamp(32px, 12vw, 45px); }
+  .dt-top-views-carousel { --dt-top-card: clamp(150px, 54vw, 210px); --dt-top-overlap: clamp(24px, 10vw, 40px); }
   .dt-top-view-info { padding: 6px 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1139,4 +1139,64 @@ html.light .dt-site-shell :is(.video-container,.google-drive-player-container,.v
 @media (prefers-reduced-motion: reduce) {
   html.light .dt-site-shell::after, html.light .dt-site-shell .featured-section { animation: none !important; }
   html.light .dt-site-shell::after { transform: none; will-change: auto; }
+}
+
+/* The filter rail shares the dock's elastic sliding, glowing selection pill. */
+.dt-top-period-toggle {
+  --dt-period-start: #0284c7;
+  --dt-period-end: #2563eb;
+  --dt-period-glow: rgba(37,99,235,.42);
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  position: relative;
+  isolation: isolate;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid rgba(231,238,247,.22);
+  border-radius: 999px;
+  background: rgba(23,27,32,.80);
+  box-shadow: inset 0 1px 0 #ffffff18,0 6px 18px #0003;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.dt-top-period-toggle[data-period="today"] { --dt-period-start:#b45309; --dt-period-end:#ea580c; --dt-period-glow:#f9731660; }
+.dt-top-period-toggle[data-period="7d"] { --dt-period-start:#047857; --dt-period-end:#0d9488; --dt-period-glow:#10b98166; }
+.dt-top-period-toggle[data-period="30d"] { --dt-period-start:#7c3aed; --dt-period-end:#9333ea; --dt-period-glow:#a855f760; }
+.dt-top-period-indicator {
+  position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 4);
+  z-index: -1; pointer-events: none; border-radius: 999px;
+  transform: translateX(calc(var(--dt-period-index) * 100%));
+  transition: transform .42s cubic-bezier(.34,1.32,.64,1);
+}
+.dt-top-period-liquid {
+  display: block; height:100%; width:100%; border-radius:inherit;
+  background: linear-gradient(145deg,var(--dt-period-start),var(--dt-period-end));
+  box-shadow: inset 0 1px 2px #ffffff4d,0 4px 12px var(--dt-period-glow);
+  animation: dt-period-elastic .42s cubic-bezier(.34,1.3,.64,1);
+}
+@keyframes dt-period-elastic {
+  0% { transform: scale(.93,.93); }
+  45% { transform: scale(1.12,.9); }
+  100% { transform: scale(1,1); }
+}
+.dt-top-period-btn {
+  color: #d4dbe4; font-size: 11px; font-weight: 700;
+  white-space: nowrap; min-width: 75px; min-height: 32px; padding: 0 9px;
+  border-radius: 999px; transition: color .22s ease;
+}
+.dt-top-period-btn[aria-pressed="true"] { color: #fff; }
+.dt-top-period-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+html.light .dt-top-period-toggle {
+  background: rgba(244,253,255,.67); border-color: #fff;
+  box-shadow: 0 5px 17px #1d6f8c25,inset 0 1px 0 #fff;
+}
+html.light .dt-top-period-btn { color: #35576a; }
+html.light .dt-top-period-btn[aria-pressed="true"] { color: #fff; }
+@media (max-width:420px) {
+  .dt-top-period-btn { min-width: 0; padding: 0 6px; font-size: 10px; }
+  .dt-top-period-toggle { width: min(100%,330px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .dt-top-period-indicator,.dt-top-period-btn { transition: none; }
+  .dt-top-period-liquid { animation: none; }
 }
