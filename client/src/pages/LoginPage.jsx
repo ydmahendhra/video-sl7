@@ -7,6 +7,10 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { isAccountAdmin } from '../components/ProtectedRoute';
 
+const CLOSE_MS = 550;
+const OPEN_MS = 560;
+const EXIT_MS = 820;
+
 let googleSdk;
 const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function loadGoogleSdk() {
@@ -45,11 +49,11 @@ export default function LoginPage() {
 
   const isRegisterInitial = location.pathname === '/register';
   const [mode, setMode] = useState(isRegisterInitial ? 'register' : 'login');
-  const [transitionStage, setTransitionStage] = useState(() => prefersReducedMotion() ? '' : 'conceal');
-  const transitionTimers = useRef([]);
+  const [phase, setPhase] = useState('');
+  const [nextMode, setNextMode] = useState(null);
   const switching = useRef(false);
   const authStartedHere = useRef(false);
-  const shellRef = useRef(null);
+  const panelRef = useRef(null);
   const previousHeight = useRef(0);
   const heightAnimation = useRef(null);
 
@@ -66,75 +70,83 @@ export default function LoginPage() {
 
   useEffect(() => {
     setMode(location.pathname === '/register' ? 'register' : 'login');
-    previousHeight.current = 0;
     setError('');
-    if (!prefersReducedMotion()) {
-      switching.current = true;
-      setTransitionStage('conceal');
-      transitionTimers.current = [
-        window.setTimeout(() => setTransitionStage('reveal'), 550),
-        window.setTimeout(() => { setTransitionStage(''); switching.current = false; transitionTimers.current = []; }, 1380),
-      ];
-    } else {
-      setTransitionStage('');
-    }
-    return () => {
-      transitionTimers.current.forEach(clearTimeout);
-      transitionTimers.current = [];
-      switching.current = false;
-      heightAnimation.current?.cancel();
-    };
+    setPhase('');
+    setNextMode(null);
+    switching.current = false;
+    return () => heightAnimation.current?.cancel();
   }, [location.pathname]);
 
+  // The left panel stays in place. Resize the form only while its contents are hidden.
   useLayoutEffect(() => {
-    if (transitionStage !== 'reveal' || !shellRef.current || !previousHeight.current) return;
-    const shell = shellRef.current;
-    const nextHeight = shell.offsetHeight;
-    if (Math.abs(nextHeight - previousHeight.current) > 2 && shell.animate) {
-      heightAnimation.current = shell.animate([{height: `${previousHeight.current}px`}, {height: `${nextHeight}px`}], {duration: 340, easing: 'cubic-bezier(.22,1,.36,1)'});
+    const panel = panelRef.current;
+    if (phase !== 'open' || !panel || !previousHeight.current) return;
+    const nextHeight = panel.offsetHeight;
+    if (Math.abs(nextHeight - previousHeight.current) > 2 && panel.animate) {
+      heightAnimation.current = panel.animate(
+        [{height: previousHeight.current + 'px'}, {height: nextHeight + 'px'}],
+        {duration: 300, easing: 'cubic-bezier(.22,1,.36,1)'}
+      );
     }
-  }, [mode, transitionStage]);
+  }, [phase]);
 
-  function changeMode(nextMode) {
-    if (nextMode === mode || switching.current || submitting) return;
+  function changeMode(target) {
+    if (target === mode || switching.current || submitting || account) return;
     setError('');
     if (prefersReducedMotion()) {
-      setMode(nextMode);
+      setMode(target);
       return;
     }
-    previousHeight.current = shellRef.current?.offsetHeight || 0;
     switching.current = true;
-    setTransitionStage('conceal');
-    transitionTimers.current = [
-      window.setTimeout(() => { setMode(nextMode); setTransitionStage('reveal'); }, 550),
-      window.setTimeout(() => { setTransitionStage(''); switching.current = false; transitionTimers.current = []; }, 1380),
-    ];
+    previousHeight.current = panelRef.current?.offsetHeight || 0;
+    setNextMode(target);
+    setPhase('close');
   }
 
   useEffect(() => {
-    if (!account) return;
-    const from = location.state?.from;
-    const safeFrom = typeof from === 'string' && from.startsWith('/') &&
-      !from.startsWith('//') && !from.includes('\\') &&
-      !/^\/(?:login|register)(?:[/?#]|$)/i.test(from) ? from : null;
-    const destination = safeFrom || (isAccountAdmin(account) ? '/admin' : authStartedHere.current ? '/' : '/user');
-    if (!authStartedHere.current || prefersReducedMotion()) {
+    if (!nextMode || account) return;
+    const timer = window.setTimeout(() => {
+      if (phase === 'close') {
+        setMode(nextMode);
+        setPhase('open');
+      } else {
+        setNextMode(null);
+        setPhase('');
+        switching.current = false;
+      }
+    }, phase === 'close' ? CLOSE_MS : OPEN_MS);
+    return () => window.clearTimeout(timer);
+  }, [nextMode, phase, account]);
+
+  const signedIn = Boolean(account);
+  const admin = isAccountAdmin(account);
+  useEffect(() => {
+    if (!signedIn) return;
+    if (!authStartedHere.current) {
+      const from = location.state?.from;
+      const safeFrom = typeof from === 'string' && from.startsWith('/') &&
+        !from.startsWith('//') && !from.includes('\\') &&
+        !/^\/(?:login|register)(?:[/?#]|$)/i.test(from) ? from : null;
+      navigate(safeFrom || (admin ? '/admin' : '/user'), { replace: true });
+      return;
+    }
+    // Only a confirmed account closes the form for good. A tab click never navigates.
+    const destination = admin ? '/admin' : '/';
+    if (prefersReducedMotion()) {
       navigate(destination, { replace: true });
       return;
     }
-    // Show the transition only after successful authentication, without
-    // changing the verified destination or delaying failed sign-ins.
-    transitionTimers.current.forEach(clearTimeout);
-    transitionTimers.current = [];
     switching.current = true;
-    setTransitionStage('success');
-    const redirectTimer = window.setTimeout(() => navigate(destination, { replace: true, state: { authReveal: true } }), 1360);
-    return () => window.clearTimeout(redirectTimer);
-  }, [account, navigate, location.state]);
+    setPhase('success');
+    const timer = window.setTimeout(() => {
+      navigate(destination, { replace: true, state: { authReveal: true } });
+    }, EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [signedIn, admin, navigate, location.state]);
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (switching.current || submitting) return;
+    if (switching.current || submitting || account) return;
     authStartedHere.current = true;
     setError('');
     setSubmitting(true);
@@ -197,206 +209,211 @@ export default function LoginPage() {
     });
     return () => {
       controller.abort();
-      target?.replaceChildren();
+      // Keep Google's button in the closing form until the route unmounts.
+      if (!authStartedHere.current) target?.replaceChildren();
     };
   }, [googleLogin, account, attempt]);
 
   return (
     <main className="dt-auth-page">
-      <div ref={shellRef} className="dt-auth-shell" data-mode={mode} data-transition={transitionStage || undefined}>
-        {transitionStage && <div key={transitionStage === 'success' ? 'success' : 'mode'} className="dt-auth-switch-fx" aria-hidden="true"><span/><span/><i/><b/></div>}
+      <div className="dt-auth-shell" data-mode={mode}>
         <aside className="dt-auth-brand" aria-label="Donghua Tamil">
           <div className="dt-auth-brand-art" aria-hidden="true"><span/><span/><span/></div>
           <Link to="/" className="dt-auth-brand-logo">
             <img src={brandLogo || '/logo.png'} alt="" onError={e => { if (!e.currentTarget.src.endsWith('/logo.png')) e.currentTarget.src='/logo.png'; }} />
             <span>DONGHUA <strong>TAMIL</strong></span>
           </Link>
-          <div className="dt-auth-brand-content" key={mode}>
-            <h2>{mode === 'login' ? 'Continue your journey.' : 'Your next adventure starts here.'}</h2>
-            <p>{mode === 'login' ? 'Return to your favourites, watch history and next episode.' : 'Create an account to save your favourites and follow your favourite stories.'}</p>
+          <div className="dt-auth-brand-content">
+            <h2>Continue your journey.</h2>
+            <p>Return to your favourites, watch history and next episode.</p>
           </div>
         </aside>
-        <section className="dt-auth-panel" aria-label={mode === 'login' ? 'Sign in' : 'Create account'}>
-          <header className="dt-auth-heading" key={mode}>
-            <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
-            <p>{mode === 'login' ? 'Sign in with your mobile number and password.' : 'Enter your details to join Donghua Tamil.'}</p>
-          </header>
-        {/* Mode Tabs */}
-        <div className="dt-auth-tabs" role="group" aria-label="Account access mode">
-          <button
-            type="button"
-            onClick={() => changeMode('login')}
-            className="dt-auth-tab" aria-pressed={mode === 'login'}
-          >
-            Login
-          </button>
-          <button
-            type="button"
-            onClick={() => changeMode('register')}
-            className="dt-auth-tab" aria-pressed={mode === 'register'}
-          >
-            Register
-          </button>
-        </div>
-
-        {error && (
-          <div className="mb-5 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 p-3 text-xs text-rose-300">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="dt-auth-form">
-          {mode === 'register' && (
-            <div>
-              <label htmlFor="dt-auth-name" className="dt-auth-label">
-                Display Name
-              </label>
-              <div className="relative">
-                <UserPlus className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
-                <input
-                  id="dt-auth-name"
-                  type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Optional display name"
-                  className="dt-auth-input"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="dt-auth-phone" className="dt-auth-label">
-              Mobile Number
-            </label>
-            <div className="relative">
-              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
-              <input
-                  id="dt-auth-phone"
-                type="tel"
-                autoComplete="tel"
-                required
-                value={mobileNumber}
-                onChange={(e) => setMobileNumber(e.target.value)}
-                placeholder="Enter your mobile number"
-                className="dt-auth-input"
-              />
-            </div>
-          </div>
-
-          {mode === 'register' && (
-            <div>
-              <label htmlFor="dt-auth-email" className="dt-auth-label">
-                Email Address (for password recovery)
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
-                <input
-                  id="dt-auth-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Optional recovery email"
-                  className="dt-auth-input"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="dt-auth-password" className="dt-auth-label">Password</label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
-              <input
-                  id="dt-auth-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="dt-auth-input"
-              />
+        <section ref={panelRef} className="dt-auth-panel" data-phase={phase || undefined}
+          style={{ '--corner-time': (phase === 'open' ? OPEN_MS : CLOSE_MS) + 'ms' }}
+          aria-label={mode === 'login' ? 'Sign in' : 'Create account'} aria-busy={!!phase || submitting}>
+          <div className="dt-auth-corners" aria-hidden="true"><span/><span/></div>
+          <div className="dt-auth-fields" inert={phase ? '' : undefined}>
+            <header className="dt-auth-heading">
+              <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+              <p>{mode === 'login' ? 'Sign in with your mobile number and password.' : 'Enter your details to join Donghua Tamil.'}</p>
+            </header>
+            {/* Mode Tabs */}
+            <div className="dt-auth-tabs" role="group" aria-label="Account access mode">
               <button
                 type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="dt-auth-eye"
+                onClick={() => changeMode('login')}
+                className="dt-auth-tab" aria-pressed={mode === 'login'}
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => changeMode('register')}
+                className="dt-auth-tab" aria-pressed={mode === 'register'}
+              >
+                Register
               </button>
             </div>
-            {mode === 'login' && (
-              <div className="mt-1.5 flex justify-end">
-                <Link
-                  to="/forgot-password"
-                  className="dt-auth-link"
-                >
-                  Forgot Password?
-                </Link>
+
+            {error && (
+              <div className="mb-5 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 p-3 text-xs text-rose-300">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                <span>{error}</span>
               </div>
             )}
-          </div>
 
-          {mode === 'register' && (
-            <div>
-              <label htmlFor="dt-auth-confirm" className="dt-auth-label">
-                Confirm Password
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
-                <input
-                  id="dt-auth-confirm"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter your password"
-                  className="dt-auth-input"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword((v) => !v)}
-                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                  className="dt-auth-eye"
-                >
-                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+            <form onSubmit={handleSubmit} className="dt-auth-form">
+              {mode === 'register' && (
+                <div>
+                  <label htmlFor="dt-auth-name" className="dt-auth-label">
+                    Display Name
+                  </label>
+                  <div className="relative">
+                    <UserPlus className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
+                    <input
+                      id="dt-auth-name"
+                      type="text"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Optional display name"
+                      className="dt-auth-input"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="dt-auth-phone" className="dt-auth-label">
+                  Mobile Number
+                </label>
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
+                  <input
+                      id="dt-auth-phone"
+                    type="tel"
+                    autoComplete="tel"
+                    required
+                    value={mobileNumber}
+                    onChange={(e) => setMobileNumber(e.target.value)}
+                    placeholder="Enter your mobile number"
+                    className="dt-auth-input"
+                  />
+                </div>
               </div>
-            </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="dt-auth-submit"
-          >
-            <span>
-              {submitting
-                ? 'Signing in...'
-                : mode === 'login'
-                  ? 'Sign In'
-                  : 'Create Account'}
-            </span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </form>
+              {mode === 'register' && (
+                <div>
+                  <label htmlFor="dt-auth-email" className="dt-auth-label">
+                    Email Address (for password recovery)
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
+                    <input
+                      id="dt-auth-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Optional recovery email"
+                      className="dt-auth-input"
+                    />
+                  </div>
+                </div>
+              )}
 
-        {googleState === 'ready' && (
-          <div className="dt-auth-divider">
-            <div className="dt-auth-divider-line" />
-            <span className="dt-auth-muted">OR</span>
-            <div className="dt-auth-divider-line" />
+              <div>
+                <label htmlFor="dt-auth-password" className="dt-auth-label">Password</label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
+                  <input
+                      id="dt-auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="dt-auth-input"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="dt-auth-eye"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                {mode === 'login' && (
+                  <div className="mt-1.5 flex justify-end">
+                    <Link
+                      to="/forgot-password"
+                      className="dt-auth-link"
+                    >
+                      Forgot Password?
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              {mode === 'register' && (
+                <div>
+                  <label htmlFor="dt-auth-confirm" className="dt-auth-label">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
+                    <input
+                      id="dt-auth-confirm"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter your password"
+                      className="dt-auth-input"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      className="dt-auth-eye"
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="dt-auth-submit"
+              >
+                <span>
+                  {submitting
+                    ? 'Signing in...'
+                    : mode === 'login'
+                      ? 'Sign In'
+                      : 'Create Account'}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+
+            {googleState === 'ready' && (
+              <div className="dt-auth-divider">
+                <div className="dt-auth-divider-line" />
+                <span className="dt-auth-muted">OR</span>
+                <div className="dt-auth-divider-line" />
+              </div>
+            )}
+            <div ref={googleButton} className="dt-auth-google flex w-full justify-center" inert={submitting ? '' : undefined} />
+            {googleState === 'failed' && (
+              <button type="button" className="dt-auth-link mt-4 w-full" onClick={() => setAttempt(n => n + 1)}>
+                Retry Google sign-in
+              </button>
+            )}
           </div>
-        )}
-        <div ref={googleButton} className="dt-auth-google flex w-full justify-center" inert={submitting ? '' : undefined} />
-        {googleState === 'failed' && (
-          <button type="button" className="dt-auth-link mt-4 w-full" onClick={() => setAttempt(n => n + 1)}>
-            Retry Google sign-in
-          </button>
-        )}
         </section>
       </div>
     </main>
