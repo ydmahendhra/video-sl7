@@ -8,6 +8,7 @@ import { api } from '../api/client';
 import { isAccountAdmin } from '../components/ProtectedRoute';
 
 let googleSdk;
+const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function loadGoogleSdk() {
   if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id);
   if (!googleSdk) {
@@ -44,9 +45,10 @@ export default function LoginPage() {
 
   const isRegisterInitial = location.pathname === '/register';
   const [mode, setMode] = useState(isRegisterInitial ? 'register' : 'login');
-  const [transitionStage, setTransitionStage] = useState('');
+  const [transitionStage, setTransitionStage] = useState(() => prefersReducedMotion() ? '' : 'conceal');
   const transitionTimers = useRef([]);
   const switching = useRef(false);
+  const authStartedHere = useRef(false);
   const shellRef = useRef(null);
   const previousHeight = useRef(0);
   const heightAnimation = useRef(null);
@@ -64,8 +66,18 @@ export default function LoginPage() {
 
   useEffect(() => {
     setMode(location.pathname === '/register' ? 'register' : 'login');
-    setTransitionStage('');
+    previousHeight.current = 0;
     setError('');
+    if (!prefersReducedMotion()) {
+      switching.current = true;
+      setTransitionStage('conceal');
+      transitionTimers.current = [
+        window.setTimeout(() => setTransitionStage('reveal'), 550),
+        window.setTimeout(() => { setTransitionStage(''); switching.current = false; transitionTimers.current = []; }, 1380),
+      ];
+    } else {
+      setTransitionStage('');
+    }
     return () => {
       transitionTimers.current.forEach(clearTimeout);
       transitionTimers.current = [];
@@ -86,7 +98,7 @@ export default function LoginPage() {
   function changeMode(nextMode) {
     if (nextMode === mode || switching.current || submitting) return;
     setError('');
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (prefersReducedMotion()) {
       setMode(nextMode);
       return;
     }
@@ -94,8 +106,8 @@ export default function LoginPage() {
     switching.current = true;
     setTransitionStage('conceal');
     transitionTimers.current = [
-      window.setTimeout(() => { setMode(nextMode); setTransitionStage('reveal'); }, 440),
-      window.setTimeout(() => { setTransitionStage(''); switching.current = false; transitionTimers.current = []; }, 1080),
+      window.setTimeout(() => { setMode(nextMode); setTransitionStage('reveal'); }, 550),
+      window.setTimeout(() => { setTransitionStage(''); switching.current = false; transitionTimers.current = []; }, 1380),
     ];
   }
 
@@ -105,12 +117,25 @@ export default function LoginPage() {
     const safeFrom = typeof from === 'string' && from.startsWith('/') &&
       !from.startsWith('//') && !from.includes('\\') &&
       !/^\/(?:login|register)(?:[/?#]|$)/i.test(from) ? from : null;
-    navigate(safeFrom || (isAccountAdmin(account) ? '/admin' : '/user'), { replace: true });
+    const destination = safeFrom || (isAccountAdmin(account) ? '/admin' : '/user');
+    if (!authStartedHere.current || prefersReducedMotion()) {
+      navigate(destination, { replace: true });
+      return;
+    }
+    // Show the transition only after successful authentication, without
+    // changing the verified destination or delaying failed sign-ins.
+    transitionTimers.current.forEach(clearTimeout);
+    transitionTimers.current = [];
+    switching.current = true;
+    setTransitionStage('success');
+    const redirectTimer = window.setTimeout(() => navigate(destination, { replace: true }), 1050);
+    return () => window.clearTimeout(redirectTimer);
   }, [account, navigate, location.state]);
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (switching.current) return;
+    if (switching.current || submitting) return;
+    authStartedHere.current = true;
     setError('');
     setSubmitting(true);
 
@@ -121,6 +146,7 @@ export default function LoginPage() {
         await register({ mobileNumber, email, password, confirmPassword, displayName });
       }
     } catch (err) {
+      authStartedHere.current = false;
       setError(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
       setSubmitting(false);
@@ -145,12 +171,14 @@ export default function LoginPage() {
       sdk.initialize({
         client_id: config.clientId,
         callback: async ({ credential }) => {
-          if (!credential || controller.signal.aborted) return;
+          if (!credential || controller.signal.aborted || switching.current) return;
+          authStartedHere.current = true;
           setSubmitting(true);
           setError('');
           try {
             await googleLogin(credential);
           } catch (err) {
+            authStartedHere.current = false;
             setError(err.message || 'Google authentication failed.');
           } finally {
             setSubmitting(false);
@@ -176,7 +204,7 @@ export default function LoginPage() {
   return (
     <main className="dt-auth-page">
       <div ref={shellRef} className="dt-auth-shell" data-mode={mode} data-transition={transitionStage || undefined}>
-        {transitionStage && <div className="dt-auth-switch-fx" aria-hidden="true"><span/><span/><i/></div>}
+        {transitionStage && <div key={transitionStage === 'success' ? 'success' : 'mode'} className="dt-auth-switch-fx" aria-hidden="true"><span/><span/><i/><b/></div>}
         <aside className="dt-auth-brand" aria-label="Donghua Tamil">
           <div className="dt-auth-brand-art" aria-hidden="true"><span/><span/><span/></div>
           <Link to="/" className="dt-auth-brand-logo">
