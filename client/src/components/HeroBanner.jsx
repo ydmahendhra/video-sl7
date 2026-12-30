@@ -31,14 +31,14 @@ export default function HeroBanner({ items = [] }) {
     const from=positionRef.current;
     targetRef.current=to;
     if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || Math.abs(to-from)<.002) {
-      targetRef.current=mod(to,total); write(targetRef.current); return;
+      targetRef.current=to; write(to); return;
     }
     const start=performance.now();
     const tick=now => {
       const t=clamp((now-start)/850,0,1);
       write(from+(to-from)*(1-Math.pow(1-t,3)));
       if(t<1) raf.current=requestAnimationFrame(tick);
-      else { targetRef.current=mod(to,total); write(targetRef.current); raf.current=0; }
+      else { targetRef.current=to; write(to); raf.current=0; }
     };
     raf.current=requestAnimationFrame(tick);
   },[total,pause,stop,write]);
@@ -62,9 +62,9 @@ export default function HeroBanner({ items = [] }) {
   },[total,moveBy,stop,write]);
   const onDown=e => {
     if(total<=1 || !e.isPrimary || e.button!==0 || e.target.closest('a,button,input')) return;
-    pause();
+    pause(); stop(); targetRef.current=Math.round(positionRef.current);
     const width=stage.current?.querySelector('.dt-featured-card')?.offsetWidth || 280;
-    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:positionRef.current,lastX:e.clientX,lastT:performance.now(),velocity:0,unit:width*.94,moved:false};
+    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:positionRef.current,lastX:e.clientX,lastT:performance.now(),velocity:0,unit:width*.96,moved:false};
   };
   const onMove=e => {
     const d=drag.current;
@@ -86,7 +86,10 @@ export default function HeroBanner({ items = [] }) {
     const d=drag.current;
     if(!d || d.id!==e.pointerId) return;
     drag.current=null;
-    if(!d.moved) return;
+    if(!d.moved) {
+      if (Math.abs(positionRef.current-Math.round(positionRef.current))>.002) animateTo(Math.round(positionRef.current));
+      return;
+    }
     setDragging(false); suppressClick.current=Date.now()+350;
     if(e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     const v=performance.now()-d.lastT<100 && e.type==='pointerup'?d.velocity:0;
@@ -130,6 +133,10 @@ export default function HeroBanner({ items = [] }) {
   }
 
 
+  const centreSlot=Math.round(position);
+  // A rolling strip keeps the card on either edge entering/leaving naturally through a wrap.
+  const slots=total>2 ? Array.from({length:7},(_,i)=>Math.floor(position)-3+i) : bannerItems.map((_,i)=>i);
+  const activeItem=bannerItems[activeIndex];
   return (
     <div className="featured-carousel-shell">
       <section tabIndex={0} onKeyDown={onKeyDown} aria-label="Featured Donghua 3D Carousel"
@@ -142,24 +149,25 @@ export default function HeroBanner({ items = [] }) {
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onEnd} onPointerCancel={onEnd} onLostPointerCapture={onEnd}
           onPointerLeave={() => { if(drag.current&&!drag.current.moved) drag.current=null; }}
           onClickCapture={e => { if(Date.now()<suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}>
-          {bannerItems.map((item,idx) => {
-            const off=offsetFor(idx,position,total), d=Math.abs(off), sign=Math.sign(off);
-            const isActive=idx===activeIndex, visible=d<=2.5;
-            const x=sign*(Math.min(d,1)*94+Math.max(0,d-1)*77);
-            const scale=1-Math.min(d,2.5)*.075, angle=-sign*Math.min(34,d*22);
-            const edge=total>2?Math.min(2.5,total/2):2.5;
-            const fade=total>2&&d>edge-.25?clamp((edge-d)/.25,0,1):1;
+          {slots.map(slot => {
+            const idx=mod(slot,total), item=bannerItems[idx];
+            const off=slot-position, d=Math.abs(off), sign=Math.sign(off);
+            const isActive=slot===centreSlot, visible=d<2.65;
+            const x=sign*(Math.min(d,1)*96+Math.max(0,d-1)*80);
+            const scale=1-Math.min(d,2.6)*.075, angle=-sign*Math.min(43,d*32);
+            const fade=d>2.3?clamp((2.65-d)/.35,0,1):1;
             const isMovie=item.contentType==='movie'||item.category==='Donghua Movie';
             const detailPath=isMovie?`/movie/${item.id}`:`/donghua/${item.id}`;
             const watchPath=isMovie?`/watch/movie/${item.id}`:`/watch/${item.id}/1`;
             const premium=item.accessType==='premium';
             return (
-              <article key={item.id} className="dt-featured-card" data-active={isActive}
-                aria-hidden={!visible||fade<.1}
-                style={{transform:`translate3d(${x}%,0,0) scale(${scale}) rotateY(${angle}deg)`,opacity:visible?(1-Math.min(d,2)*.13)*fade:0,zIndex:100-Math.round(d*20),pointerEvents:visible&&fade>.1?'auto':'none'}}
-                onClick={() => { if(!isActive) goTo(idx); }}>
-                <img className="dt-featured-image" src={getOptimizedImageUrl(item.bannerImage||item.banner,isActive?1080:720)} alt={item.title} loading={d<=2?'eager':'lazy'} decoding="async" draggable={false} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />
+              <article key={slot} className="dt-featured-card" data-active={isActive}
+                aria-hidden={!visible||d>1.5}
+                style={{transform:`translate3d(${x}%,0,0) perspective(1500px) rotateY(${angle}deg) scale(${scale})`,opacity:visible?(1-Math.min(d,2)*.10)*fade:0,zIndex:100-Math.round(d*20),pointerEvents:visible&&fade>.1?'auto':'none'}}
+                onClick={() => { if(!isActive) animateTo(slot); }}>
+                <img className="dt-featured-image" src={getOptimizedImageUrl(item.bannerImage||item.banner,720)} alt={item.title} loading={d<=2?'eager':'lazy'} decoding="async" draggable={false} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />
                 <div className="dt-featured-shade" aria-hidden="true" />
+                <div className="dt-featured-frost" aria-hidden="true" />
                 {isActive&&<div className="dt-featured-badges">
                   <span className="rounded-full bg-[#2563EB] px-2.5 py-1 text-[10px] font-extrabold uppercase text-white">Featured {isMovie?'Movie':'Donghua'}</span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[10px] font-bold text-white"><Star className="h-3 w-3 fill-[#D4FF24] text-[#D4FF24]" />{item.rating||'8.5'}</span>
@@ -177,15 +185,17 @@ export default function HeroBanner({ items = [] }) {
             );
           })}
         </div>
-        {total>1&&<div className="dt-featured-progress">
-          <span>{String(activeIndex+1).padStart(2,'0')} / {String(total).padStart(2,'0')}</span>
-          <input type="range" min={0} max={total-1} step={1} value={activeIndex} onChange={e=>goTo(Number(e.target.value))} aria-label="Featured carousel progress" />
-        </div>}
       </section>
-      {total>1&&<div className="dt-featured-controls" role="group" aria-label="Featured carousel navigation">
-        <button type="button" onClick={()=>moveBy(-1)} aria-label="Previous featured title"><ChevronLeft size={26} strokeWidth={2.4} aria-hidden="true" /></button>
+      {total>1&&<div className="dt-featured-navigation" role="group" aria-label="Featured carousel navigation">
+        <div className="dt-featured-controls">
+          <button type="button" onClick={()=>moveBy(-1)} aria-label="Previous featured title"><ChevronLeft size={25} strokeWidth={2.4} aria-hidden="true" /></button>
+          <div className="dt-featured-selected" aria-live="polite">
+            <img src={getOptimizedImageUrl(activeItem.bannerImage||activeItem.banner,160)} alt="" onError={handleImageFallback} />
+            <div><strong>{activeItem.title}</strong><span>{String(activeIndex+1).padStart(2,'0')} / {String(total).padStart(2,'0')}</span></div>
+          </div>
+          <button type="button" onClick={()=>moveBy(1)} aria-label="Next featured title"><ChevronRight size={25} strokeWidth={2.4} aria-hidden="true" /></button>
+        </div>
         <div className="dt-featured-dots">{bannerItems.map((item,idx)=><button key={item.id} type="button" aria-label={`Show featured title ${idx+1}`} aria-current={idx===activeIndex?'true':undefined} onClick={()=>goTo(idx)} />)}</div>
-        <button type="button" onClick={()=>moveBy(1)} aria-label="Next featured title"><ChevronRight size={26} strokeWidth={2.4} aria-hidden="true" /></button>
       </div>}
     </div>
   );
