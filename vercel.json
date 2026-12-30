@@ -5,6 +5,23 @@
   "outputDirectory": "client/dist",
   "headers": [
     {
+      "source": "/assets/ad-frame-v3.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors https://www.donghuatamil.site https://donghuatamil.site; object-src 'none'; base-uri 'none'"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
       "source": "/assets/(.*)",
       "headers": [
         {
@@ -24,7 +41,13 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.js" },
-    { "source": "/((?!assets/|posters/|logo\\.png|favicon\\.ico).*)", "destination": "/index.html" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/((?!assets/|posters/|logo\\.png|favicon\\.ico).*)",
+      "destination": "/index.html"
+    }
   ]
 }

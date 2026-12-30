@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { AD_FRAME_ORIGIN, getIsolatedAdFrameUrl, mountAdFrame } from '../utils/adFrame';
 
 export const ADSTERRA_UNITS = {
   rect300x250: {
@@ -182,20 +183,21 @@ export function AdsterraUnit({
       if (next === 'ready') onLoadRef.current?.();
       else onUnavailableRef.current?.();
     };
+    const isolatedUrl = getIsolatedAdFrameUrl(unitKey, token);
     const receive = event => {
-      if (event.source !== frame.contentWindow || event.data?.token !== token) return;
+      if (event.origin !== (isolatedUrl ? AD_FRAME_ORIGIN : 'null') || event.source !== frame.contentWindow || event.data?.token !== token) return;
       if (event.data.type === 'dt-ad-ready') finish('ready');
       if (event.data.type === 'dt-ad-failed') finish('failed');
     };
     window.addEventListener('message', receive);
     const timer = setTimeout(() => finish('failed'), AD_LOAD_TIMEOUT);
     // Install the listener before executing the provider script.
-    frame.srcdoc = buildAdSrcDoc(unit, token);
+    mountAdFrame(frame, isolatedUrl, buildAdSrcDoc(unit, token));
     return () => {
       clearTimeout(timer);
       window.removeEventListener('message', receive);
     };
-  }, [visible, isAllowed, unit, token, closed]);
+  }, [visible, isAllowed, unit, unitKey, token, closed]);
 
   if (!unit || !isAllowed || closed || status === 'failed') return null;
   const ready = status === 'ready';

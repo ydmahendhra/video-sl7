@@ -7,7 +7,7 @@ import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 
 export default function CoinWalletPage() {
-  const { account, setAccount } = useAuth();
+  const { account, setAccount, adEligibility, refreshAuth } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [wallet, setWallet] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -47,7 +47,7 @@ export default function CoinWalletPage() {
 
       try {
         const res = await api.getCoinWallet();
-        if (!ignore) setWallet(res);
+        if (!ignore) { setWallet(res); void refreshAuth(); }
       } catch {
         // ignore
       } finally {
@@ -59,7 +59,7 @@ export default function CoinWalletPage() {
     return () => {
       ignore = true;
     };
-  }, [searchParams, setSearchParams, setAccount]);
+  }, [searchParams, setSearchParams, setAccount, refreshAuth]);
 
   const silverBalance = wallet?.silverBalance ?? account?.silverBalance ?? 0;
   const totalSilverEarned = wallet?.totalSilverEarned ?? account?.totalSilverEarned ?? 0;
@@ -189,7 +189,7 @@ export default function CoinWalletPage() {
         </div>
       </section>
 
-      <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />
+      {adEligibility.canShowRewardShortener && <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />}
 
       <CoinTransactionHistory wallet={wallet} loading={loading} />
     </main>

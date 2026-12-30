@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+:root{color-scheme:light dark}html,body{background:transparent!important;margin:0;padding:0;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;min-height:100vh}
+iframe{border:0;background:transparent}img{max-width:100%}
+body.native{display:block;min-height:0}
+</style></head><body><script>
+(() => {
+  'use strict';
+  const params = new URLSearchParams(location.search);
+  const token = params.get('token') || '';
+  const slot = params.get('slot');
+  const publisher = ['https://www.donghuatamil.site','https://donghuatamil.site'];
+  let parentOrigin;
+  try { parentOrigin = new URL(document.referrer).origin; } catch { return; }
+  if (window.parent === window || !publisher.includes(parentOrigin) ||
+      !/^[\w:.-]{1,100}$/.test(token)) return;
+  const units = {
+    rect300x250:['247f70107276a77ccdd2c2e2cb7fad5a',300,250],
+    leaderboard728x90:['27cd7394176e09bd6d0de507f9f12905',728,90],
+    mobile320x50:['9cdc8bc0b7cac15e3a2f44819a763728',320,50],
+    sky160x300:['6c5474de8c999d7bbe74abb241a2ee4b',160,300],
+    sky160x600:['e4df86e23bfac9b5a249b9b47cb2abe4',160,600],
+    banner468x60:['cfc3a3c208585d9d1eb33f519d503573',468,60],
+  };
+  const native = slot === 'native';
+  const unit = units[slot];
+  if (!native && !Array.isArray(unit)) return;
+  const key = native ? 'b8a84ae1763452a0441d7e38712c4297' : unit[0];
+  const report = (type, height) => parent.postMessage({type,token,height},parentOrigin);
+  const loaded = new WeakSet();
+  let settled = false, lastHeight = 0;
+  function isCreative(el) {
+    const bounds = el.getBoundingClientRect();
+    if (bounds.width < 2 || bounds.height < 2) return false;
+    if (el.tagName === 'IMG') return el.complete && el.naturalWidth > 1 && el.naturalHeight > 1;
+    if (el.tagName !== 'IFRAME') return false;
+    try {
+      const body = el.contentDocument?.body;
+      if (body) return Boolean(body.innerText.trim() || body.querySelector('img,video,canvas,svg,iframe,a[href]'));
+    } catch {/* externally hosted creative */}
+    const src = el.getAttribute('src');
+    return loaded.has(el) && Boolean(src && !/^about:blank(?:#.*)?$/i.test(src));
+  }
+  function inspect() {
+    const root = native ? document.getElementById('container-'+key) : document.body;
+    if (!root) return;
+    const media = [...root.querySelectorAll('iframe,img')].filter(isCreative);
+    if (!media.length) return;
+    if (native) {
+      const height = Math.ceil(Math.max(root.getBoundingClientRect().bottom, ...media.map(el=>el.getBoundingClientRect().bottom)));
+      if (height !== lastHeight) { lastHeight=height; report('dt-native-size', height); }
+    } else if (!settled) { settled=true; report('dt-ad-ready'); }
+  }
+  document.addEventListener('load', e => { if (e.target?.tagName==='IFRAME') loaded.add(e.target); inspect(); },true);
+  document.addEventListener('error', e => { if(e.target?.dataset?.provider==='true') report(native?'dt-native-failed':'dt-ad-failed'); },true);
+  new MutationObserver(inspect).observe(document.body,{childList:true,subtree:true,attributes:true});
+  const timer=setInterval(inspect,500);
+  setTimeout(()=>clearInterval(timer),20000);
+  const src='https://bauval.org/'+(native?'21':'22')+'/'+key;
+  if(native){
+    document.body.classList.add('native');
+    document.write('<script async fetchpriority="high" data-provider="true" data-cfasync="false" src="'+src+'"><\/script><div id="container-'+key+'"></div>');
+  }else{
+    window.atOptions={key,format:'iframe',height:unit[2],width:unit[1],params:{}};
+    // Parser-inserted provider script, exactly like the supplied publisher tag.
+    document.write('<script data-provider="true" data-cfasync="false" src="'+src+'"><\/script>');
+  }
+})();
+</script></body></html>

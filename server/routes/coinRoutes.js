@@ -33,6 +33,13 @@ const {
 } = require('../utils/coinService');
 
 const router = express.Router();
+// Production wallets must never be credited from a test-mode Razorpay key.
+function productionPaymentAllowed() {
+  const production = process.env.VERCEL_ENV ? process.env.VERCEL_ENV === 'production' : process.env.NODE_ENV === 'production';
+  return !production || (process.env.RAZORPAY_KEY_ID?.trim().startsWith('rzp_live_') &&
+    Boolean(process.env.RAZORPAY_WEBHOOK_SECRET?.trim()));
+}
+
 router.use('/orders', (req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
@@ -345,6 +352,7 @@ async function verifyAndCompleteCoinPurchase(
   { gatewayProvider, gatewayOrderId, gatewayPaymentId, paymentMethod }
 ) {
   const { CoinPurchase } = getUserModels();
+  if (!productionPaymentAllowed()) throw new Error('Live Razorpay credentials required for production credit');
   if (!gatewayOrderId || !gatewayPaymentId || gatewayProvider !== 'razorpay') return null;
   return CoinPurchase.db.transaction(async session => {
     // A failed attempt or a closed window can precede a successful capture.
@@ -803,6 +811,9 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Administrators do not need Silver Coin ad rewards.' });
     }
 
+    if (req.account.hasAdFreeAccess === true) {
+      return res.status(403).json({ error: 'Your Ad-Free plan is active. Watch Ads are not required.' });
+    }
     const config = await getEffectivePaymentConfig({ fresh: true });
     if (!config.adsEnabled) {
       return res.status(503).json({ error: 'Silver Coin ad rewards are currently paused by the Admin.' });
@@ -1394,6 +1405,7 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
  */
 async function createOrder(req, res) {
   try {
+    if (!productionPaymentAllowed()) return res.status(503).json({ error: 'Verified live checkout is not configured. Please do not pay using old links.' });
     if (!providerConfigured()) return res.status(500).json({ error: 'payment provider misconfigured' });
     if (req.account.role === 'admin') {
       return res.status(403).json({ error: 'Administrators already have full content access.' });
@@ -1931,99 +1943,46 @@ router.post('/unlock', requireAuth, async (req, res) => {
     const { User, EpisodeUnlock } = getUserModels();
     const userId = req.account.id;
 
-    // Prevent double-spend if already unlocked permanently
-    const alreadyUnlocked = await EpisodeUnlock.exists({
-      userId,
-      targetType,
-      targetId: canonicalTargetId,
-    });
-    if (alreadyUnlocked) {
-      return res.json({
-        unlocked: true,
-        alreadyUnlocked: true,
-        coinType,
-        coinsSpent: 0,
-        silverBalance: req.account.silverBalance || 0,
-        goldBalance: req.account.goldBalance || 0,
-        coinBalance: req.account.goldBalance || 0,
+    // Debit, immutable ledger entry and permanent unlock share one database
+    // transaction. A retry/duplicate cannot consume either wallet twice.
+    let outcome;
+    try {
+      outcome = await EpisodeUnlock.db.transaction(async session => {
+        const existing = await EpisodeUnlock.exists({ userId, targetType, targetId: canonicalTargetId }).session(session);
+        if (existing) {
+          const user = await User.findById(userId).session(session).lean();
+          return { alreadyUnlocked: true, user };
+        }
+        const debit = await debitUserCoins({
+          session, userId, coinType, coins: requiredCoins, type: 'spend',
+          description: `Unlocked ${displayTitle} (${requiredCoins} ${coinLabel})`,
+          episodeName: displayTitle, targetType, targetId: canonicalTargetId,
+        });
+        if (!debit.ok) return { debit };
+        await EpisodeUnlock.create([{
+          userId, targetType, targetId: canonicalTargetId, contentSlug, episodeNumber,
+          title: displayTitle, coinType, coinsSpent: requiredCoins,
+        }], { session });
+        return { debit };
       });
+    } catch (err) {
+      // A concurrent unique-key winner committed; this transaction rolled back.
+      if (err?.code !== 11000 || !await EpisodeUnlock.exists({ userId, targetType, targetId: canonicalTargetId })) throw err;
+      outcome = { alreadyUnlocked: true, user: await User.findById(userId).lean() };
     }
-
-    const debit = await debitUserCoins({
-      userId,
-      coinType,
-      coins: requiredCoins,
-      type: 'spend',
-      description: `Unlocked ${displayTitle} (${requiredCoins} ${coinLabel})`,
-      episodeName: displayTitle,
-      targetType,
-      targetId: canonicalTargetId,
-    });
-
+    if (outcome.alreadyUnlocked) {
+      const balances = extractUserCoinBalances(outcome.user);
+      return res.json({ unlocked: true, alreadyUnlocked: true, coinType, coinsSpent: 0,
+        ...balances, coinBalance: balances.goldBalance });
+    }
+    const debit = outcome.debit;
     if (!debit.ok) {
       const relevantBal = isSilver ? debit.silverBalance ?? 0 : debit.goldBalance ?? 0;
       return res.status(402).json({
-        error: `Insufficient ${coinLabel}.`,
-        insufficientBalance: true,
-        coinType,
-        requiredCoins,
-        silverBalance: debit.silverBalance ?? 0,
-        goldBalance: debit.goldBalance ?? 0,
-        coinBalance: relevantBal,
-        shortBy: Math.max(1, requiredCoins - relevantBal),
+        error: `Insufficient ${coinLabel}.`, insufficientBalance: true, coinType,
+        requiredCoins, silverBalance: debit.silverBalance ?? 0, goldBalance: debit.goldBalance ?? 0,
+        coinBalance: relevantBal, shortBy: Math.max(1, requiredCoins - relevantBal),
       });
-    }
-
-    try {
-      await EpisodeUnlock.create({
-        userId,
-        targetType,
-        targetId: canonicalTargetId,
-        contentSlug,
-        episodeNumber,
-        title: displayTitle,
-        coinType,
-        coinsSpent: requiredCoins,
-      });
-    } catch (unlockErr) {
-      // Concurrent duplicate unlock race: refund atomically and succeed idempotently
-      if (unlockErr?.code === 11000) {
-        const refunded = await creditUserCoins({
-          userId,
-          coinType,
-          coins: requiredCoins,
-          type: 'refund',
-          description: `Duplicate unlock refund for ${displayTitle}`,
-          countAsEarnedOrPurchased: false,
-        });
-        const bal = refunded?.user
-          ? extractUserCoinBalances(refunded.user)
-          : extractUserCoinBalances(debit.user);
-        return res.json({
-          unlocked: true,
-          alreadyUnlocked: true,
-          coinType,
-          coinsSpent: 0,
-          silverBalance: bal.silverBalance,
-          goldBalance: bal.goldBalance,
-          coinBalance: bal.goldBalance,
-        });
-      }
-      // Unexpected DB error: roll back debit
-      await User.updateOne(
-        { _id: userId },
-        isSilver
-          ? { $inc: { silverBalance: requiredCoins, totalSilverSpent: -requiredCoins } }
-          : {
-              $inc: {
-                goldBalance: requiredCoins,
-                coinBalance: requiredCoins,
-                totalGoldSpent: -requiredCoins,
-                totalCoinsSpent: -requiredCoins,
-              },
-            }
-      ).catch(() => {});
-      throw unlockErr;
     }
 
     const updatedBalances = extractUserCoinBalances(debit.user);
@@ -2051,3 +2010,4 @@ module.exports.createOrder = [requireAuth, createOrder];
 module.exports.verifyPayment = [requireAuth, verifyPayment];
 module.exports.orderStatus = [requireAuth, orderStatus];
 module.exports.razorpayWebhook = razorpayWebhook;
+

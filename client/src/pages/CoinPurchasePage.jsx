@@ -126,18 +126,7 @@ export default function CoinPurchasePage() {
 
   const handlePaymentSuccess = useCallback(
     (completedOrder, newBalance) => {
-      setAccount((prev) =>
-        prev
-          ? {
-              ...prev,
-              coinBalance: newBalance ?? (prev.coinBalance || 0) + (completedOrder.goldCoins ?? completedOrder.coins ?? 0),
-              goldBalance: newBalance ?? (prev.goldBalance || 0) + (completedOrder.goldCoins ?? completedOrder.coins ?? 0),
-              silverBalance: (prev.silverBalance || 0) + (completedOrder.silverCoins || 0),
-              totalCoinsPurchased: (prev.totalCoinsPurchased || 0) + (completedOrder.goldCoins ?? completedOrder.coins ?? 0),
-              ...(completedOrder.adFree ? { hasAdFreeAccess: true } : {}),
-            }
-          : prev
-      );
+      // Server balances and entitlement are authoritative; no duplicate optimistic credit.
       void refreshAuth();
       const parts = [];
       if ((completedOrder.goldCoins ?? completedOrder.coins) > 0) {
@@ -155,7 +144,7 @@ export default function CoinPurchasePage() {
         navigate('/wallet');
       }, 1600);
     },
-    [navigate, refreshAuth, setAccount]
+    [navigate, refreshAuth]
   );
 
   const handleOrderUpdated = useCallback(
@@ -703,3 +692,4 @@ export default function CoinPurchasePage() {
     </main>
   );
 }
+

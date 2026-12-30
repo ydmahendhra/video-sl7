@@ -1,25 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { isPublicAdRoute, installPageAds, requiresCleanPage } from '../utils/adManager';
 import { ResponsiveAdBanner } from './AdsterraSlot';
+import { AD_FRAME_ORIGIN, getIsolatedAdFrameUrl, mountAdFrame } from '../utils/adFrame';
 
 const nativeKey = 'b8a84ae1763452a0441d7e38712c4297';
 const native = `<script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/${nativeKey}"></script>
 <div id="container-${nativeKey}"></div>`;
 function AdFrame({ title, tags }) {
   const frame = useRef(null);
+  const token = useId();
   const [height, setHeight] = useState(0);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
+    const isolatedUrl = getIsolatedAdFrameUrl('native', token);
     let ready = false;
     const timer = setTimeout(() => {
       if (!ready) setFailed(true);
     }, 18000);
     const resize = event => {
-      if (event.source !== el.contentWindow) return;
+      if (event.source !== el.contentWindow || event.origin !== (isolatedUrl ? AD_FRAME_ORIGIN : 'null') || (isolatedUrl && event.data?.token !== token)) return;
       if (event.data?.type === 'dt-native-failed') {
         clearTimeout(timer);
         setFailed(true);
@@ -80,12 +83,12 @@ function AdFrame({ title, tags }) {
         new ResizeObserver(measure).observe(document.body);
         new MutationObserver(measure).observe(document.body,{childList:true,subtree:true,attributes:true});
       </script>${tags}</body>`;
-    el.srcdoc = html;
+    mountAdFrame(el, isolatedUrl, html);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('message', resize);
     };
-  }, [tags]);
+  }, [tags, token]);
   if (failed) return <ResponsiveAdBanner className="my-4" />;
   return <div className="w-full min-w-0 text-center" aria-label="Sponsored recommendations">
     {height > 0 && <span className="text-[10px] uppercase tracking-widest text-[#8595b0]">Sponsored</span>}

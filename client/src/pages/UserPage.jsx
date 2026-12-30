@@ -16,7 +16,7 @@ import { api } from '../api/client';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import { ResponsiveAdBanner } from '../components/AdsterraSlot';
-import { getProfilePaymentLink } from '../utils/hostedLinkTest';
+import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -26,7 +26,7 @@ const AVATAR_THEMES = [
 ];
 
 export default function UserPage() {
-  const { account, setAccount, logout } = useAuth();
+  const { account, setAccount, logout, refreshAuth, adEligibility } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const activeCoinFocus = searchParams.get('coin');
@@ -48,6 +48,7 @@ export default function UserPage() {
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
   const [paymentReady, setPaymentReady] = useState(false);
+  const [comboCheckout, setComboCheckout] = useState(null);
 
   useEffect(() => {
     let disposed = false;
@@ -80,7 +81,7 @@ export default function UserPage() {
           } catch { /* a temporary API error must remain retryable */ }
         }
         const fresh = await api.getCoinWallet();
-        if (!disposed) setWallet(fresh);
+        if (!disposed) { setWallet(fresh); setAccount(prev => prev?.id === account.id ? { ...prev, hasAdFreeAccess: fresh.hasAdFreeAccess, adFreeSubscription: fresh.adFreeSubscription } : prev); }
       } catch { /* retry on next focus / poll */ }
       finally { busy = false; }
     };
@@ -97,8 +98,26 @@ export default function UserPage() {
       if (poll) clearInterval(poll);
       if (stop) clearTimeout(stop);
     };
-  }, [account?.id, activeCoinFocus]);
+  }, [account?.id, activeCoinFocus, setAccount]);
 
+  async function handleComboPurchase(pkg) {
+    if (paymentBusy) return;
+    setPaymentBusy(true);
+    setPaymentMessage('');
+    try {
+      const checkout = await api.createCoinOrder({ packageId: pkg.id, paymentCountry: 'IN' });
+      setComboCheckout(checkout);
+    } catch (err) {
+      setPaymentMessage(err.message || 'Verified combo checkout is unavailable.');
+    } finally { setPaymentBusy(false); }
+  }
+  async function handleComboSuccess(order) {
+    // Do not increment balances optimistically; re-read the verified ledger.
+    const [fresh] = await Promise.all([api.getCoinWallet().catch(() => null), refreshAuth()]);
+    if (fresh) setWallet(fresh);
+    setPaymentMessage(`Payment verified: +${order.goldCoins ?? order.coins} Gold, +${order.silverCoins || 0} Silver and ${order.adFreeDays} days Ad-Free.`);
+    setComboCheckout(null);
+  }
   async function handleGoldPurchase() {
     if (paymentBusy) return;
     setPaymentBusy(true);
@@ -372,7 +391,7 @@ export default function UserPage() {
                 </div>
               </div>
               <span className="rounded-full border border-slate-300/30 bg-slate-200/15 px-2.5 py-1 text-[10px] font-extrabold text-slate-100">
-                +5 Free
+                {adEligibility.hasAdFreeAccess ? "Ad-Free" : "+5 Free"}
               </span>
             </div>
 
@@ -394,9 +413,10 @@ export default function UserPage() {
                   .getElementById('silver-coins-section')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
+              disabled={!adEligibility.canShowRewardShortener}
               className="mt-3.5 w-full rounded-xl bg-gradient-to-r from-slate-200 via-white to-slate-200 py-2.5 text-xs font-extrabold text-[#030407] shadow transition hover:brightness-95"
             >
-              Earn Free Coins Now
+              {adEligibility.hasAdFreeAccess ? "Ad-Free Active" : "Earn Free Coins Now"}
             </button>
           </div>
 
@@ -458,7 +478,7 @@ export default function UserPage() {
         <section className="space-y-6">
           {/* Watch Ads & Earn Silver Coins */}
           <div id="silver-coins-section" className="scroll-mt-24">
-            <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />
+            {adEligibility.canShowRewardShortener && <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />}
           </div>
 
           {/* Buy Gold Coins directly inside User Panel */}
@@ -485,7 +505,7 @@ export default function UserPage() {
             </div>
 
             <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
-              {paymentMessage || (paymentReady ? '₹29: Gold Coins are credited after payment is verified. ₹69 and ₹99 remain sandbox.' : '₹29 verified checkout is temporarily unavailable. Please do not pay using an old link. ₹69 and ₹99 remain sandbox.')}
+              {paymentMessage || (paymentReady ? 'All packages credit coins only after verified payment. Combo plans include 30 days Ad-Free.' : '₹29 verified checkout is temporarily unavailable. Combo plans use secure order checkout.')}
             </p>
             {packages.length === 0 ? (
               <p className="mt-4 text-xs text-[#8496B8]">
@@ -495,7 +515,6 @@ export default function UserPage() {
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {packages.map((pkg) => {
                   const isLive29 = Number(pkg.priceInr) === 29;
-                  const paymentLink = getProfilePaymentLink(pkg.priceInr);
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
                   const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
@@ -695,9 +714,9 @@ export default function UserPage() {
                         {isLive29 ? (
                           <button type="button" onClick={handleGoldPurchase} disabled={paymentBusy || !paymentReady}
                             className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-60">{paymentBusy ? 'Preparing...' : 'Buy Now'}</button>
-                        ) : paymentLink ? (
-                          <a href={paymentLink} rel="noreferrer"
-                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95">Buy Now</a>
+                        ) : hasAdFree ? (
+                          <button type="button" onClick={() => handleComboPurchase(pkg)} disabled={paymentBusy}
+                            className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-60">Buy Now</button>
                         ) : (
                           <Link to="/coins"
                             className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95">Buy Now</Link>
@@ -714,6 +733,8 @@ export default function UserPage() {
         </section>
       )}
 
+      {comboCheckout && <CashfreeCheckoutModal checkoutData={comboCheckout} onClose={() => setComboCheckout(null)} onPaymentSuccess={handleComboSuccess} />}
     </main>
   );
 }
+

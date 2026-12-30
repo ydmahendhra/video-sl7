@@ -21,6 +21,7 @@ export function AuthProvider({ children }) {
   const [adConfig, setAdConfig] = useState(null);
   const [adAccountReady, setAdAccountReady] = useState(false);
   const authRequestRef = useRef(0);
+  const [eligibilityClock, setEligibilityClock] = useState(0);
 
   const refreshBranding = useCallback(async ({ force = false } = {}) => {
     try {
@@ -43,17 +44,16 @@ export function AuthProvider({ children }) {
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const res = await api.getMe(controller.signal);
-      if (requestId === authRequestRef.current) setAccount(res.user || null);
+      if (requestId === authRequestRef.current) { setAccount(res.user || null); setAdAccountReady(true); }
       return res.user || null;
     } catch (err) {
       // Network errors cannot prove that a previously authenticated session ended.
-      if (requestId === authRequestRef.current && [401, 403].includes(err?.status)) setAccount(null);
+      if (requestId === authRequestRef.current && [401, 403].includes(err?.status)) { setAccount(null); setAdAccountReady(true); }
       return null;
     } finally {
       clearTimeout(timer);
       if (requestId === authRequestRef.current) {
         setAuthLoading(false);
-        setAdAccountReady(true);
       }
     }
   }, []);
@@ -104,9 +104,29 @@ export function AuthProvider({ children }) {
     setAdAccountReady(true);
   }, []);
 
+  // Webhook-completed purchases in another tab take effect on focus and
+  // during an open session. The expiry timer also restores ads on time.
+  useEffect(() => {
+    if (!account?.id && adAccountReady) return;
+    const refresh = () => { if (!document.hidden) void refreshAuth(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const poll = setInterval(refresh, 30000);
+    const expires = new Date(account?.adFreeSubscription?.expiresAt || 0).getTime();
+    const remaining = expires - Date.now();
+    const expiryTimer = remaining > 0 && remaining < 2147483647
+      ? setTimeout(() => { setEligibilityClock(v => v + 1); refresh(); }, remaining + 100) : null;
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      clearInterval(poll);
+      if (expiryTimer) clearTimeout(expiryTimer);
+    };
+  }, [account?.id, account?.adFreeSubscription?.expiresAt, adAccountReady, refreshAuth]);
+
   const adEligibility = useMemo(
     () => computeAdEligibility({ account, authLoading: authLoading || !adAccountReady, adConfig }),
-    [account, authLoading, adAccountReady, adConfig]
+    [account, authLoading, adAccountReady, adConfig, eligibilityClock]
   );
 
   const value = useMemo(
@@ -137,3 +157,4 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }
+

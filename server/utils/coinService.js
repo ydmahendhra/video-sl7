@@ -172,6 +172,7 @@ async function creditUserCoins({
  * Atomically debits Silver or Gold coins with a $gte balance guard.
  */
 async function debitUserCoins({
+  session = null,
   userId,
   coinType = 'gold',
   coins,
@@ -191,7 +192,7 @@ async function debitUserCoins({
   if (!isSilver) {
     const existing = await User.findById(userId)
       .select('goldBalance coinBalance totalGoldPurchased totalGoldSpent')
-      .lean();
+      .session(session).lean();
     if (
       existing &&
       (existing.goldBalance === undefined ||
@@ -202,7 +203,7 @@ async function debitUserCoins({
     ) {
       await User.updateOne(
         { _id: userId },
-        { $set: { goldBalance: Math.max(0, Number(existing.coinBalance) || 0) } }
+        { $set: { goldBalance: Math.max(0, Number(existing.coinBalance) || 0) } }, { session }
       );
     }
   }
@@ -222,9 +223,9 @@ async function debitUserCoins({
         ...(type === 'spend' ? { totalGoldSpent: amount, totalCoinsSpent: amount } : {}),
       };
 
-  const updatedUser = await User.findOneAndUpdate(filter, { $inc: incFields }, { new: true });
+  const updatedUser = await User.findOneAndUpdate(filter, { $inc: incFields }, { new: true, session });
   if (!updatedUser) {
-    const current = await User.findById(userId).select('silverBalance goldBalance coinBalance').lean();
+    const current = await User.findById(userId).select('silverBalance goldBalance coinBalance').session(session).lean();
     if (!current) return { ok: false, notFound: true, error: 'User not found.' };
     const { silverBalance, goldBalance } = extractUserCoinBalances(current);
     return {
@@ -237,7 +238,7 @@ async function debitUserCoins({
   }
 
   const balanceAfter = roundCoins(isSilver ? updatedUser.silverBalance : updatedUser.goldBalance);
-  const tx = await CoinTransaction.create({
+  const [tx] = await CoinTransaction.create([{
     userId,
     coinType: isSilver ? 'silver' : 'gold',
     type,
@@ -249,7 +250,7 @@ async function debitUserCoins({
     targetId,
     performedByName,
     balanceAfter,
-  });
+  }], { session });
 
   return { ok: true, user: updatedUser, transaction: tx, balanceAfter };
 }
@@ -339,3 +340,4 @@ module.exports = {
   debitUserCoins,
   activateAdFreeSubscription,
 };
+

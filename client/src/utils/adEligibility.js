@@ -1,10 +1,11 @@
 export function computeHasAdFreeAccess(account) {
   if (!account) return false;
-  if (account.hasAdFreeAccess === true) return true;
   const sub = account.adFreeSubscription;
-  if (!sub || sub.status !== 'active' || !sub.expiresAt) return false;
-  if (sub.planId && !['base_combo', 'plus_combo'].includes(sub.planId)) return false;
-  return new Date(sub.expiresAt).getTime() > Date.now();
+  // The server stores the actual package ObjectId, not the UI plan key.
+  // A stale true flag must never outlive the subscription expiry.
+  if (sub?.expiresAt) return sub.status === 'active' &&
+    new Date(sub.expiresAt).getTime() > Date.now();
+  return account.hasAdFreeAccess === true;
 }
 
 export function computeAdEligibility({ account, authLoading, adConfig }) {
@@ -27,6 +28,7 @@ export function computeAdEligibility({ account, authLoading, adConfig }) {
     canShowSocialBar: canShowGeneralAds && adConfig?.socialBarEnabled !== false,
     canShowPopunder: canShowGeneralAds && popunderEnabled,
     canShowNativeBelowPlayer: canShowGeneralAds && nativeBannerBelowPlayer,
-    canShowRewardShortener: Boolean(account?.id),
+    canShowRewardShortener: subscriptionStatusResolved && Boolean(account?.id) && !hasAdFreeAccess,
   };
 }
+
