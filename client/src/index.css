@@ -896,10 +896,27 @@ html.dark .dt-site-shell main :is(h1,h2,h3,h4,p) {
 }
 
 
+/* Continue Watching: a single down arrow advances to the next content section. */
+.dt-home-next-section {
+  display: grid; place-items: center; width: 44px; height: 44px; margin: 18px auto 0;
+  border-radius: 50%; border: 1px solid rgba(147,197,253,.48);
+  background: rgba(15,23,42,.55); color: #dbeafe;
+  box-shadow: 0 4px 18px rgba(59,130,246,.18);
+  transition: background .2s ease, transform .2s ease, border-color .2s ease;
+}
+.dt-home-next-section:hover { transform: translateY(2px); background: rgba(29,78,216,.36); border-color: #93c5fd; }
+.dt-home-next-section:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
+html.light .dt-home-next-section { background: rgba(255,255,255,.65); color: #174d76; border-color: rgba(23,77,118,.28); }
+html.light .dt-home-next-section:hover { background: rgba(207,235,255,.85); }
+@media (prefers-reduced-motion: reduce) {
+  .dt-home-next-section { transition: none; }
+  .dt-home-next-section:hover { transform: none; }
+}
+
 /* Top Views: native horizontal scroll, perspective cover-flow, no arrow buttons. */
 .dt-top-views-carousel {
   --dt-top-card: clamp(156px, 53vw, 236px);
-  --dt-top-overlap: clamp(28px, 9vw, 55px);
+  --dt-top-gap: clamp(3px, .5vw, 6px);
   position: relative;
   min-width: 0;
   max-width: 100%;
@@ -909,7 +926,7 @@ html.dark .dt-site-shell main :is(h1,h2,h3,h4,p) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: var(--dt-top-gap);
   padding: 12px max(0px, calc((100% - var(--dt-top-card)) / 2)) 18px;
   width: 100%;
   min-width: 0;
@@ -937,7 +954,6 @@ html.dark .dt-site-shell main :is(h1,h2,h3,h4,p) {
   scroll-snap-align: center;
   perspective: 1000px;
 }
-.dt-top-view-slot + .dt-top-view-slot { margin-left: calc(-1 * var(--dt-top-overlap)); }
 .dt-top-view-slot[data-active="true"] {
   --dt-top-scale: 1;
   --dt-top-dim: 1;
@@ -1010,15 +1026,14 @@ html.light .dt-top-view-info p { color: #3a5c70; }
 html.light .dt-top-view-progress > span { background: #83a4b5; }
 html.light .dt-top-view-progress > span[data-active="true"] { background: #146a9c; }
 @media (min-width: 768px) {
-  .dt-top-views-carousel { --dt-top-card: clamp(220px, 24vw, 300px); --dt-top-overlap: clamp(48px, 7vw, 88px); }
+  .dt-top-views-carousel { --dt-top-card: clamp(220px, 24vw, 300px); }
 }
 @media (max-width: 375px) {
-  .dt-top-views-carousel { --dt-top-card: clamp(150px, 54vw, 210px); --dt-top-overlap: clamp(24px, 10vw, 40px); }
+  .dt-top-views-carousel { --dt-top-card: clamp(150px, 54vw, 210px); }
   .dt-top-view-info { padding: 6px 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dt-top-view-card { transform: none; opacity: 1; transition: none; }
-  .dt-top-view-slot + .dt-top-view-slot { margin-left: 8px; }
   .dt-top-view-progress > span { transition: none; }
 }
 
