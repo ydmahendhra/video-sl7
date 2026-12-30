@@ -1,0 +1,65 @@
+/* Donghua Tamil's portrait glass carousel with a soft, full-bleed image fade. */
+.dt-featured-glass { isolation:isolate; }
+.dt-featured-glass:focus-visible { outline:2px solid #60a5fa; outline-offset:3px; }
+.dt-featured-header { position:relative; z-index:2; }
+.dt-featured-stage {
+  --dt-featured-card-w:clamp(240px,35%,390px);
+  position:relative; display:grid; place-items:center; width:100%;
+  height:clamp(350px,48vw,558px); perspective:1500px; overflow:hidden;
+  touch-action:pan-y; user-select:none; cursor:grab;
+}
+.dt-featured-stage[data-dragging="true"],.dt-featured-stage[data-dragging="true"] * { cursor:grabbing !important; }
+.dt-featured-card {
+  position:absolute; width:var(--dt-featured-card-w); aspect-ratio:5/7;
+  max-height:calc(100% - 26px); display:flex; align-items:end; overflow:hidden; border-radius:19px;
+  border:1px solid rgba(231,242,255,.57);
+  background:linear-gradient(155deg,rgba(226,240,255,.22),rgba(34,52,76,.22));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 12px 28px rgba(3,10,25,.40);
+  transform-origin:center; backface-visibility:hidden; color:#fff; text-align:left;
+  will-change:transform,opacity; -webkit-user-drag:none;
+}
+.dt-featured-card[data-active="false"] { cursor:pointer; }
+.dt-featured-card[data-active="true"] { border-color:rgba(244,250,255,.78); box-shadow:inset 0 1px 0 rgba(255,255,255,.64),0 18px 42px rgba(3,10,25,.49); }
+.dt-featured-card::after { content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit; border:1px solid rgba(255,255,255,.20); }
+.dt-featured-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; -webkit-user-drag:none; pointer-events:none; }
+.dt-featured-shade { position:absolute; inset:0; background:linear-gradient(180deg,rgba(4,10,20,.08),transparent 43%,rgba(5,12,25,.14) 56%,rgba(4,11,23,.78) 82%,rgba(4,10,23,.96)); pointer-events:none; }
+.dt-featured-badges { position:absolute; top:12px; left:12px; right:12px; display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.dt-featured-info { position:relative; width:100%; min-height:27%; display:flex; flex-direction:column; justify-content:end;
+  padding:14px 16px 16px; color:#fff;
+  background:linear-gradient(180deg,rgba(9,18,35,0),rgba(9,18,35,.56) 43%,rgba(7,14,25,.89));
+  backdrop-filter:blur(18px) saturate(.8); -webkit-backdrop-filter:blur(18px) saturate(.8);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 19%); mask-image:linear-gradient(to bottom,transparent 0,#000 19%);
+}
+.dt-featured-info h3 { margin-top:14px; font-size:clamp(15px,1.6vw,22px); font-weight:800; line-height:1.16; color:#fff !important; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.dt-featured-info p { margin:5px 0 0; font-size:11px; color:#dce7f3 !important; font-weight:500; }
+.dt-featured-card[data-active="false"] .dt-featured-info h3 { font-size:clamp(13px,1.3vw,17px); }
+.dt-featured-actions { display:flex; gap:8px; align-items:center; margin-top:12px; }
+.dt-featured-actions a { display:inline-flex; gap:6px; align-items:center; justify-content:center; min-height:34px; border-radius:999px; font-size:12px; font-weight:800; padding:7px 13px; white-space:nowrap; }
+.dt-featured-watch { background:#d4ff24; color:#060910 !important; }
+.dt-featured-details { background:rgba(18,30,48,.66); border:1px solid rgba(222,241,255,.38); color:#fff !important; }
+.dt-featured-actions a:focus-visible,.dt-featured-controls button:focus-visible { outline:2px solid #60a5fa; outline-offset:3px; }
+.dt-featured-progress { display:flex; align-items:center; gap:12px; margin:1px 20px 0; }
+.dt-featured-progress span { font:700 11px/1.2 ui-monospace,monospace; color:inherit; white-space:nowrap; }
+.dt-featured-progress input { flex:1; min-width:0; height:5px; accent-color:#2563eb; cursor:pointer; }
+.dt-featured-controls { position:relative; margin:12px auto 0; display:flex; width:fit-content; max-width:100%; align-items:center; justify-content:center; gap:16px; padding:6px 9px; border-radius:999px; border:1px solid rgba(218,234,255,.45); background:linear-gradient(155deg,rgba(234,246,255,.23),rgba(34,53,83,.23)); box-shadow:inset 0 1px 0 rgba(255,255,255,.30),0 8px 24px rgba(0,0,0,.22); backdrop-filter:blur(24px) saturate(.75); -webkit-backdrop-filter:blur(24px) saturate(.75); }
+.dt-featured-controls>button { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; border:1px solid rgba(219,235,255,.4); background:rgba(15,24,39,.45); color:#fff; transition:background .2s,transform .2s; }
+.dt-featured-controls>button:hover { background:#1558c9; }
+.dt-featured-controls>button:active { transform:scale(.94); }
+.dt-featured-dots { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.dt-featured-dots button { width:16px; height:24px; position:relative; }
+.dt-featured-dots button::before { content:""; position:absolute; inset:9px 5px; background:#aabed4; border-radius:999px; transition:inset .2s,background .2s; }
+.dt-featured-dots button[aria-current="true"]::before { inset:9px 0; background:#d4ff24; }
+html.light .dt-featured-controls { background:rgba(244,253,255,.66); border-color:#fff; box-shadow:0 8px 26px rgba(18,90,117,.17); }
+html.light .dt-featured-controls>button { background:rgba(255,255,255,.72); color:#1558c9; border-color:#b5d0e7; }
+html.light .dt-featured-controls>button:hover { background:#dce8f9; }
+html.light .dt-featured-dots button[aria-current="true"]::before { background:#1558c9; }
+@media(max-width:767px) {
+  .dt-featured-stage { --dt-featured-card-w:clamp(180px,64%,340px); height:clamp(290px,88vw,490px); perspective:1100px; }
+  .dt-featured-card { border-radius:15px; }
+  .dt-featured-info { padding:12px 11px; }
+  .dt-featured-info h3 { font-size:clamp(15px,4vw,20px); }
+  .dt-featured-actions { gap:5px; margin-top:8px; }
+  .dt-featured-actions a { font-size:10px; padding:6px 8px; min-height:32px; }
+  .dt-featured-badges { top:8px; left:8px; right:8px; gap:4px; }
+}
+@media(prefers-reduced-motion:reduce) { .dt-featured-controls button,.dt-featured-dots button::before { transition:none; } }
