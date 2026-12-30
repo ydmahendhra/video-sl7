@@ -932,23 +932,23 @@ html.light .dt-top-view-progress button[aria-current="true"]::after { background
 @media(max-width:375px) { .dt-top-views-carousel { --dt-top-card:clamp(150px,54vw,210px); } .dt-top-view-info { padding:8px 10px; } }
 @media(prefers-reduced-motion:reduce) { .dt-top-view-progress button::after { transition:none; } }
 
-/* Light mode: moving cyan / ice-blue light behind translucent white glass.
+/* Light mode: white canvas with drifting navy fog behind translucent glass.
    Exclude the admin, video canvas, poster art and payment/ad business logic. */
 html.light .dt-site-shell {
-  --brand-bg: #e3f2f8;
-  --brand-surface: #f5fcff;
-  --brand-surface-elevated: #e9f6fa;
+  --brand-bg: #ffffff;
+  --brand-surface: #ffffff;
+  --brand-surface-elevated: #f5f7fb;
   --brand-text: #15334a;
   --brand-muted: #426277;
   --brand-border: #a7d5e4;
-  --dt-light-glass: linear-gradient(145deg,rgba(255,255,255,.87),rgba(224,246,250,.70));
+  --dt-light-glass: linear-gradient(145deg,rgba(255,255,255,.90),rgba(245,248,253,.72));
   --dt-light-rim: rgba(255,255,255,.86);
-  --dt-light-shadow: 0 9px 26px rgba(18,90,117,.12),inset 0 1px 0 #fff;
-  background: linear-gradient(145deg,#d6edf5,#e8f9fc 50%,#bfe1ee) !important;
+  --dt-light-shadow: 0 9px 26px rgba(10,33,71,.12),inset 0 1px 0 #fff;
+  background: #ffffff !important;
   color: #15334a;
 }
 @supports selector(html:has(.dt-site-shell)) {
-  html.light:has(.dt-site-shell) { background: #d9eff5; }
+  html.light:has(.dt-site-shell) { background: #ffffff; }
   html.light:has(.dt-site-shell) body,
   html.light:has(.dt-site-shell) .dt-site-shell {
     background: transparent !important;
@@ -963,31 +963,29 @@ html.light .dt-site-shell {
   }
   html.light .dt-site-shell::before {
     inset: 0;
-    background:
-      radial-gradient(ellipse at 8% 6%,#a6e1ef 0%,transparent 53%),
-      radial-gradient(ellipse at 96% 93%,#a0d5ec 0%,transparent 56%),
-      linear-gradient(155deg,#d9eff6,#f0fbfd 45%,#cbeaf3);
+    background: #ffffff;
   }
   html.light .dt-site-shell::after {
-    inset: -26%;
+    inset: -18%;
+    /* Feathered navy ribbons, not a blue-tinted page: center remains white. */
     background:
-      linear-gradient(120deg,transparent 17%,rgba(80,203,225,.14) 27%,rgba(29,168,199,.41) 35%,rgba(160,239,250,.42) 39%,rgba(255,255,255,.87) 43%,rgba(159,230,245,.31) 47%,transparent 57%),
-      linear-gradient(151deg,transparent 42%,rgba(94,171,221,.21) 49%,rgba(76,164,206,.36) 56%,rgba(255,255,255,.61) 59%,transparent 69%),
-      radial-gradient(ellipse 42% 30% at 78% 26%,rgba(214,251,255,.64),transparent 80%);
-    filter: blur(11px);
+      radial-gradient(ellipse 53% 35% at 9% 12%,rgba(7,21,47,.81) 0%,rgba(10,33,71,.62) 18%,rgba(22,57,103,.32) 36%,rgba(67,99,147,.12) 55%,transparent 76%),
+      radial-gradient(ellipse 55% 35% at 91% 88%,rgba(7,21,47,.78) 0%,rgba(10,33,71,.57) 19%,rgba(22,57,103,.30) 37%,rgba(67,99,147,.10) 57%,transparent 78%),
+      linear-gradient(146deg,transparent 3%,rgba(15,41,82,.12) 12%,rgba(7,21,47,.23) 16%,rgba(61,91,135,.11) 20%,transparent 29%,transparent 72%,rgba(61,91,135,.12) 80%,rgba(7,21,47,.25) 85%,rgba(15,41,82,.10) 90%,transparent 98%);
+    filter: none;
     opacity: .92;
-    transform: translate3d(-14%,8%,0) rotate(-6deg);
-    animation: dt-light-aura-drift 9s ease-in-out infinite alternate;
+    transform: translate3d(-6%,4%,0) rotate(-7deg);
+    animation: dt-light-aura-drift 12s ease-in-out infinite alternate;
     will-change: transform, opacity;
   }
 }
 @keyframes dt-light-aura-drift {
-  0% { transform: translate3d(-14%,8%,0) rotate(-6deg); opacity: .87; }
-  50% { transform: translate3d(0%,-3%,0) rotate(1deg); opacity: 1; }
-  100% { transform: translate3d(15%,-8%,0) rotate(7deg); opacity: .93; }
+  0% { transform: translate3d(-6%,4%,0) rotate(-7deg); opacity: .87; }
+  50% { transform: translate3d(0%,-2%,0) rotate(0deg); opacity: .96; }
+  100% { transform: translate3d(6%,-4%,0) rotate(7deg); opacity: .90; }
 }
 html.light .dt-site-shell > header {
-  background: rgba(239,251,254,.82) !important;
+  background: rgba(255,255,255,.83) !important;
   border-color: rgba(111,189,213,.46) !important;
   box-shadow: var(--dt-light-shadow);
   -webkit-backdrop-filter: blur(18px);
@@ -995,7 +993,7 @@ html.light .dt-site-shell > header {
 }
 html.light .dt-site-shell footer,
 html.light .dt-site-shell footer > div {
-  background: rgba(222,242,250,.74) !important;
+  background: rgba(250,251,253,.84) !important;
   border-color: rgba(103,164,188,.30) !important;
 }
 html.light .dt-site-shell :is(.rounded-2xl,.rounded-3xl):is(.bg-\[\#0B0E17\],.bg-\[\#111624\],.bg-\[\#101522\],.bg-\[\#070A12\],.bg-\[\#101725\]):not(.video-player-container,.video-container,.video-wrapper,.google-drive-player-container,.video-player-container *) {
@@ -1014,9 +1012,9 @@ html.light .dt-site-shell .gold-card-light {
 }
 html.light .dt-site-shell .featured-section {
   background-image:
-    linear-gradient(119deg,transparent 18%,rgba(135,226,245,.11) 32%,rgba(255,255,255,.70) 43%,rgba(130,219,243,.20) 49%,transparent 61%),
-    linear-gradient(145deg,rgba(248,254,255,.69),rgba(207,240,249,.60) 62%,rgba(255,255,255,.74)) !important;
-  background-color: rgba(230,249,253,.34) !important;
+    linear-gradient(119deg,transparent 18%,rgba(10,33,71,.07) 32%,rgba(10,33,71,.13) 43%,rgba(10,33,71,.05) 49%,transparent 61%),
+    linear-gradient(145deg,rgba(255,255,255,.74),rgba(247,249,252,.62) 62%,rgba(255,255,255,.78)) !important;
+  background-color: rgba(255,255,255,.40) !important;
   background-size: 190% 100%,100% 100%;
   background-repeat: no-repeat;
   animation: dt-light-glass-sweep 9s ease-in-out infinite alternate;
@@ -1043,8 +1041,8 @@ html.light .dt-site-shell .dt-theme-switch {
 html.light .dt-site-shell .dt-theme-thumb { background: #f9feff; }
 html.light .dt-site-shell :is(.video-container,.google-drive-player-container,.video-wrapper) { background-color: #000 !important; background-image: none !important; }
 @media (max-width: 640px) {
-  html.light .dt-site-shell::after { filter: blur(8px); }
-  html.light .dt-site-shell .featured-section { -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
+  html.light .dt-site-shell::after { filter: none; inset: -14%; animation-duration: 15s; }
+  html.light .dt-site-shell .featured-section { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: none; background-position: 50% 50%,0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   html.light .dt-site-shell::after, html.light .dt-site-shell .featured-section { animation: none !important; }
