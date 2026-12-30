@@ -660,6 +660,7 @@ export default function WatchPage({ isMovieMode = false }) {
             <>
             {showingAd && (
               <VideoPreRollAd
+                key={`${currentWatchPath}:${currentEpNum}`}
                 title={
                   isMovieMode
                     ? `${item.title} — Donghua Movie`
@@ -690,6 +691,9 @@ export default function WatchPage({ isMovieMode = false }) {
                 onRetry={verifyPlaybackAccess}
               />
               </div>
+            )}
+            {!showingAd && adEligibility?.canShowNativeBelowPlayer && !activePlaybackDoc.playbackError && (
+              <ResponsiveAdBanner key={`${currentWatchPath}:${currentEpNum}`} placement="native-player" closeable />
             )}
             </>
           ) : (
@@ -822,8 +826,6 @@ export default function WatchPage({ isMovieMode = false }) {
             ) : null}
             </div>
           </div>
-
-          {adEligibility?.canShowNativeBelowPlayer && <ResponsiveAdBanner />}
 
           {/* Episode / Movie Parts List */}
           {isMovieMode && movieParts.length > 0 && (
