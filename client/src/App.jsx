@@ -90,6 +90,13 @@ function WatchAdCompleteHandler() {
   );
 }
 
+function reloadFreshApp() {
+  const url = new URL(window.location.href);
+  // A plain reload can still reuse a cached HTML shell from the last deployment.
+  url.searchParams.set('__dt_reload', String(Date.now()));
+  window.location.replace(url.href);
+}
+
 class AppErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -112,9 +119,9 @@ class AppErrorBoundary extends Component {
     if (isChunkError) {
       try {
         const lastReload = Number(sessionStorage.getItem('dt_chunk_reload') || 0);
-        if (Date.now() - lastReload > 15000) {
+        if (Date.now() - lastReload > 15000 && !new URL(window.location.href).searchParams.has('__dt_reload')) {
           sessionStorage.setItem('dt_chunk_reload', String(Date.now()));
-          window.location.reload();
+          reloadFreshApp();
         }
       } catch {
         // ignore storage errors
@@ -131,7 +138,7 @@ class AppErrorBoundary extends Component {
             <p className="mt-2 text-xs text-[#94A3C0]">{this.state.errorMessage}</p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={reloadFreshApp}
               className="mt-5 rounded-full bg-[#1558C9] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#1045A1]"
             >
               Reload Page
