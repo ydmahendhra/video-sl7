@@ -229,6 +229,7 @@ export default function HomePage() {
   const [recentEpisodes, setRecentEpisodes] = useState([]);
   const [continueWatching, setContinueWatching] = useState([]);
   const [topViews, setTopViews] = useState([]);
+  const [topViewsReady, setTopViewsReady] = useState(false);
   const [topPeriod, setTopPeriod] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -265,6 +266,7 @@ export default function HomePage() {
       .then((res) => {
         if (!ignore && Array.isArray(res?.items)) {
           setTopViews(res.items);
+          setTopViewsReady(true);
         }
       })
       .catch(() => {});
@@ -423,7 +425,7 @@ export default function HomePage() {
       <ResponsiveAdBanner />
 
       {/* Dynamic Top Views */}
-      {topViews.length > 0 && (
+      {topViewsReady && (
         <HomeRevealSection>
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -439,7 +441,16 @@ export default function HomePage() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-[#1C2640] bg-[#0B0E17] p-1">
+            <div
+              className="dt-top-period-toggle"
+              role="group"
+              aria-label="Top Views time period"
+              data-period={topPeriod}
+              style={{ '--dt-period-index': Math.max(0, ['all', 'today', '7d', '30d'].indexOf(topPeriod)) }}
+            >
+              <span className="dt-top-period-indicator" aria-hidden="true">
+                <span key={topPeriod} className="dt-top-period-liquid" />
+              </span>
               {[
                 { id: 'all', label: 'All Time' },
                 { id: 'today', label: 'Today' },
@@ -450,11 +461,8 @@ export default function HomePage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setTopPeriod(tab.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                    topPeriod === tab.id
-                      ? 'bg-[#1558C9] text-white'
-                      : 'text-[#8496B8] hover:text-white'
-                  }`}
+                  aria-pressed={topPeriod === tab.id}
+                  className="dt-top-period-btn"
                 >
                   {tab.label}
                 </button>
@@ -462,7 +470,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <TopViewsCarousel items={topViews} period={topPeriod} />
+          {topViews.length ? <TopViewsCarousel items={topViews} period={topPeriod} /> : <p className="py-8 text-center text-sm text-[#8496B8]">No views for this period yet.</p>}
         </HomeRevealSection>
       )}
 
