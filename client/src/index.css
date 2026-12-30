@@ -961,8 +961,18 @@ html.dark .dt-site-shell main :is(h1,h2,h3,h4,p) {
 }
 .dt-top-view-card:focus-visible { outline: 3px solid #60a5fa; outline-offset: -4px; }
 .dt-top-views-scroll[data-dragging="true"] .dt-top-view-card { cursor: grabbing; }
-.dt-top-view-poster { position: relative; aspect-ratio: 3/4; overflow: hidden; background: #151b24; }
-.dt-top-view-poster img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+/* Landscape on every viewport; the existing scroll-derived dim variable
+   continuously lifts image brightness as each card approaches the centre. */
+.dt-top-view-poster { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #151b24; }
+.dt-top-view-poster img {
+  display: block; width: 100%; height: 100%; object-fit: cover; object-position: center;
+  user-select: none; -webkit-user-drag: none;
+  filter: brightness(clamp(.14, calc(9 * var(--dt-top-dim) - 8), 1));
+  transition: filter .12s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-top-view-poster img { transition: none; }
+}
 .dt-top-view-rank, .dt-top-view-count {
   position: absolute;
   border: 1px solid #ffffff36;
