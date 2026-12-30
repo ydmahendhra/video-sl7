@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Info, Lock, Play, Star } from 'lucide-react'
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import { useTheme } from '../context/ThemeContext';
 import './FeaturedGlassCarousel.css';
+import { useCarouselTouch } from './useCarouselTouch';
 
 const mod = (n, t) => ((n % t) + t) % t;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi,n));
@@ -34,8 +35,9 @@ export default function HeroBanner({ items = [] }) {
       targetRef.current=to; write(to); return;
     }
     const start=performance.now();
+    const duration=window.matchMedia?.('(pointer: coarse), (max-width: 767px)').matches?340:850;
     const tick=now => {
-      const t=clamp((now-start)/850,0,1);
+      const t=clamp((now-start)/duration,0,1);
       write(from+(to-from)*(1-Math.pow(1-t,3)));
       if(t<1) raf.current=requestAnimationFrame(tick);
       else { targetRef.current=to; write(to); raf.current=0; }
@@ -55,13 +57,15 @@ export default function HeroBanner({ items = [] }) {
     stop(); targetRef.current=0; write(0); drag.current=null; setDragging(false);
     if(total<=1) return stop;
     const timer=setInterval(() => {
-      if(!document.hidden && !drag.current && Date.now()>=pauseUntil.current &&
+      const bounds=stage.current?.getBoundingClientRect();
+      if(bounds&&bounds.bottom>0&&bounds.top<window.innerHeight&&!document.hidden && !drag.current && Date.now()>=pauseUntil.current &&
          !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) moveBy(1,false);
     },5000);
     return () => { clearInterval(timer); stop(); };
   },[total,moveBy,stop,write]);
+  useCarouselTouch({stage,total,positionRef,targetRef,stop,write,animateTo,pause,suppressClick,setDragging,cardSelector:'.dt-featured-card'});
   const onDown=e => {
-    if(total<=1 || !e.isPrimary || e.button!==0 || e.target.closest('a,button,input')) return;
+    if(e.pointerType==='touch'||total<=1 || !e.isPrimary || e.button!==0) return;
     pause(); stop(); targetRef.current=Math.round(positionRef.current);
     const width=stage.current?.querySelector('.dt-featured-card')?.offsetWidth || 280;
     drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:positionRef.current,lastX:e.clientX,lastT:performance.now(),velocity:0,unit:width*.90,moved:false};
@@ -93,7 +97,9 @@ export default function HeroBanner({ items = [] }) {
     setDragging(false); suppressClick.current=Date.now()+350;
     if(e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     const v=performance.now()-d.lastT<100 && e.type==='pointerup'?d.velocity:0;
-    animateTo(Math.round(positionRef.current+clamp(-v*220/d.unit,-1.5,1.5)));
+    let next=Math.round(positionRef.current+clamp(-v*220/d.unit,-1.5,1.5));
+    if(e.type==='pointerup'&&Math.abs(d.lastX-d.x)>=24&&next===Math.round(d.start))next+=d.lastX<d.x?1:-1;
+    animateTo(next);
   };
   const onKeyDown=e => {
     if(e.target!==e.currentTarget || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
@@ -135,7 +141,10 @@ export default function HeroBanner({ items = [] }) {
 
   const centreSlot=Math.round(position);
   // A rolling strip keeps the card on either edge entering/leaving naturally through a wrap.
-  const slots=total>2 ? Array.from({length:7},(_,i)=>Math.floor(position)-3+i) : bannerItems.map((_,i)=>i);
+  // Mobile never needs seven painted copies: keep one card for each title.
+  const compact=typeof window!=='undefined'&&window.matchMedia?.('(pointer: coarse), (max-width: 767px)').matches;
+  const ringLow=-total/2+(total%2===0?.25:0);
+  const slots=total>2 ? (compact?bannerItems.map((_,idx)=>idx+Math.ceil((position+ringLow-idx)/total)*total):Array.from({length:7},(_,i)=>Math.floor(position)-3+i)) : bannerItems.map((_,i)=>i);
   const activeItem=bannerItems[activeIndex];
   return (
     <div className="featured-carousel-shell">
@@ -155,18 +164,19 @@ export default function HeroBanner({ items = [] }) {
             const isActive=slot===centreSlot, visible=d<2.65;
             const x=sign*(Math.min(d,1)*90+Math.max(0,d-1)*74);
             const scale=1-Math.min(d,2.6)*.075, angle=-sign*Math.min(43,d*32);
-            const fade=d>2.3?clamp((2.65-d)/.35,0,1):1;
+            const outerFade=d>2.3?clamp((2.65-d)/.35,0,1):1;
+            const fade=compact&&total>2?Math.min(outerFade,clamp(Math.min(off-ringLow,ringLow+total-off)/.32,0,1)):outerFade;
             const isMovie=item.contentType==='movie'||item.category==='Donghua Movie';
             const detailPath=isMovie?`/movie/${item.id}`:`/donghua/${item.id}`;
             const watchPath=isMovie?`/watch/movie/${item.id}`:`/watch/${item.id}/1`;
             const premium=item.accessType==='premium';
             return (
-              <article key={slot} className="dt-featured-card" data-active={isActive}
+              <article key={compact?`${item.id||idx}`:slot} className="dt-featured-card" data-active={isActive}
                 aria-hidden={!visible||d>1.5}
                 style={{transform:`translate3d(${x}%,0,0) perspective(1500px) rotateY(${angle}deg) scale(${scale})`,opacity:visible?(1-Math.min(d,2)*.10)*fade:0,zIndex:100-Math.round(d*20),pointerEvents:visible&&fade>.1?'auto':'none'}}
                 onClick={() => { if(!isActive) animateTo(slot); }}>
-                <img className="dt-featured-image" src={getOptimizedImageUrl(item.bannerImage||item.banner,720)} alt={item.title} loading={d<=2?'eager':'lazy'} decoding="async" draggable={false} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />
-                <img className="dt-featured-frost" src={getOptimizedImageUrl(item.bannerImage||item.banner,720)} alt="" aria-hidden="true" decoding="async" draggable={false} loading={d<=2?'eager':'lazy'} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />
+                <img className="dt-featured-image" src={getOptimizedImageUrl(item.bannerImage||item.banner,compact?480:720)} alt={item.title} loading={d<=2?'eager':'lazy'} decoding="async" draggable={false} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />
+                {!compact&&<img className="dt-featured-frost" src={getOptimizedImageUrl(item.bannerImage||item.banner,720)} alt="" aria-hidden="true" decoding="async" draggable={false} loading={d<=2?'eager':'lazy'} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />}
                 <div className="dt-featured-shade" aria-hidden="true" />
                 {isActive&&<div className="dt-featured-badges">
                   <span className="rounded-full bg-[#2563EB] px-2.5 py-1 text-[10px] font-extrabold uppercase text-white">Featured {isMovie?'Movie':'Donghua'}</span>
