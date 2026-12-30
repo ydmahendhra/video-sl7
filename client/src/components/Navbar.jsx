@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { LogIn, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import BrandLockup from './BrandLockup';
 import { isAccountAdmin } from './ProtectedRoute';
 
 const THEME_OPTIONS = [
@@ -31,18 +32,10 @@ export default function Navbar() {
         {/* Donghua Tamil Logo */}
         <Link
           to="/"
-          className={`flex min-w-0 shrink items-center transition-opacity hover:opacity-90 ${
-            isLight ? 'rounded-xl bg-[#05070C] px-2 py-1 shadow-sm sm:px-2.5' : ''
-          }`}
+          className="flex min-w-0 shrink items-center transition-opacity hover:opacity-90"
+          aria-label="Donghua Tamil home"
         >
-          <img
-            src={brandLogo || '/logo.png'}
-            alt="DONGHUA TAMIL"
-            onError={(e) => {
-              e.currentTarget.src = '/logo.png';
-            }}
-            className="h-5 w-auto max-w-[140px] object-contain sm:h-7 sm:max-w-none"
-          />
+          <BrandLockup logo={brandLogo} light={isLight} />
         </Link>
 
         {/* Right Controls: Theme Toggle + Admin (if admin) / Login (if guest) */}

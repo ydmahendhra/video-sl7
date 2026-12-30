@@ -42,7 +42,7 @@ export const ADSTERRA_UNITS = {
 
 // A sandboxed srcdoc deliberately has an opaque origin. Never grant ad
 // scripts allow-same-origin: they must not see the signed-in user's data.
-const AD_LOAD_TIMEOUT = 6500;
+const AD_LOAD_TIMEOUT = 18000;
 
 export function buildAdSrcDoc(unit, token) {
   return `<!doctype html>
@@ -61,13 +61,21 @@ iframe { color-scheme: light dark; background:transparent; border:0; }
     parent.postMessage({type, token: slotToken}, '*');
   }
   // The srcdoc's own load event is not an ad. Wait for provider content.
-  function contentLoaded(el) {
+  function contentLoaded(el, outerLoaded = false) {
     if (!el || !el.tagName) return;
     const box = el.getBoundingClientRect();
     if (box.width < 2 || box.height < 2) return;
     if (el.tagName === 'IFRAME') {
       const src = el.getAttribute('src');
-      if ((src && !/^about:blank(?:#.*)?$/i.test(src)) || el.getAttribute('srcdoc')) {
+      // Sync provider tags sometimes create an about:blank child and write
+      // HTML into it; accept actual rendered content, not an empty iframe.
+      let childContent = false;
+      try {
+        const body = el.contentDocument?.body;
+        childContent = Boolean(body && (body.innerText.trim() ||
+          body.querySelector('img,video,canvas,svg,iframe,a[href]')));
+      } catch { /* cross-origin creative: its load event is the signal */ }
+      if ((src && !/^about:blank(?:#.*)?$/i.test(src)) || el.getAttribute('srcdoc') || childContent) {
         report('dt-ad-ready');
       }
     } else if (el.tagName === 'IMG' && el.naturalWidth > 1 && el.naturalHeight > 1) {
@@ -84,10 +92,15 @@ iframe { color-scheme: light dark; background:transparent; border:0; }
     }
   }
   document.addEventListener('load', event => contentLoaded(event.target), true);
+  // Catch provider-created frames that loaded synchronously before the
+  // MutationObserver could install an individual listener.
+  window.addEventListener('load', () => {
+    for (const el of document.querySelectorAll('iframe,img')) contentLoaded(el, true);
+  });
   new MutationObserver(watchContent).observe(document.body, {childList:true,subtree:true});
   addEventListener('error', function(event) {
     if (event.target && event.target.id === 'dt-provider') report('dt-ad-failed');
-    else if (event.error && /cookie|sandbox|securityerror/i.test(String(event.error))) report('dt-ad-failed');
+    // Other script errors may be recoverable while a creative is still loading.
   }, true);
   window.atOptions = {
     key: '${unit.key}', format: 'iframe',
@@ -100,7 +113,7 @@ iframe { color-scheme: light dark; background:transparent; border:0; }
 
 export function AdsterraUnit({
   unitKey, className = '', label = 'Sponsored', immediate = false,
-  placement = 'banner', onLoad, closeable = false, onClose,
+  placement = 'banner', onLoad, closeable = false, onClose, onUnavailable,
 }) {
   const { adEligibility } = useAuth();
   const isAllowed = placement === 'preroll'
@@ -117,7 +130,9 @@ export function AdsterraUnit({
   const [status, setStatus] = useState('pending');
   const [closed, setClosed] = useState(false);
   const onLoadRef = useRef(onLoad);
+  const onUnavailableRef = useRef(onUnavailable);
   onLoadRef.current = onLoad;
+  onUnavailableRef.current = onUnavailable;
 
   useEffect(() => {
     if (!isAllowed || !unit || !containerRef.current) return;
@@ -165,6 +180,7 @@ export function AdsterraUnit({
       clearTimeout(timer);
       setStatus(next);
       if (next === 'ready') onLoadRef.current?.();
+      else onUnavailableRef.current?.();
     };
     const receive = event => {
       if (event.source !== frame.contentWindow || event.data?.token !== token) return;
@@ -186,19 +202,19 @@ export function AdsterraUnit({
   return (
     <div ref={containerRef}
       className={`relative flex w-full flex-col items-center justify-center ${className}`}
-      style={ready ? undefined : { height: 1, overflow: 'hidden', marginBlock: 0 }}
-      aria-hidden={!ready}
+      data-ad-state={status}
+      aria-label="Advertisement placement" 
     >
-      {ready && <div className="mb-1.5 flex w-full items-center justify-center gap-3" style={{ maxWidth: unit.width }}>
+      {(ready || closeable) && <div className="mb-1.5 flex w-full items-center justify-center gap-3" style={{ maxWidth: unit.width }}>
         {label && <span className="text-[10px] font-semibold uppercase tracking-widest text-[#6E7FA3]">{label}</span>}
         {closeable && <button type="button" onClick={() => { setClosed(true); onClose?.(); }}
           aria-label="Close advertisement"
-          className="ml-auto min-h-[32px] rounded-md border border-slate-500/40 px-2 text-xs font-semibold text-slate-500 hover:underline">
+          className="ml-auto min-h-[44px] rounded-md border border-slate-500/40 px-3 text-xs font-semibold text-slate-500 hover:underline">
           Close ×
         </button>}
       </div>}
       <div className="flex items-center justify-center overflow-hidden"
-        style={{ width: '100%', maxWidth: unit.width, height: unit.height * scale, visibility: ready ? 'visible' : 'hidden' }}>
+        style={{ width: '100%', maxWidth: unit.width, height: unit.height * scale, background: 'transparent' }}>
         {visible && <iframe ref={frameRef}
           title={`Advertisement ${unit.width}x${unit.height}`}
           width={unit.width} height={unit.height} scrolling="no"

@@ -701,7 +701,7 @@ export default function WatchPage({ isMovieMode = false }) {
               </div>
             )}
             {!showingAd && adEligibility?.canShowNativeBelowPlayer && !activePlaybackDoc.playbackError && (
-              <ResponsiveAdBanner key={`${currentWatchPath}:${currentEpNum}`} placement="native-player" closeable />
+              <AdsterraUnit key={`player:${currentWatchPath}:${currentEpNum}`} unitKey="rect300x250" placement="native-player" className="my-4" closeable />
             )}
             </>
           ) : (
@@ -834,6 +834,8 @@ export default function WatchPage({ isMovieMode = false }) {
             ) : null}
             </div>
           </div>
+
+          {adEligibility?.canShowNativeBelowPlayer && <ResponsiveAdBanner />}
 
           {/* Episode / Movie Parts List */}
           {isMovieMode && movieParts.length > 0 && (

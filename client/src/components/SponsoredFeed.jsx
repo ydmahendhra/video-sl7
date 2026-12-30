@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { isPublicAdRoute } from '../utils/adManager';
+import { isPublicAdRoute, installPageAds, requiresCleanPage } from '../utils/adManager';
+import { ResponsiveAdBanner } from './AdsterraSlot';
 
 const nativeKey = 'b8a84ae1763452a0441d7e38712c4297';
 const native = `<script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/${nativeKey}"></script>
@@ -16,7 +17,7 @@ function AdFrame({ title, tags }) {
     let ready = false;
     const timer = setTimeout(() => {
       if (!ready) setFailed(true);
-    }, 6500);
+    }, 18000);
     const resize = event => {
       if (event.source !== el.contentWindow) return;
       if (event.data?.type === 'dt-native-failed') {
@@ -85,18 +86,35 @@ function AdFrame({ title, tags }) {
       window.removeEventListener('message', resize);
     };
   }, [tags]);
-  if (failed) return null;
-  return <div className="w-full min-w-0 text-center" aria-hidden={!height}>
+  if (failed) return <ResponsiveAdBanner className="my-4" />;
+  return <div className="w-full min-w-0 text-center" aria-label="Sponsored recommendations">
     {height > 0 && <span className="text-[10px] uppercase tracking-widest text-[#8595b0]">Sponsored</span>}
     <iframe ref={frame} title={title} className="block w-full border-0"
       sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-      style={{ height: height || 1, visibility: height ? 'visible' : 'hidden', colorScheme: 'light dark', background: 'transparent' }} />
+      style={{ height: height || 120, colorScheme: 'light dark', background: 'transparent' }} />
   </div>;
 }
 
-// Global popunder/social scripts are intentionally not mounted in the app
-// document. They can intercept router clicks and cannot be safely unloaded.
-// Display and rewarded ads remain isolated in their existing integrations.
+// The provider's global formats run only on public browsing routes.
+ // A clean document is required before rendering login, wallet or other
+ // protected screens because removing script tags does not remove listeners.
+export function PageAdBoundary({ children }) {
+  const { pathname } = useLocation();
+  const { adEligibility: ads, adConfig } = useAuth();
+  const enabled = Boolean(adConfig && isPublicAdRoute(pathname) && ads.canShowGeneralAds);
+  const social = enabled && ads.canShowSocialBar;
+  const popunder = enabled && ads.canShowPopunder;
+  const reset = requiresCleanPage(social, popunder);
+  useEffect(() => {
+    if (reset) {
+      window.location.reload();
+      return;
+    }
+    installPageAds(social, popunder, adConfig?.popunderIntervalHours);
+  }, [pathname, social, popunder, adConfig, reset]);
+  return reset ? null : children;
+}
+
 export default function SponsoredFeed() {
   const { pathname } = useLocation();
   const { adEligibility: ads, adConfig } = useAuth();

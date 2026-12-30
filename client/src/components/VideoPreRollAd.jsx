@@ -11,7 +11,7 @@ export default function VideoPreRollAd({ title, onComplete }) {
   // Never hold the player for an unloaded provider frame.
   useEffect(() => {
     if (adLoaded) return;
-    const timeoutId = setTimeout(() => onComplete?.(), 5000);
+    const timeoutId = setTimeout(() => onComplete?.(), 10000);
     return () => clearTimeout(timeoutId);
   }, [adLoaded, onComplete]);
 
@@ -90,6 +90,7 @@ export default function VideoPreRollAd({ title, onComplete }) {
           label=""
           immediate
           onLoad={() => setAdLoaded(true)}
+          onUnavailable={() => onComplete?.()}
         />
       </div>
 

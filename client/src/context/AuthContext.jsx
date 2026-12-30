@@ -1,14 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
-import { DEFAULT_LOGO_URL } from '../config/branding';
+import { DEFAULT_LOGO_URL, resolveBrandLogo } from '../config/branding';
 import { computeAdEligibility } from '../utils/adEligibility';
 
-const BRAND_LOGO_CACHE_KEY = 'donghuatamil_brand_logo';
+const BRAND_LOGO_CACHE_KEY = 'donghuatamil_brand_logo_v2';
 const AuthContext = createContext(null);
 
 function getInitialBrandLogo() {
   try {
-    return sessionStorage.getItem(BRAND_LOGO_CACHE_KEY) || DEFAULT_LOGO_URL;
+    return resolveBrandLogo(sessionStorage.getItem(BRAND_LOGO_CACHE_KEY));
   } catch {
     return DEFAULT_LOGO_URL;
   }
@@ -25,7 +25,7 @@ export function AuthProvider({ children }) {
   const refreshBranding = useCallback(async ({ force = false } = {}) => {
     try {
       const res = await api.getBranding({ force });
-      const nextLogo = res?.logoUrl || DEFAULT_LOGO_URL;
+      const nextLogo = resolveBrandLogo(res?.logoUrl);
       setBrandLogo(nextLogo);
       try {
         sessionStorage.setItem(BRAND_LOGO_CACHE_KEY, nextLogo);

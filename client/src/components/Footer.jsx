@@ -1,12 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Mail, Send, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import BrandLockup from './BrandLockup';
 
 export default function Footer() {
   const { brandLogo } = useAuth();
-  const { resolvedTheme } = useTheme();
-  const isLight = resolvedTheme === 'light';
 
   return (
     <footer className="mt-20 border-t border-blue-900/40 bg-[#080D17] text-[#CBD5E1]">
@@ -16,18 +14,10 @@ export default function Footer() {
           <div>
             <Link
               to="/"
-              className={`inline-flex items-center transition-opacity hover:opacity-90 ${
-                isLight ? 'rounded-xl bg-[#05070D] px-2.5 py-1 shadow-sm' : ''
-              }`}
+              className="inline-flex items-center transition-opacity hover:opacity-90"
+              aria-label="Donghua Tamil home"
             >
-              <img
-                src={brandLogo || '/logo.png'}
-                alt="DONGHUA TAMIL"
-                onError={(e) => {
-                  e.currentTarget.src = '/logo.png';
-                }}
-                className="h-7 w-auto object-contain"
-              />
+              <BrandLockup logo={brandLogo} />
             </Link>
             <p className="mt-4 text-xs leading-relaxed text-blue-100/80">
               The premier destination for watching trending Chinese animations (Donghua) and

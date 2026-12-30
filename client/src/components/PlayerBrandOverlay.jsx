@@ -1,4 +1,4 @@
-import { DEFAULT_BRAND_NAME, DEFAULT_LOGO_URL } from '../config/branding';
+import { DEFAULT_BRAND_NAME, resolveBrandLogo } from '../config/branding';
 import { useAuth } from '../context/AuthContext';
 
 /**
@@ -12,7 +12,7 @@ export default function PlayerBrandOverlay({
   className = '',
 }) {
   const { brandLogo } = useAuth();
-  const resolvedLogo = logoUrl || brandLogo || DEFAULT_LOGO_URL;
+  const resolvedLogo = resolveBrandLogo(logoUrl || brandLogo);
 
   function blockEvent(e) {
     e.preventDefault();
@@ -38,8 +38,9 @@ export default function PlayerBrandOverlay({
             e.currentTarget.src = '/logo.png';
           }
         }}
-        className="pointer-events-none h-2.5 w-auto object-contain opacity-95 mix-blend-screen sm:h-3.5"
+        className="pointer-events-none h-5 w-5 rounded object-cover"
       />
+      <span className="ml-1 whitespace-nowrap font-display text-[8px] font-bold text-white sm:text-[11px]">{brandName}</span>
     </div>
   );
 }
