@@ -15,6 +15,7 @@ import { useTheme } from '../context/ThemeContext';
 import { api } from '../api/client';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
+import { ResponsiveAdBanner } from '../components/AdsterraSlot';
 import { getProfilePaymentLink } from '../utils/hostedLinkTest';
 
 const AVATAR_THEMES = [
@@ -346,6 +347,8 @@ export default function UserPage() {
         </div>
       </section>
 
+      {account?.role === 'user' && <ResponsiveAdBanner />}
+
       {/* 2. Side-by-Side Silver Coins & Gold Coins Cards */}
       {account?.role === 'user' && (
         <section className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
@@ -447,6 +450,8 @@ export default function UserPage() {
           </div>
         </section>
       )}
+
+      {account?.role === 'user' && <ResponsiveAdBanner />}
 
       {/* Watch Ads & Earn Silver, Buy Gold Coins, and Coin Transaction History */}
       {account?.role === 'user' && (
