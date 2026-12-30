@@ -966,23 +966,25 @@ html.light .dt-site-shell {
     background: #ffffff;
   }
   html.light .dt-site-shell::after {
-    inset: -18%;
-    /* Feathered navy ribbons, not a blue-tinted page: center remains white. */
+    inset: -27%;
+    /* Navy caustic fog crosses the viewport, not just the corners.
+       The soft gradient edges require no live blur or per-frame repaints. */
     background:
-      radial-gradient(ellipse 53% 35% at 9% 12%,rgba(7,21,47,.81) 0%,rgba(10,33,71,.62) 18%,rgba(22,57,103,.32) 36%,rgba(67,99,147,.12) 55%,transparent 76%),
-      radial-gradient(ellipse 55% 35% at 91% 88%,rgba(7,21,47,.78) 0%,rgba(10,33,71,.57) 19%,rgba(22,57,103,.30) 37%,rgba(67,99,147,.10) 57%,transparent 78%),
-      linear-gradient(146deg,transparent 3%,rgba(15,41,82,.12) 12%,rgba(7,21,47,.23) 16%,rgba(61,91,135,.11) 20%,transparent 29%,transparent 72%,rgba(61,91,135,.12) 80%,rgba(7,21,47,.25) 85%,rgba(15,41,82,.10) 90%,transparent 98%);
+      linear-gradient(119deg,transparent 23%,rgba(15,41,82,.025) 28%,rgba(27,57,99,.10) 33%,rgba(10,33,71,.27) 38%,rgba(7,21,47,.48) 40%,rgba(10,33,71,.32) 43%,rgba(67,99,147,.13) 48%,rgba(67,99,147,.035) 53%,transparent 59%),
+      linear-gradient(151deg,transparent 40%,rgba(22,57,103,.055) 45%,rgba(10,33,71,.22) 50%,rgba(7,21,47,.38) 53%,rgba(22,57,103,.17) 56%,rgba(67,99,147,.035) 62%,transparent 68%),
+      radial-gradient(ellipse 49% 35% at 16% 15%,rgba(7,21,47,.65) 0%,rgba(10,33,71,.40) 20%,rgba(22,57,103,.17) 39%,transparent 72%),
+      radial-gradient(ellipse 49% 35% at 84% 85%,rgba(7,21,47,.59) 0%,rgba(10,33,71,.36) 20%,rgba(22,57,103,.14) 40%,transparent 74%);
     filter: none;
-    opacity: .92;
-    transform: translate3d(-6%,4%,0) rotate(-7deg);
-    animation: dt-light-aura-drift 12s ease-in-out infinite alternate;
+    opacity: .96;
+    transform: translate3d(-16%,9%,0) rotate(-9deg);
+    animation: dt-light-aura-drift 7.5s ease-in-out infinite alternate;
     will-change: transform, opacity;
   }
 }
 @keyframes dt-light-aura-drift {
-  0% { transform: translate3d(-6%,4%,0) rotate(-7deg); opacity: .87; }
-  50% { transform: translate3d(0%,-2%,0) rotate(0deg); opacity: .96; }
-  100% { transform: translate3d(6%,-4%,0) rotate(7deg); opacity: .90; }
+  0% { transform: translate3d(-16%,9%,0) rotate(-9deg); opacity: .86; }
+  50% { transform: translate3d(0%,-3%,0) rotate(1deg); opacity: 1; }
+  100% { transform: translate3d(16%,-9%,0) rotate(9deg); opacity: .93; }
 }
 html.light .dt-site-shell > header {
   background: rgba(255,255,255,.83) !important;
@@ -1041,8 +1043,13 @@ html.light .dt-site-shell .dt-theme-switch {
 html.light .dt-site-shell .dt-theme-thumb { background: #f9feff; }
 html.light .dt-site-shell :is(.video-container,.google-drive-player-container,.video-wrapper) { background-color: #000 !important; background-image: none !important; }
 @media (max-width: 640px) {
-  html.light .dt-site-shell::after { filter: none; inset: -14%; animation-duration: 15s; }
+  html.light .dt-site-shell::after { filter: none; inset: -23%; animation-name: dt-light-mobile-aura-drift; animation-duration: 9s; }
   html.light .dt-site-shell .featured-section { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: none; background-position: 50% 50%,0 0; }
+}
+@keyframes dt-light-mobile-aura-drift {
+  0% { transform: translate3d(-13%,9%,0) rotate(-7deg); opacity:.88; }
+  50% { transform: translate3d(0%,-2%,0) rotate(1deg); opacity:1; }
+  100% { transform: translate3d(13%,-9%,0) rotate(7deg); opacity:.94; }
 }
 @media (prefers-reduced-motion: reduce) {
   html.light .dt-site-shell::after, html.light .dt-site-shell .featured-section { animation: none !important; }
