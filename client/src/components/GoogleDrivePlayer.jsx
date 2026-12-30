@@ -29,7 +29,7 @@ function clock(seconds) {
 
 export default function GoogleDrivePlayer({
   startRef, preparing = false,
-  episodeId = '', videoUrl = '', sources = [], poster = '', initialTime = 0, onProgress, onEnded,
+  episodeId = '', videoUrl = '', sources = [], poster = '', initialTime = 0, onProgress, onEnded, onPlaybackStarted,
 }) {
   const videoRef = useRef(null);
   const frame = useRef(null);
@@ -187,6 +187,7 @@ export default function GoogleDrivePlayer({
           onClick={() => hidden && playing ? reveal() : toggle()}
           onPlaying={() => {
             started.current = true;
+            onPlaybackStarted?.();
             setStarting(false);
             setPlaying(true);
             setNotice('');
@@ -268,3 +269,4 @@ export default function GoogleDrivePlayer({
     </div>
   );
 }
+

@@ -102,6 +102,7 @@ export default function DirectVideoPlayer({
   initialTime = 0,
   onProgress,
   onEnded,
+  onPlaybackStarted,
   hideFullscreenButton = false,
   screenFit = 'fit',
   controlsVisible = true,
@@ -428,7 +429,7 @@ export default function DirectVideoPlayer({
           setIsPlaying(true);
           setIsBuffering(false);
         }}
-        onPlaying={() => setIsBuffering(false)}
+        onPlaying={() => { setIsBuffering(false); onPlaybackStarted?.(); }}
         onPause={(e) => {
           setIsPlaying(false);
           if (onProgress) {
@@ -717,3 +718,4 @@ export default function DirectVideoPlayer({
     </div>
   );
 }
+

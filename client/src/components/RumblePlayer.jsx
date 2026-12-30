@@ -72,7 +72,7 @@ function ensureRumbleScriptLoaded() {
   });
 }
 
-export default function RumblePlayer({ originalUrl, embedUrl, embedError, title }) {
+export default function RumblePlayer({ originalUrl, embedUrl, embedError, title, onPlaybackStarted }) {
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const containerId = `rumble-player-${reactId}`;
   const containerRef = useRef(null);
@@ -176,8 +176,13 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
               api.on('videoEnd', () => handleEnded(true));
               api.on('ended', () => handleEnded(false));
               api.on('complete', () => handleEnded(false));
-              api.on('play', cancelPendingEnd);
-              api.on('playing', cancelPendingEnd);
+              const handlePlaying = () => {
+                if (cancelled) return;
+                cancelPendingEnd();
+                onPlaybackStarted?.();
+              };
+              api.on('play', handlePlaying);
+              api.on('playing', handlePlaying);
             }
           },
         });
@@ -209,7 +214,7 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
         containerEl.innerHTML = '';
       }
     };
-  }, [embedUrl, embedError, originalUrl, embedId, containerId, replayKey]);
+  }, [embedUrl, embedError, originalUrl, embedId, containerId, replayKey, onPlaybackStarted]);
 
   function handleReplay() {
     setHasEnded(false);
@@ -301,3 +306,4 @@ export default function RumblePlayer({ originalUrl, embedUrl, embedError, title 
     </div>
   );
 }
+

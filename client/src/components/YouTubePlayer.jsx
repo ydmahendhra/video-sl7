@@ -23,7 +23,7 @@ function extractYouTubeId(url) {
   return '';
 }
 
-export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedError, title }) {
+export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedError, title, onPlaybackStarted }) {
   const iframeRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [iframeFailed, setIframeFailed] = useState(false);
@@ -70,12 +70,10 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
 
   useEffect(() => {
     function handleMessage(event) {
-      if (
-        !event.origin ||
-        (!event.origin.includes('youtube.com') && !event.origin.includes('youtube-nocookie.com'))
-      ) {
-        return;
-      }
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      let host;
+      try { host = new URL(event.origin).hostname; } catch { return; }
+      if (!['youtube.com', 'youtube-nocookie.com'].some(domain => host === domain || host.endsWith('.' + domain))) return;
       let payload = event.data;
       if (typeof payload === 'string') {
         try {
@@ -104,12 +102,13 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
         setHasEnded(true);
       } else if (state === 1) {
         setHasEnded(false);
+        onPlaybackStarted?.();
       }
     }
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [onPlaybackStarted]);
 
   function handleIframeLoad() {
     setIframeLoaded(true);
@@ -198,3 +197,4 @@ export default function YouTubePlayer({ videoId, originalUrl, embedUrl, embedErr
     </div>
   );
 }
+

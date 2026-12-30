@@ -4,6 +4,7 @@ import YouTubePlayer from './YouTubePlayer';
 import RumblePlayer from './RumblePlayer';
 import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
+import { AdsterraUnit } from './AdsterraSlot';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
 
@@ -80,8 +81,15 @@ export default function VideoPlayer({
   onProgressUpdate,
   onEnded,
   showBrandOverlay = true,
+  showPlaybackAd = false,
 }) {
   const wrapperRef = useRef(null);
+  const [playbackStarted, setPlaybackStarted] = useState(false);
+  const [playbackAdDismissed, setPlaybackAdDismissed] = useState(false);
+  const [mobileAd] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
+  const onPlaybackStarted = useCallback(() => setPlaybackStarted(true), []);
+  const dismissPlaybackAd = useCallback(() => setPlaybackAdDismissed(true), []);
+
   const hideTimerRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
@@ -302,6 +310,7 @@ export default function VideoPlayer({
         embedUrl={embedUrl}
         embedError={resolvedError}
         title={title}
+        onPlaybackStarted={onPlaybackStarted}
       />
     );
   } else if (activeProvider === 'rumble') {
@@ -312,6 +321,7 @@ export default function VideoPlayer({
         embedUrl={embedUrl}
         embedError={resolvedError}
         title={title}
+        onPlaybackStarted={onPlaybackStarted}
       />
     );
   } else {
@@ -325,6 +335,7 @@ export default function VideoPlayer({
           initialTime={initialTime}
           onProgress={resolvedOnProgress}
           onEnded={onEnded}
+          onPlaybackStarted={onPlaybackStarted}
           hideFullscreenButton
           screenFit={screenFit}
           controlsVisible={controlsVisible}
@@ -394,9 +405,28 @@ export default function VideoPlayer({
     return undefined;
   }, [activeFullscreen, fallbackLandscape, screenFit, viewport.w, viewport.h]);
 
+  const showDuringPlayback = isPlayable && showPlaybackAd && playbackStarted && !playbackAdDismissed;
+  // Embedded provider players must not have third-party ads placed over their
+  // video or controls. Their ad is an adjacent, fixed unit during playback.
+  const nativeOverlay = showDuringPlayback && activeProvider === 'direct' && (
+    <div data-playback-ad="overlay"
+      className={`absolute z-[995] bottom-[64px] left-2 max-w-[42%] ${mobileAd ? 'w-[156px]' : 'w-[300px]'}`}
+      onClick={e => e.stopPropagation()}>
+      <AdsterraUnit unitKey={mobileAd ? 'mobile320x50' : 'rect300x250'}
+        placement="native-player" closeable onClose={dismissPlaybackAd}
+        onUnavailable={dismissPlaybackAd} immediate className="rounded-md bg-black/85 px-1 pb-1" />
+    </div>
+  );
+  const embeddedAd = showDuringPlayback && activeProvider !== 'direct' && (
+    <div data-playback-ad="adjacent" className="my-3 w-full">
+      <AdsterraUnit unitKey="rect300x250" placement="native-player"
+        onUnavailable={dismissPlaybackAd} immediate />
+    </div>
+  );
+
   if (isNativeDriveBranch) {
     return (
-      <div className="w-full min-w-0">
+      <div className="relative w-full min-w-0">
         <GoogleDrivePlayer
           startRef={driveStartRef} preparing={preparingDrive}
           key={episodeId}
@@ -407,12 +437,15 @@ export default function VideoPlayer({
           initialTime={initialTime}
           onProgress={resolvedOnProgress}
           onEnded={onEnded}
+          onPlaybackStarted={onPlaybackStarted}
         />
+        {nativeOverlay}
       </div>
     );
   }
 
   return (
+    <>
     <div
       ref={wrapperRef}
       data-fit={screenFit}
@@ -541,6 +574,10 @@ export default function VideoPlayer({
           />
         )}
       </div>
+      {!activeFullscreen && nativeOverlay}
     </div>
+    {embeddedAd}
+    </>
   );
 }
+

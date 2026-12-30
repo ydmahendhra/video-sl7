@@ -1,4 +1,3 @@
-import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -17,7 +16,6 @@ import {
   Unlock,
 } from 'lucide-react';
 import VideoPlayer from '../components/VideoPlayer';
-import VideoPreRollAd from '../components/VideoPreRollAd';
 import DonghuaCard from '../components/DonghuaCard';
 import CommentsSection from '../components/CommentsSection';
 import { AdsterraUnit, ResponsiveAdBanner } from '../components/AdsterraSlot';
@@ -42,23 +40,7 @@ export default function WatchPage({ isMovieMode = false }) {
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState('');
   const [savedInWatchlist, setSavedInWatchlist] = useState(false);
-  const [preRollCompleted, setPreRollCompleted] = useState(false);
-  const driveStartRef = useRef(null);
   const accessRequestRef = useRef(0);
-  const finishPreRoll = useCallback(event => {
-    // Keep play() inside the user's gesture, with the video visible on mobile.
-    if (event && driveStartRef.current) {
-      flushSync(() => setPreRollCompleted(true));
-      driveStartRef.current?.();
-    } else {
-      setPreRollCompleted(true);
-    }
-  }, []);
-  useEffect(() => {
-    if (adEligibility?.subscriptionStatusResolved && !adEligibility.canShowPreRoll) {
-      setPreRollCompleted(true);
-    }
-  }, [adEligibility?.subscriptionStatusResolved, adEligibility?.canShowPreRoll]);
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(0);
 
@@ -81,7 +63,6 @@ export default function WatchPage({ isMovieMode = false }) {
   }, []);
 
   useEffect(() => {
-    setPreRollCompleted(false);
     playbackSessionIdRef.current = `ps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
     trackStartedRef.current = '';
     lastTrackPingRef.current = 0;
@@ -294,7 +275,7 @@ export default function WatchPage({ isMovieMode = false }) {
   }, [account?.id, item?.slug, item?.likesCount, isMovieMode]);
 
   useEffect(() => {
-    if (!item?.slug || !playablePayload || playablePayload.playbackError || !preRollCompleted) return;
+    if (!item?.slug || !playablePayload || playablePayload.playbackError) return;
     const sessionId = playbackSessionIdRef.current;
     if (!sessionId || trackStartedRef.current === sessionId) return;
     trackStartedRef.current = sessionId;
@@ -318,7 +299,6 @@ export default function WatchPage({ isMovieMode = false }) {
     item?.id,
     item?.slug,
     playablePayload,
-    preRollCompleted,
     isMovieMode,
     activeEpisodeMeta?.id,
     currentEpNum,
@@ -345,7 +325,7 @@ export default function WatchPage({ isMovieMode = false }) {
 
       // 2. Randomized 120-180s interval for analytics tracking (or immediate on >=80% completion)
       const trackIntervalMs = 120000 + Math.floor(Math.random() * 60000);
-      if (item?.slug && preRollCompleted && playbackSessionIdRef.current) {
+      if (item?.slug && playbackSessionIdRef.current) {
         const elapsedMs = lastTrackPingRef.current ? now - lastTrackPingRef.current : 0;
         if (elapsedMs >= trackIntervalMs || (isCompleted && elapsedMs >= 15000)) {
           lastTrackPingRef.current = now;
@@ -389,7 +369,7 @@ export default function WatchPage({ isMovieMode = false }) {
         })
         .catch(() => {});
     },
-    [account?.id, item?.slug, item?.id, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.id, activeEpisodeMeta?.title, preRollCompleted, getGuestId]
+    [account?.id, item?.slug, item?.id, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.id, activeEpisodeMeta?.title, getGuestId]
   );
 
   async function handleUnlockWithCoins() {
@@ -525,9 +505,6 @@ export default function WatchPage({ isMovieMode = false }) {
       : null;
 
   const activePlaybackDoc = isMovieMode ? playablePayload : playablePayload?.episode;
-  const showingAd = !preRollCompleted && adEligibility?.canShowPreRoll;
-  const prepareDrive = !isMovieMode && activePlaybackDoc?.videoProvider === 'direct'
-    && Boolean(activePlaybackDoc.videoId && activeEpisodeMeta?.id);
   const detailPath = isMovieMode ? `/movie/${item.id}` : `/donghua/${item.id}`;
   const currentWatchPath = isMovieMode
     ? `/watch/movie/${item.id}`
@@ -665,23 +642,9 @@ export default function WatchPage({ isMovieMode = false }) {
               </div>
             </div>
           ) : activePlaybackDoc ? (
-            <>
-            {showingAd && (
-              <VideoPreRollAd
-                key={`${currentWatchPath}:${currentEpNum}`}
-                title={
-                  isMovieMode
-                    ? `${item.title} — Donghua Movie`
-                    : `${item.title} — EP ${activeEpisodeMeta?.episodeNumber}`
-                }
-                onComplete={finishPreRoll}
-              />
-            )}
-            {(!showingAd || prepareDrive) && (
-              <div hidden={Boolean(showingAd)}>
-              <VideoPlayer
-                driveStartRef={driveStartRef}
-                preparingDrive={Boolean(showingAd)}
+            <VideoPlayer
+                key={`${currentWatchPath}:${currentEpNum}:${activeEpisodeMeta?.id || activeMoviePart?.id || ''}`}
+                showPlaybackAd={Boolean(adEligibility?.canShowNativeBelowPlayer && adEligibility?.canShowBannerUnits)}
                 episodeId={isMovieMode ? '' : activeEpisodeMeta?.id || ''}
                 provider={activePlaybackDoc.videoProvider}
                 videoUrl={activePlaybackDoc.videoUrl}
@@ -697,13 +660,7 @@ export default function WatchPage({ isMovieMode = false }) {
                 }
                 onProgressUpdate={handleProgressUpdate}
                 onRetry={verifyPlaybackAccess}
-              />
-              </div>
-            )}
-            {!showingAd && adEligibility?.canShowNativeBelowPlayer && !activePlaybackDoc.playbackError && (
-              <AdsterraUnit key={`player:${currentWatchPath}:${currentEpNum}`} unitKey="rect300x250" placement="native-player" className="my-4" closeable />
-            )}
-            </>
+            />
           ) : (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#1558C9]/40 bg-[#0B0E17] p-6 text-center shadow-cardBlue">
               <Tv className="h-10 w-10 text-blue-300" />
@@ -835,7 +792,7 @@ export default function WatchPage({ isMovieMode = false }) {
             </div>
           </div>
 
-          {adEligibility?.canShowNativeBelowPlayer && <ResponsiveAdBanner />}
+          {adEligibility?.canShowNativeBelowPlayer && <ResponsiveAdBanner closeable={false} />}
 
           {/* Episode / Movie Parts List */}
           {isMovieMode && movieParts.length > 0 && (
@@ -1047,3 +1004,4 @@ export default function WatchPage({ isMovieMode = false }) {
     </main>
   );
 }
+
