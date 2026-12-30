@@ -160,7 +160,12 @@ function TopViewsCarousel({items,period}) {
     const v=performance.now()-d.lastT<100&&e.type==='pointerup'?d.velocity:0;
     animateTo(Math.round(positionRef.current+topClamp(-v*200/d.unit,-1.5,1.5)));
   };
-  const slots=total>2?Array.from({length:7},(_,i)=>Math.floor(position)-3+i):items.map((_,i)=>i);
+  // Each title owns exactly one card. Recycle its position, never clone the title.
+  // An even-numbered ring gets a slight offset so all four cards can be seen at rest.
+  const ringLow=-total/2+(total%2===0?.25:0);
+  const slots=items.map((_,idx)=>total>2
+    ?idx+Math.ceil((position+ringLow-idx)/total)*total
+    :idx);
   return (
     <div className="dt-top-views-carousel">
       <div ref={viewport} className="dt-top-views-scroll" data-dragging={dragging}
@@ -178,16 +183,20 @@ function TopViewsCarousel({items,period}) {
         {slots.map(slot=>{
           const idx=topMod(slot,total), entry=items[idx];
           const delta=slot-position,d=Math.abs(delta), sign=Math.sign(delta);
-          const active=slot===centreSlot, visible=d<2.65;
+          const active=slot===centreSlot;
           const x=sign*(Math.min(d,1)*90+Math.max(0,d-1)*74);
           const scale=1-Math.min(d,2.6)*.075,angle=-sign*Math.min(43,d*32);
-          const fade=d>2.3?topClamp((2.65-d)/.35,0,1):1;
+          const outerFade=d>2.3?topClamp((2.65-d)/.35,0,1):1;
+          // Move a card across the wrap edge only while it is transparent.
+          const edgeFade=total>2?topClamp(Math.min(delta-ringLow,ringLow+total-delta)/.32,0,1):1;
+          const fade=Math.min(outerFade,edgeFade);
+          const visible=d<2.65&&fade>0;
           const brightness=1-Math.min(d,2)*.14;
           const targetUrl=entry.contentType==='movie'?`/movie/${entry.id||entry.slug}`:`/donghua/${entry.id||entry.slug}`;
           const viewsLabel=period==='all'?entry.viewsCount||0:entry.periodViews||0;
           const src=getOptimizedImageUrl(entry.poster||entry.cover,480);
           return (
-            <div key={slot} className="dt-top-view-slot" data-active={active} aria-hidden={!visible||d>1.5}
+            <div key={`${entry.contentType}-${entry.id||entry.slug||idx}`} className="dt-top-view-slot" data-active={active} aria-hidden={!visible||d>1.5}
               style={{transform:`translate3d(${x}%,0,0) perspective(1300px) rotateY(${angle}deg) scale(${scale})`,opacity:visible?(1-Math.min(d,2)*.08)*fade:0,zIndex:100-Math.round(d*20),pointerEvents:visible&&fade>.1?'auto':'none','--dt-top-brightness':brightness}}>
               <Link to={targetUrl} draggable={false} className="dt-top-view-card" tabIndex={active?0:-1} aria-label={`Rank ${idx+1}: ${entry.title}, ${viewsLabel} views`}
                 onClick={e=>{if(!active&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();animateTo(slot);}}}>
@@ -257,7 +266,13 @@ export default function HomePage() {
       .getTopViews({ period: topPeriod, limit: 6 })
       .then((res) => {
         if (!ignore && Array.isArray(res?.items)) {
-          setTopViews(res.items);
+          const seen = new Set();
+          setTopViews(res.items.filter(item => {
+            const key = `${item.contentType || 'donghua'}:${item.id || item.slug || item.title}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          }));
           setTopViewsReady(true);
         }
       })
