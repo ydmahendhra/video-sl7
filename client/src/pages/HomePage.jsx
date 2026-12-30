@@ -62,6 +62,165 @@ function HomeRevealSection({ children }) {
   return <section ref={section}>{children}</section>;
 }
 
+
+/* Real horizontal scroll + scroll snap keeps touch momentum and trackpad support.
+   Perspective is derived from each card's distance to the viewport centre. */
+function TopViewsCarousel({ items, period }) {
+  const viewport = useRef(null);
+  const drag = useRef(null);
+  const suppressClick = useRef(0);
+  const frame = useRef(0);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const updatePerspective = () => {
+    const el = viewport.current;
+    if (!el) return;
+    const center = el.scrollLeft + el.clientWidth / 2;
+    let nearest = 0;
+    let nearestDistance = Infinity;
+    for (const [index, card] of Array.from(el.children).entries()) {
+      const delta = (card.offsetLeft + card.offsetWidth / 2 - center) / (card.offsetWidth + 16);
+      const distance = Math.abs(delta);
+      if (distance < nearestDistance) {
+        nearest = index;
+        nearestDistance = distance;
+      }
+      const depth = Math.min(distance, 2.5);
+      card.style.setProperty('--dt-top-rotate', `${Math.max(-38, Math.min(38, -delta * 23))}deg`);
+      card.style.setProperty('--dt-top-scale', String(1 - depth * .085));
+      card.style.setProperty('--dt-top-lift', `${Math.min(16, depth * 7)}px`);
+      card.style.setProperty('--dt-top-dim', String(1 - depth * .10));
+      card.style.zIndex = String(10 - Math.round(depth * 2));
+    }
+    setActiveIndex(nearest);
+  };
+
+  const schedulePerspective = () => {
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      updatePerspective();
+    });
+  };
+
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return undefined;
+    el.scrollLeft = 0;
+    setActiveIndex(0);
+    schedulePerspective();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedulePerspective) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', schedulePerspective);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', schedulePerspective);
+      if (frame.current) cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    };
+  }, [items, period]);
+
+  const scrollToCard = (index, target = viewport.current) => {
+    const card = target?.children[Math.max(0, Math.min(items.length - 1, index))];
+    if (!card) return;
+    target.scrollTo({
+      left: card.offsetLeft + card.offsetWidth / 2 - target.clientWidth / 2,
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  };
+
+  const onPointerDown = (event) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    drag.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft, moved: false };
+  };
+  const onPointerMove = (event) => {
+    const d = drag.current;
+    if (!d || event.pointerId !== d.id || !(event.buttons & 1)) return;
+    const dx = event.clientX - d.x;
+    if (!d.moved && Math.abs(dx) < 7) return;
+    if (!d.moved) {
+      d.moved = true;
+      event.currentTarget.dataset.dragging = 'true';
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    event.preventDefault();
+    event.currentTarget.scrollLeft = d.left - dx;
+  };
+  const finishDrag = (event) => {
+    const d = drag.current;
+    if (!d || event.pointerId !== d.id) return;
+    drag.current = null;
+    if (!d.moved) return;
+    const el = event.currentTarget;
+    suppressClick.current = Date.now() + 350;
+    delete el.dataset.dragging;
+    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    const cards = Array.from(el.children);
+    const center = el.scrollLeft + el.clientWidth / 2;
+    const closest = cards.reduce((best, card, index) =>
+      Math.abs(card.offsetLeft + card.offsetWidth / 2 - center) <
+      Math.abs(cards[best].offsetLeft + cards[best].offsetWidth / 2 - center) ? index : best, 0);
+    scrollToCard(closest, el);
+  };
+
+  return (
+    <div className="dt-top-views-carousel">
+      <div
+        ref={viewport}
+        className="dt-top-views-scroll"
+        aria-label="Top viewed titles, swipe or drag to browse"
+        role="region"
+        tabIndex={0}
+        onScroll={schedulePerspective}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        onLostPointerCapture={finishDrag}
+        onPointerLeave={(event) => { if (drag.current && !drag.current.moved) drag.current = null; }}
+        onClickCapture={(event) => {
+          if (Date.now() < suppressClick.current) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          scrollToCard(event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : activeIndex + (event.key === 'ArrowRight' ? 1 : -1));
+        }}
+      >
+        {items.map((entry, idx) => {
+          const targetUrl = entry.contentType === 'movie'
+            ? `/movie/${entry.id || entry.slug}`
+            : `/donghua/${entry.id || entry.slug}`;
+          const viewsLabel = period === 'all' ? entry.viewsCount || 0 : entry.periodViews || 0;
+          return (
+            <div key={`${entry.contentType}-${entry.id || entry.slug}`} className="dt-top-view-slot" data-active={idx === activeIndex}>
+              <Link to={targetUrl} draggable={false} className="dt-top-view-card" aria-label={`Rank ${idx + 1}: ${entry.title}, ${viewsLabel} views`}>
+                <div className="dt-top-view-poster">
+                  <img src={getOptimizedImageUrl(entry.poster || entry.cover, 360)} alt={entry.title} loading={idx < 3 ? 'eager' : 'lazy'} decoding="async" onError={handleImageFallback} draggable={false} />
+                  <span className="dt-top-view-rank">#{idx + 1}</span>
+                  <span className="dt-top-view-count"><Eye size={13} /> {viewsLabel}</span>
+                </div>
+                <div className="dt-top-view-info">
+                  <h3>{entry.title}</h3>
+                  <p>{entry.contentType === 'movie' ? 'Movie' : 'Donghua'}</p>
+                </div>
+              </Link>
+            </div>
+          );
+        })}
+      </div>
+      {items.length > 1 && (
+        <div className="dt-top-view-progress" aria-hidden="true">
+          {items.map((_, idx) => <span key={idx} data-active={idx === activeIndex} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function HomePage() {
   const { account } = useAuth();
   const [heroItems, setHeroItems] = useState([]);
@@ -303,49 +462,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {topViews.map((entry, idx) => {
-              const targetUrl =
-                entry.contentType === 'movie'
-                  ? `/movie/${entry.id || entry.slug}`
-                  : `/donghua/${entry.id || entry.slug}`;
-              const viewsLabel =
-                topPeriod === 'all' ? entry.viewsCount || 0 : entry.periodViews || 0;
-              return (
-                <Link
-                  key={`${entry.contentType}-${entry.id || entry.slug}`}
-                  to={targetUrl}
-                  className="group relative overflow-hidden rounded-2xl border border-[#1C2640] bg-[#0B0E17] shadow-cardBlue transition hover:border-[#1558C9]"
-                >
-                  <div className="relative aspect-[3/4] w-full overflow-hidden">
-                    <img
-                      src={getOptimizedImageUrl(entry.poster || entry.cover, 360)}
-                      alt={entry.title}
-                      loading="lazy"
-                      decoding="async"
-                      onError={handleImageFallback}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                    />
-                    <span className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg bg-[#030407]/90 font-display text-xs font-extrabold text-[#D4FF24] border border-[#1558C9]/50">
-                      #{idx + 1}
-                    </span>
-                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-[#030407]/85 px-2 py-0.5 text-[10px] font-bold text-white">
-                      <Eye className="h-3 w-3 text-[#6DA2FF]" />
-                      {viewsLabel}
-                    </span>
-                  </div>
-                  <div className="p-2.5">
-                    <h3 className="truncate font-display text-xs font-bold text-white group-hover:text-[#D4FF24] sm:text-sm">
-                      {entry.title}
-                    </h3>
-                    <p className="mt-0.5 text-[11px] uppercase text-[#8496B8]">
-                      {entry.contentType === 'movie' ? 'Movie' : 'Donghua'}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+          <TopViewsCarousel items={topViews} period={topPeriod} />
         </HomeRevealSection>
       )}
 
