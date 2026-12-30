@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Info, Lock, Play, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, Lock, Play, Star } from 'lucide-react';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import { useTheme } from '../context/ThemeContext';
 
@@ -123,6 +123,7 @@ export default function HeroBanner({ items = [] }) {
   }
 
   return (
+    <div className="featured-carousel-shell">
     <section
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -343,6 +344,35 @@ export default function HeroBanner({ items = [] }) {
         </div>
       )}
     </section>
+    {total > 1 && (
+      <div
+        className="mt-3 flex items-center justify-center gap-4"
+        role="group"
+        aria-label="Featured carousel navigation"
+      >
+        <button
+          type="button"
+          onClick={goPrev}
+          aria-label="Previous featured title"
+          className={`grid h-11 w-12 place-items-center rounded-xl border shadow-md transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95 sm:h-12 sm:w-14 ${
+            isLight ? 'border-[#B8CCE8] bg-white/80 text-[#1558C9] hover:bg-[#DCE8F9]' : 'border-[#6788BC] bg-[#111827] text-white hover:bg-[#1558C9]'
+          }`}
+        >
+          <ChevronLeft size={27} strokeWidth={2.6} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={goNext}
+          aria-label="Next featured title"
+          className={`grid h-11 w-12 place-items-center rounded-xl border shadow-md transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95 sm:h-12 sm:w-14 ${
+            isLight ? 'border-[#B8CCE8] bg-white/80 text-[#1558C9] hover:bg-[#DCE8F9]' : 'border-[#6788BC] bg-[#111827] text-white hover:bg-[#1558C9]'
+          }`}
+        >
+          <ChevronRight size={27} strokeWidth={2.6} aria-hidden="true" />
+        </button>
+      </div>
+    )}
+    </div>
   );
 }
 
