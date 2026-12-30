@@ -1110,3 +1110,15 @@ html.light .dt-top-period-btn[aria-pressed="true"] { color: #fff; }
   .dt-top-period-indicator,.dt-top-period-btn { transition: none; }
   .dt-top-period-liquid { animation: none; }
 }
+
+/* Touch carousels: preserve native vertical scroll, reduce mobile compositor work. */
+.dt-top-views-scroll,.dt-top-view-card,.dt-featured-stage,.dt-featured-card,.dt-featured-actions a {touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none;}
+@media(max-width:767px),(pointer:coarse){
+  .dt-top-view-frost,.dt-featured-frost{display:none!important;}
+  .dt-top-view-image{filter:none!important;}
+  .dt-top-view-shade::after{content:"";position:absolute;inset:0;background:#000;opacity:calc(1 - var(--dt-top-brightness,1));pointer-events:none;}
+  .dt-top-view-slot .dt-top-view-card,.dt-featured-card{box-shadow:0 7px 16px #0004,inset 0 1px 0 #ffffff40;}
+  html:is(.dark,.light) .dt-site-shell:has([data-dragging="true"])::after{animation-play-state:paused!important;}
+  .dt-featured-stage,.dt-top-views-scroll{contain:layout paint;}
+  .dt-featured-stage[data-dragging="true"] .dt-featured-actions{pointer-events:none;}
+}
