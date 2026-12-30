@@ -8,23 +8,14 @@ export default function VideoPreRollAd({ title, onComplete }) {
   const [adLoaded, setAdLoaded] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(PRE_ROLL_SECONDS);
 
-  // If no advertisement loads within 5 seconds (e.g. blocked or empty inventory),
-  // skip the empty container and start the episode immediately.
+  // Never hold the player for an unloaded provider frame.
   useEffect(() => {
-    setAdLoaded(false);
-    setSecondsLeft(PRE_ROLL_SECONDS);
-    const timeoutId = setTimeout(() => {
-      setAdLoaded((loaded) => {
-        if (!loaded) {
-          onComplete?.();
-        }
-        return loaded;
-      });
-    }, 5000);
+    if (adLoaded) return;
+    const timeoutId = setTimeout(() => onComplete?.(), 5000);
     return () => clearTimeout(timeoutId);
-  }, [title, onComplete]);
+  }, [adLoaded, onComplete]);
 
-  // Only start countdown once the advertisement iframe has loaded
+  // Only start countdown after provider content has loaded
   useEffect(() => {
     if (!adLoaded) return undefined;
     const timer = setInterval(() => {
