@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import './login-glass.css';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, Phone, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -129,51 +130,38 @@ export default function LoginPage() {
     });
     return () => {
       controller.abort();
-      target.replaceChildren();
+      target?.replaceChildren();
     };
   }, [googleLogin, account, attempt]);
 
   return (
-    <main className="mx-auto flex max-w-md flex-col justify-center px-4 py-12 sm:py-16">
-      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-7 shadow-blueGlow sm:p-8">
-        {/* Custom Logo framed cleanly for Blue + White card */}
-        <div className="mb-6 text-center">
-          <div
-            style={{ backgroundColor: '#05070D' }}
-            className="mx-auto inline-flex items-center rounded-xl px-4 py-2 shadow-sm"
-          >
-            <img
-              src={brandLogo || '/logo.png'}
-              alt="DONGHUA TAMIL"
-              onError={(e) => {
-                e.currentTarget.src = '/logo.png';
-              }}
-              className="h-8 w-auto object-contain"
-            />
+    <main className="dt-auth-page">
+      <div className="dt-auth-shell" data-mode={mode}>
+        <aside className="dt-auth-brand" aria-label="Donghua Tamil">
+          <div className="dt-auth-brand-art" aria-hidden="true"><span/><span/><span/></div>
+          <Link to="/" className="dt-auth-brand-logo">
+            <img src={brandLogo || '/logo.png'} alt="" onError={e => { if (!e.currentTarget.src.endsWith('/logo.png')) e.currentTarget.src='/logo.png'; }} />
+            <span>DONGHUA <strong>TAMIL</strong></span>
+          </Link>
+          <div className="dt-auth-brand-content" key={mode}>
+            <h2>{mode === 'login' ? 'Continue your journey.' : 'Your next adventure starts here.'}</h2>
+            <p>{mode === 'login' ? 'Return to your favourites, watch history and next episode.' : 'Create an account to save your favourites and follow your favourite stories.'}</p>
           </div>
-          <h1 className="mt-4 font-display text-2xl font-extrabold text-white">
-            {mode === 'login' ? 'Sign in to Donghua Tamil' : 'Create User Account'}
-          </h1>
-          <p className="mt-1.5 text-xs text-[#8496B8]">
-            {mode === 'login'
-              ? 'Sign in with your mobile number and password'
-              : 'Register for comments, watch history, watchlist, and Premium Donghua access'}
-          </p>
-        </div>
-
+        </aside>
+        <section className="dt-auth-panel" aria-label={mode === 'login' ? 'Sign in' : 'Create account'}>
+          <header className="dt-auth-heading" key={mode}>
+            <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+            <p>{mode === 'login' ? 'Sign in with your mobile number and password.' : 'Enter your details to join Donghua Tamil.'}</p>
+          </header>
         {/* Mode Tabs */}
-        <div className="mb-6 grid grid-cols-2 rounded-xl border border-[#1C2640] bg-[#111624] p-1">
+        <div className="dt-auth-tabs" role="group" aria-label="Account access mode">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setError('');
             }}
-            className={`rounded-lg py-2 text-xs font-bold transition ${
-              mode === 'login'
-                ? 'bg-[#1558C9] text-white shadow-sm'
-                : 'text-[#94A3C0] hover:text-[#6DA2FF]'
-            }`}
+            className="dt-auth-tab" aria-pressed={mode === 'login'}
           >
             Login
           </button>
@@ -183,11 +171,7 @@ export default function LoginPage() {
               setMode('register');
               setError('');
             }}
-            className={`rounded-lg py-2 text-xs font-bold transition ${
-              mode === 'register'
-                ? 'bg-[#1558C9] text-white shadow-sm'
-                : 'text-[#94A3C0] hover:text-[#6DA2FF]'
-            }`}
+            className="dt-auth-tab" aria-pressed={mode === 'register'}
           >
             Register
           </button>
@@ -200,77 +184,83 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="dt-auth-form">
           {mode === 'register' && (
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
+              <label htmlFor="dt-auth-name" className="dt-auth-label">
                 Display Name
               </label>
               <div className="relative">
                 <UserPlus className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
                 <input
+                  id="dt-auth-name"
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Optional display name"
-                  className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] py-2.5 pl-10 pr-4 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
+                  className="dt-auth-input"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
+            <label htmlFor="dt-auth-phone" className="dt-auth-label">
               Mobile Number
             </label>
             <div className="relative">
               <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
               <input
+                  id="dt-auth-phone"
                 type="tel"
+                autoComplete="tel"
                 required
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
                 placeholder="Enter your mobile number"
-                className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] py-2.5 pl-10 pr-4 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
+                className="dt-auth-input"
               />
             </div>
           </div>
 
           {mode === 'register' && (
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
+              <label htmlFor="dt-auth-email" className="dt-auth-label">
                 Email Address (for password recovery)
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
                 <input
+                  id="dt-auth-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Optional recovery email"
-                  className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] py-2.5 pl-10 pr-4 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
+                  className="dt-auth-input"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">Password</label>
+            <label htmlFor="dt-auth-password" className="dt-auth-label">Password</label>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
               <input
+                  id="dt-auth-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] py-2.5 pl-10 pr-11 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
+                className="dt-auth-input"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8496B8] transition hover:text-white"
+                className="dt-auth-eye"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -279,7 +269,7 @@ export default function LoginPage() {
               <div className="mt-1.5 flex justify-end">
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-semibold text-[#6DA2FF] transition hover:text-[#D4FF24]"
+                  className="dt-auth-link"
                 >
                   Forgot Password?
                 </Link>
@@ -289,24 +279,26 @@ export default function LoginPage() {
 
           {mode === 'register' && (
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
+              <label htmlFor="dt-auth-confirm" className="dt-auth-label">
                 Confirm Password
               </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
                 <input
+                  id="dt-auth-confirm"
                   type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
-                  className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] py-2.5 pl-10 pr-11 text-sm text-white placeholder-[#6E7FA3] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
+                  className="dt-auth-input"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((v) => !v)}
                   aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8496B8] transition hover:text-white"
+                  className="dt-auth-eye"
                 >
                   {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -317,7 +309,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1045A1] to-[#1558C9] py-3 text-sm font-extrabold text-white shadow-blueGlow transition hover:brightness-110 disabled:opacity-60"
+            className="dt-auth-submit"
           >
             <span>
               {submitting
@@ -331,18 +323,19 @@ export default function LoginPage() {
         </form>
 
         {googleState === 'ready' && (
-          <div className="my-5 flex items-center gap-3">
-            <div className="h-px flex-1 bg-[#1C2640]" />
-            <span className="text-xs text-[#94A3C0]">OR</span>
-            <div className="h-px flex-1 bg-[#1C2640]" />
+          <div className="dt-auth-divider">
+            <div className="dt-auth-divider-line" />
+            <span className="dt-auth-muted">OR</span>
+            <div className="dt-auth-divider-line" />
           </div>
         )}
-        <div ref={googleButton} className="flex w-full justify-center" inert={submitting ? '' : undefined} />
+        <div ref={googleButton} className="dt-auth-google flex w-full justify-center" inert={submitting ? '' : undefined} />
         {googleState === 'failed' && (
-          <button type="button" className="mt-5 w-full text-sm underline" onClick={() => setAttempt(n => n + 1)}>
+          <button type="button" className="dt-auth-link mt-4 w-full" onClick={() => setAttempt(n => n + 1)}>
             Retry Google sign-in
           </button>
         )}
+        </section>
       </div>
     </main>
   );
