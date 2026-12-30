@@ -78,12 +78,15 @@ export default function MobileBottomNav() {
     },
   ];
 
+  const activeIndex = items.findIndex((item) => item.active);
+
   return (
     <nav
       aria-label="Bottom Navigation"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#1C2640] bg-[#0B0E17]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:bottom-4 md:left-1/2 md:right-auto md:w-auto md:min-w-[460px] md:-translate-x-1/2 md:rounded-2xl md:border md:px-3 md:pb-0 md:shadow-cardBlue"
     >
-      <div className="grid grid-cols-5">
+      <div className="dt-bottom-nav-track grid grid-cols-5" style={{ '--dt-nav-index': Math.max(activeIndex, 0) }}>
+        <span aria-hidden="true" className="dt-bottom-nav-indicator" data-visible={activeIndex >= 0} />
         {items.map((item) => {
           const Icon = item.icon;
           return (
@@ -92,16 +95,14 @@ export default function MobileBottomNav() {
               to={item.to}
               aria-label={item.ariaLabel}
               aria-current={item.active ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition ${
+              className={`dt-bottom-nav-link flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition ${
                 item.active
                   ? 'text-[#D4FF24]'
                   : 'text-[#8496B8] hover:text-white'
               }`}
             >
               <span
-                className={`flex h-7 w-10 items-center justify-center rounded-full transition ${
-                  item.active ? 'bg-[#1558C9]/30 text-[#D4FF24]' : ''
-                }`}
+                className="dt-bottom-nav-icon flex h-7 w-10 items-center justify-center rounded-full transition"
               >
                 <Icon className="h-4.5 w-4.5" strokeWidth={item.active ? 2.4 : 2} />
               </span>

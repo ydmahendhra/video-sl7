@@ -40,11 +40,11 @@ function RouteMotion({ children }) {
   const { pathname } = useLocation();
   const container = useRef(null);
   useLayoutEffect(() => {
-    const publicContent = pathname === '/' || /^\/(library|donghua|movies|movie|watch|ongoing|completed|search)(\/|$)/.test(pathname);
+    const publicContent = pathname === '/' || /^\/(library|donghua|movies|movie|watch|ongoing|completed|search|favourites|continue-watching|user|profile)(\/|$)/.test(pathname);
     if (!publicContent || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
     // Opacity only: no transformed ancestor for fullscreen media or fixed controls.
     const motion = container.current?.animate?.([{ opacity: 0.84 }, { opacity: 1 }], {
-      duration: 240, easing: 'ease-out',
+      duration: 260, easing: 'cubic-bezier(.22,.72,.25,1)',
     });
     return () => motion?.cancel();
   }, [pathname]);
