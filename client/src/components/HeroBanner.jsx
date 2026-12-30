@@ -179,9 +179,8 @@ export default function HeroBanner({ items = [] }) {
                 {!compact&&<img className="dt-featured-frost" src={getOptimizedImageUrl(item.bannerImage||item.banner,720)} alt="" aria-hidden="true" decoding="async" draggable={false} loading={d<=2?'eager':'lazy'} onError={e=>handleImageFallback(e,'/posters/placeholder.svg')} />}
                 <div className="dt-featured-shade" aria-hidden="true" />
                 {isActive&&<div className="dt-featured-badges">
-                  <span className="rounded-full bg-[#2563EB] px-2.5 py-1 text-[10px] font-extrabold uppercase text-white">Featured {isMovie?'Movie':'Donghua'}</span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[10px] font-bold text-white"><Star className="h-3 w-3 fill-[#D4FF24] text-[#D4FF24]" />{item.rating||'8.5'}</span>
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold ${premium?'bg-amber-400 text-black':'bg-emerald-600 text-white'}`}>{premium&&<Lock className="h-3 w-3" />}{premium?'Premium':'Free'}</span>
+                  <span className="dt-featured-rating" aria-label={`Rating ${item.rating||'8.5'}`}><Star size={13} aria-hidden="true" />{item.rating||'8.5'}</span>
+                  <span className="dt-featured-access" data-premium={premium}>{premium&&<Lock size={12} aria-hidden="true" />}{premium?'Premium':'Free'}</span>
                 </div>}
                 <div className="dt-featured-info">
                   <h3 title={item.title}>{item.title}</h3>
