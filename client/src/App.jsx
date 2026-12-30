@@ -174,7 +174,7 @@ export default function App() {
       <ThemeProvider>
         <AuthProvider>
         <PageAdBoundary>
-        <div className={`flex min-h-screen flex-col bg-[#030407] text-[#F1F5FF] ${adminView ? '' : 'pb-20 md:pb-24'}`}>
+        <div className={`flex min-h-screen flex-col bg-[#030407] text-[#F1F5FF] ${adminView ? '' : 'dt-site-shell pb-24 md:pb-24'}`}>
           <ScrollToTop />
           {!adminView && <Navbar />}
 
