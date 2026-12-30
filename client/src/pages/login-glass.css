@@ -38,18 +38,45 @@ html.light .dt-auth-brand{background:linear-gradient(145deg,#245c91da,#13345edc 
   transition:opacity .27s ease,filter .27s ease;
   pointer-events:none;
 }
-.dt-auth-shell:is([data-transition="conceal"],[data-transition="success"]) :is(.dt-auth-brand,.dt-auth-panel){opacity:0;filter:blur(7px)}
-.dt-auth-shell[data-transition="reveal"] :is(.dt-auth-brand,.dt-auth-panel){animation:dt-auth-mode-reveal .76s cubic-bezier(.2,.7,.2,1) both}
+/* Close the actual two content panels toward their shared centre, then reveal. */
+.dt-auth-brand{--dt-auth-hide:inset(0 0 0 100% round 24px);--dt-auth-origin:right center}
+.dt-auth-panel{--dt-auth-hide:inset(0 100% 0 0 round 24px);--dt-auth-origin:left center}
+.dt-auth-shell[data-mode="register"] .dt-auth-brand{--dt-auth-hide:inset(0 100% 0 0 round 24px);--dt-auth-origin:left center}
+.dt-auth-shell[data-mode="register"] .dt-auth-panel{--dt-auth-hide:inset(0 0 0 100% round 24px);--dt-auth-origin:right center}
+.dt-auth-shell:is([data-transition="conceal"],[data-transition="success"]) :is(.dt-auth-brand,.dt-auth-panel){
+  transform-origin:var(--dt-auth-origin);animation:dt-auth-panel-close .48s cubic-bezier(.55,.06,.3,1) both;
+}
+.dt-auth-shell[data-transition="reveal"] :is(.dt-auth-brand,.dt-auth-panel){
+  transform-origin:var(--dt-auth-origin);animation:dt-auth-panel-open .76s cubic-bezier(.18,.76,.2,1) both;
+}
+.dt-auth-shell[data-transition="success"]{animation:dt-auth-shell-close .43s .88s cubic-bezier(.55,.05,.24,1) both}
+@keyframes dt-auth-panel-close{
+  0%{clip-path:inset(0 round 24px);scale:1;opacity:1;filter:blur(0)}
+  46%{opacity:.88;filter:blur(2px)}
+  100%{clip-path:var(--dt-auth-hide);scale:.76 .94;opacity:0;filter:blur(7px)}
+}
+@keyframes dt-auth-panel-open{
+  0%,8%{clip-path:var(--dt-auth-hide);scale:.76 .94;opacity:0;filter:blur(7px)}
+  100%{clip-path:inset(0 round 0px);scale:1;opacity:1;filter:blur(0)}
+}
+@keyframes dt-auth-shell-close{
+  0%{opacity:1;clip-path:inset(0 round 25px)}
+  100%{opacity:0;clip-path:inset(48% 48% round 15px)}
+}
+@media(max-width:760px){
+  .dt-auth-shell[data-mode] .dt-auth-brand{--dt-auth-hide:inset(100% 0 0 0 round 19px);--dt-auth-origin:center bottom}
+  .dt-auth-shell[data-mode] .dt-auth-panel{--dt-auth-hide:inset(0 0 100% 0 round 19px);--dt-auth-origin:center top}
+}
 .dt-auth-switch-fx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden;display:grid;place-items:center}
 .dt-auth-switch-fx>span{
-  position:absolute;width:clamp(44px,6vw,66px);aspect-ratio:1;border-radius:18px;
+  position:absolute;width:clamp(46px,6vw,70px);aspect-ratio:1;border-radius:24px 8px 24px 8px;
   background:linear-gradient(145deg,#e2f2ffb8,#2377dcd9 64%,#1445aa9e);
   border:2px solid #b9e0ff;box-shadow:0 0 10px #e3f4ffb0,0 0 34px #398cf5,inset 0 0 20px #7bb6ff;
   transform:translate(-50%,-50%);opacity:0;will-change:transform,opacity,left,top;
   animation:dt-auth-mode-converge 1.26s cubic-bezier(.38,.08,.24,1) both;
 }
-.dt-auth-switch-fx>span:first-child{--edge-x:10%;--edge-y:13%;--mid-x:48%;--mid-y:47%;--spin:-28deg}
-.dt-auth-switch-fx>span:nth-child(2){--edge-x:90%;--edge-y:87%;--mid-x:52%;--mid-y:53%;--spin:28deg}
+.dt-auth-switch-fx>span:first-child{--edge-x:8%;--edge-y:10%;--mid-x:48%;--mid-y:47%;--spin:-28deg}
+.dt-auth-switch-fx>span:nth-child(2){--edge-x:92%;--edge-y:90%;--mid-x:52%;--mid-y:53%;--spin:28deg}
 .dt-auth-switch-fx>i,.dt-auth-switch-fx>b{
   position:absolute;width:clamp(90px,13vw,148px);aspect-ratio:1;border-radius:50%;opacity:0;
   pointer-events:none;will-change:transform,opacity
@@ -65,5 +92,4 @@ html.light .dt-auth-brand{background:linear-gradient(145deg,#245c91da,#13345edc 
 }
 @keyframes dt-auth-mode-ripple{0%{opacity:0;transform:scale(.6)}18%{opacity:1}65%{opacity:.7}100%{opacity:0;transform:scale(5)}}
 @keyframes dt-auth-mode-flare{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:scale(3.2)}}
-@keyframes dt-auth-mode-reveal{0%,8%{opacity:0;filter:blur(7px)}100%{opacity:1;filter:blur(0)}}
-@media(prefers-reduced-motion:reduce){.dt-auth-switch-fx{display:none}.dt-auth-shell[data-transition] :is(.dt-auth-brand,.dt-auth-panel){opacity:1;filter:none;pointer-events:auto;animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.dt-auth-switch-fx{display:none}.dt-auth-shell[data-transition]{animation:none!important}.dt-auth-shell[data-transition] :is(.dt-auth-brand,.dt-auth-panel){opacity:1;filter:none;clip-path:none;scale:1;pointer-events:auto;animation:none!important;transition:none!important}}

@@ -117,7 +117,7 @@ export default function LoginPage() {
     const safeFrom = typeof from === 'string' && from.startsWith('/') &&
       !from.startsWith('//') && !from.includes('\\') &&
       !/^\/(?:login|register)(?:[/?#]|$)/i.test(from) ? from : null;
-    const destination = safeFrom || (isAccountAdmin(account) ? '/admin' : '/user');
+    const destination = safeFrom || (isAccountAdmin(account) ? '/admin' : authStartedHere.current ? '/' : '/user');
     if (!authStartedHere.current || prefersReducedMotion()) {
       navigate(destination, { replace: true });
       return;
@@ -128,7 +128,7 @@ export default function LoginPage() {
     transitionTimers.current = [];
     switching.current = true;
     setTransitionStage('success');
-    const redirectTimer = window.setTimeout(() => navigate(destination, { replace: true }), 1050);
+    const redirectTimer = window.setTimeout(() => navigate(destination, { replace: true, state: { authReveal: true } }), 1360);
     return () => window.clearTimeout(redirectTimer);
   }, [account, navigate, location.state]);
 

@@ -37,17 +37,20 @@ function WatchRoute({ isMovieMode = false }) {
 }
 
 function RouteMotion({ children }) {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const authReveal = state?.authReveal === true;
   const container = useRef(null);
   useLayoutEffect(() => {
     const publicContent = pathname === '/' || /^\/(library|donghua|movies|movie|watch|ongoing|completed|search|favourites|continue-watching|user|profile)(\/|$)/.test(pathname);
     if (!publicContent || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
     // Opacity only: no transformed ancestor for fullscreen media or fixed controls.
-    const motion = container.current?.animate?.([{ opacity: 0.84 }, { opacity: 1 }], {
-      duration: 260, easing: 'cubic-bezier(.22,.72,.25,1)',
+    const motion = container.current?.animate?.(authReveal
+      ? [{ opacity: 0 }, { opacity: 0.45, offset: .3 }, { opacity: 1 }]
+      : [{ opacity: 0.84 }, { opacity: 1 }], {
+      duration: authReveal ? 700 : 260, easing: 'cubic-bezier(.22,.72,.25,1)',
     });
     return () => motion?.cancel();
-  }, [pathname]);
+  }, [pathname, authReveal]);
   return <div ref={container}>{children}</div>;
 }
 
