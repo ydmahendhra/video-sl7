@@ -406,8 +406,8 @@ html.light ::-webkit-scrollbar-track {
   filter: none !important;
 }
 
-.video-player-container:fullscreen iframe,
-.video-player-container:-webkit-full-screen iframe {
+.video-player-container:fullscreen .video-fit-target iframe,
+.video-player-container:-webkit-full-screen .video-fit-target iframe {
   position: absolute;
   inset: 0;
   width: 100% !important;
@@ -560,3 +560,16 @@ html.light .payment-admin :is(.text-slate-500, .text-slate-400) {
 html.light .payment-admin :is(.text-rose-300, .text-red-400) {
   color: #991b1b;
 }
+
+
+
+/* Fullscreen ad occupies a dedicated bottom strip, independent of player timeline. */
+.dt-fullscreen-ad {
+  position: absolute; inset: auto 0 0; height: 64px; z-index: 1015;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: #070b13; padding: 4px 6px; color: #fff; box-sizing: border-box;
+}
+.dt-fullscreen-ad-unit { width: 320px; max-width: calc(100% - 46px); min-width: 0; }
+.dt-fullscreen-ad button { flex: 0 0 40px; height: 44px; display: grid; place-items: center; border: 1px solid #64748b; border-radius: 8px; color: white; background: #192437; }
+.google-drive-player-container[data-fullscreen-ad="true"] video { height: calc(100% - 64px); }
+.google-drive-player-container[data-fullscreen-ad="true"] .drive-controls { bottom: 64px; }

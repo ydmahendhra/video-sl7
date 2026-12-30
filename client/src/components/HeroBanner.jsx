@@ -67,28 +67,28 @@ export default function HeroBanner({ items = [] }) {
 
   if (!total) {
     return (
-      <section className="featured-section relative overflow-hidden rounded-2xl border border-[#1558C9]/35 bg-gradient-to-br from-[#030407] via-[#0D3478] to-[#1558C9] p-8 text-white shadow-blueGlow sm:p-12">
+      <section className={`featured-section hero-intro relative overflow-hidden rounded-2xl border p-8 shadow-blueGlow sm:p-12 ${isLight ? 'border-[#CBD9ED] bg-[#EAF2FF] text-[#102044]' : 'border-[#1558C9]/35 bg-gradient-to-br from-[#030407] via-[#0D3478] to-[#1558C9] text-white'}`}>
         <div className="relative max-w-2xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-bold text-white">
+          <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold ${isLight ? 'border-[#B8CCE8] bg-white text-[#1045A1]' : 'border-white/25 bg-white/15 text-white'}`}>
             DONGHUA TAMIL STREAMING
           </span>
-          <h1 className="mt-4 font-display text-3xl font-extrabold text-white sm:text-5xl">
+          <h1 className={`mt-4 font-display text-3xl font-extrabold sm:text-5xl ${isLight ? 'text-[#102044]' : 'text-white'}`}>
             Watch Trending Donghua &amp; Donghua Movies
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-blue-100 sm:text-base">
+          <p className={`mt-3 text-sm leading-relaxed sm:text-base ${isLight ? 'text-[#344966]' : 'text-blue-100'}`}>
             Curated Chinese cultivation Donghua series and feature-length Donghua Movies streamed
             directly on your Watch page in HD.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
               to="/donghua"
-              className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-[#030407] shadow-md transition hover:bg-[#1558C9]/20"
+              className={`rounded-full px-6 py-2.5 text-sm font-bold shadow-md transition ${isLight ? 'bg-[#1558C9] text-white hover:bg-[#1045A1]' : 'bg-white text-[#030407] hover:bg-blue-100'}`}
             >
               Browse Donghua
             </Link>
             <Link
               to="/movies"
-              className="rounded-full border border-white/30 bg-white/10 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20"
+              className={`rounded-full border px-6 py-2.5 text-sm font-semibold transition ${isLight ? 'border-[#B8CCE8] bg-white text-[#1045A1] hover:bg-[#DCE8F9]' : 'border-white/30 bg-white/10 text-white hover:bg-white/20'}`}
             >
               Donghua Movies
             </Link>
@@ -373,3 +373,4 @@ export default function HeroBanner({ items = [] }) {
     </section>
   );
 }
+

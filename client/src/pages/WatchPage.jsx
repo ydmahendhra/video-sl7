@@ -644,6 +644,7 @@ export default function WatchPage({ isMovieMode = false }) {
           ) : activePlaybackDoc ? (
             <VideoPlayer
                 key={`${currentWatchPath}:${currentEpNum}:${activeEpisodeMeta?.id || activeMoviePart?.id || ''}`}
+                showPreRollAd={Boolean(adEligibility?.canShowPreRoll && adEligibility?.canShowBannerUnits)}
                 showPlaybackAd={Boolean(adEligibility?.canShowNativeBelowPlayer && adEligibility?.canShowBannerUnits)}
                 episodeId={isMovieMode ? '' : activeEpisodeMeta?.id || ''}
                 provider={activePlaybackDoc.videoProvider}
@@ -1004,4 +1005,5 @@ export default function WatchPage({ isMovieMode = false }) {
     </main>
   );
 }
+
 

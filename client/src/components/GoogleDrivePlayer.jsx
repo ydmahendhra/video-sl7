@@ -29,7 +29,7 @@ function clock(seconds) {
 
 export default function GoogleDrivePlayer({
   startRef, preparing = false,
-  episodeId = '', videoUrl = '', sources = [], poster = '', initialTime = 0, onProgress, onEnded, onPlaybackStarted,
+  episodeId = '', videoUrl = '', sources = [], poster = '', initialTime = 0, onProgress, onEnded, onPlaybackStarted, fullscreenAd,
 }) {
   const videoRef = useRef(null);
   const frame = useRef(null);
@@ -180,7 +180,7 @@ export default function GoogleDrivePlayer({
 
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-xl bg-[#0B1020]">
-      <div className="google-drive-player-container" ref={frame}
+      <div className="google-drive-player-container" data-fullscreen-ad={full && Boolean(fullscreenAd)} ref={frame}
         onPointerMove={e => { if (e.pointerType === 'mouse') reveal(); }} onKeyDown={reveal} onFocus={reveal}>
         <video key={src} ref={videoRef} id="google-drive-player" src={src}
           poster={poster || undefined} playsInline preload={episodeId && !preparing ? "auto" : "metadata"} controlsList="nodownload"
@@ -265,8 +265,10 @@ export default function GoogleDrivePlayer({
             </button>
           </div>
         </div>
+        {full && fullscreenAd}
       </div>
     </div>
   );
 }
+
 

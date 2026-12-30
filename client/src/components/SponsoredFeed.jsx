@@ -113,7 +113,12 @@ export function PageAdBoundary({ children }) {
       window.location.reload();
       return;
     }
-    installPageAds(social, popunder, adConfig?.popunderIntervalHours);
+    // Retry a failed network load on focus or a subsequent navigation;
+    // installed scripts are never injected twice into one document.
+    const install = () => installPageAds(social, popunder);
+    install();
+    window.addEventListener('focus', install);
+    return () => window.removeEventListener('focus', install);
   }, [pathname, social, popunder, adConfig, reset]);
   return reset ? null : children;
 }
@@ -125,3 +130,4 @@ export default function SponsoredFeed() {
   const show = pathname.startsWith('/watch/') ? ads.canShowNativeBelowPlayer : ads.canShowBannerUnits;
   return show ? <AdFrame title="Sponsored recommendations" tags={native} /> : null;
 }
+

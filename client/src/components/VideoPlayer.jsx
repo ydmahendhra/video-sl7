@@ -5,6 +5,8 @@ import RumblePlayer from './RumblePlayer';
 import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer';
 import PlayerBrandOverlay from './PlayerBrandOverlay';
 import { AdsterraUnit } from './AdsterraSlot';
+import VideoPreRollAd from './VideoPreRollAd';
+import VideoPlaybackBanner from './VideoPlaybackBanner';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
 
@@ -82,11 +84,15 @@ export default function VideoPlayer({
   onEnded,
   showBrandOverlay = true,
   showPlaybackAd = false,
+  showPreRollAd = false,
 }) {
   const wrapperRef = useRef(null);
   const [playbackStarted, setPlaybackStarted] = useState(false);
   const [playbackAdDismissed, setPlaybackAdDismissed] = useState(false);
-  const [mobileAd] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
+  const [preRollDismissed, setPreRollDismissed] = useState(false);
+  const [fullscreenAdDismissed, setFullscreenAdDismissed] = useState(false);
+  const dismissPreRoll = useCallback(() => setPreRollDismissed(true), []);
+  const dismissFullscreenAd = useCallback(() => setFullscreenAdDismissed(true), []);
   const onPlaybackStarted = useCallback(() => setPlaybackStarted(true), []);
   const dismissPlaybackAd = useCallback(() => setPlaybackAdDismissed(true), []);
 
@@ -406,23 +412,19 @@ export default function VideoPlayer({
   }, [activeFullscreen, fallbackLandscape, screenFit, viewport.w, viewport.h]);
 
   const showDuringPlayback = isPlayable && showPlaybackAd && playbackStarted && !playbackAdDismissed;
-  // Embedded provider players must not have third-party ads placed over their
-  // video or controls. Their ad is an adjacent, fixed unit during playback.
-  const nativeOverlay = showDuringPlayback && activeProvider === 'direct' && (
-    <div data-playback-ad="overlay"
-      className={`absolute z-[995] bottom-[64px] left-2 max-w-[42%] ${mobileAd ? 'w-[156px]' : 'w-[300px]'}`}
-      onClick={e => e.stopPropagation()}>
-      <AdsterraUnit unitKey={mobileAd ? 'mobile320x50' : 'rect300x250'}
-        placement="native-player" closeable onClose={dismissPlaybackAd}
-        onUnavailable={dismissPlaybackAd} immediate className="rounded-md bg-black/85 px-1 pb-1" />
-    </div>
-  );
-  const embeddedAd = showDuringPlayback && activeProvider !== 'direct' && (
+  const fullscreenAd = isPlayable && showPlaybackAd && !fullscreenAdDismissed &&
+    (playbackStarted || activeProvider !== 'direct') ? <VideoPlaybackBanner onDismiss={dismissFullscreenAd} /> : null;
+  const showFullscreenAd = activeFullscreen && Boolean(fullscreenAd);
+  const adjacentAd = showDuringPlayback && !activeFullscreen && (
     <div data-playback-ad="adjacent" className="my-3 w-full">
       <AdsterraUnit unitKey="rect300x250" placement="native-player"
         onUnavailable={dismissPlaybackAd} immediate />
     </div>
   );
+
+  if (isPlayable && showPreRollAd && !preRollDismissed && !playbackStarted) {
+    return <VideoPreRollAd title={title} poster={poster} onComplete={dismissPreRoll} />;
+  }
 
   if (isNativeDriveBranch) {
     return (
@@ -438,8 +440,9 @@ export default function VideoPlayer({
           onProgress={resolvedOnProgress}
           onEnded={onEnded}
           onPlaybackStarted={onPlaybackStarted}
+          fullscreenAd={fullscreenAd}
         />
-        {nativeOverlay}
+        {adjacentAd}
       </div>
     );
   }
@@ -467,10 +470,10 @@ export default function VideoPlayer({
             ? 'relative shrink-0 overflow-hidden bg-black opacity-100'
             : 'video-wrapper'
         }
-        style={fullscreenStageStyle}
+        style={showFullscreenAd ? { ...fullscreenStageStyle, paddingBottom: '64px' } : fullscreenStageStyle}
       >
         <div
-          className="video-fit-target h-full w-full opacity-100 transition-transform duration-200"
+          className="video-fit-target relative h-full w-full overflow-hidden opacity-100 transition-transform duration-200"
           style={fitTargetStyle}
         >
           {playerElement}
@@ -573,11 +576,12 @@ export default function VideoPlayer({
             }
           />
         )}
+        {showFullscreenAd && fullscreenAd}
       </div>
-      {!activeFullscreen && nativeOverlay}
     </div>
-    {embeddedAd}
+    {adjacentAd}
     </>
   );
 }
+
 
