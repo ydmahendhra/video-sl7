@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { LogIn, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { isAccountAdmin } from './ProtectedRoute';
 
 const THEME_OPTIONS = [
   { id: 'light', label: 'Light Mode', icon: Sun },
@@ -100,7 +101,7 @@ export default function Navbar() {
           </div>
 
           {account ? (
-            account.role === 'admin' && (
+            isAccountAdmin(account) && (
               <Link
                 to="/admin"
                 className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#030407] shadow-sm transition hover:bg-[#1558C9]/20 hover:text-white"

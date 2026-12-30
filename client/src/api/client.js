@@ -103,8 +103,8 @@ export const api = {
     return request('/auth/logout', { method: 'POST' });
   },
 
-  getMe() {
-    return request('/auth/me');
+  getMe(signal) {
+    return request('/auth/me', { signal, cache: 'no-store' });
   },
 
   forgotPassword(payload) {

@@ -138,14 +138,14 @@ export default function HomePage() {
             icon={Clock}
             title="Continue Watching"
             subtitle="Pick up right where you left off"
-            linkTo="/user"
+            linkTo="/continue-watching"
             linkLabel="Watch History"
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {continueWatching.slice(0, 4).map((entry) => {
               const targetUrl =
                 entry.contentType === 'movie'
-                  ? `/watch/movie/${entry.contentId}`
+                  ? `/watch/movie/${entry.contentId}${Number(entry.episodeNumber) > 1 ? `/${entry.episodeNumber}` : ''}`
                   : `/watch/${entry.contentId}/${entry.episodeNumber}`;
               return (
                 <Link

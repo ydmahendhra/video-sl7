@@ -43,7 +43,10 @@ export default function MobileBottomNav() {
         pathname === '/movies' ||
         pathname === '/ongoing' ||
         pathname === '/completed' ||
-        pathname === '/search',
+        pathname === '/search' ||
+        pathname.startsWith('/donghua/') ||
+        pathname.startsWith('/movie/') ||
+        pathname.startsWith('/watch/'),
     },
     {
       id: 'favourites',
@@ -71,7 +74,7 @@ export default function MobileBottomNav() {
         pathname === '/user' ||
         pathname === '/profile' ||
         pathname === '/wallet' ||
-        pathname === '/coins',
+        pathname === '/coins' || pathname === '/buy-coins',
     },
   ];
 
@@ -88,6 +91,7 @@ export default function MobileBottomNav() {
               key={item.id}
               to={item.to}
               aria-label={item.ariaLabel}
+              aria-current={item.active ? 'page' : undefined}
               className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition ${
                 item.active
                   ? 'text-[#D4FF24]'

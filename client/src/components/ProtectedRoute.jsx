@@ -15,7 +15,7 @@ export function ProtectedRoute({ children }) {
   }
 
   if (!account) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />;
   }
 
   return children;
@@ -47,7 +47,7 @@ export function AdminRoute({ children }) {
   }
 
   if (!account) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />;
   }
 
   if (!isAccountAdmin(account)) {
@@ -86,7 +86,7 @@ export function ArtistRoute({ children }) {
   }
 
   if (!account) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />;
   }
 
   if (account.role !== 'artist' && !isAccountAdmin(account)) {

@@ -37,8 +37,8 @@ export default function ContinueWatchingPage() {
     try {
       const updated = await api.removeWatchHistory(contentId);
       setHistory(Array.isArray(updated) ? updated : []);
-    } catch {
-      // Ignore
+    } catch (err) {
+      setError(err.message || 'Unable to update watch history. Please retry.');
     }
   }
 
@@ -46,8 +46,8 @@ export default function ContinueWatchingPage() {
     try {
       await api.clearWatchHistory();
       setHistory([]);
-    } catch {
-      // Ignore
+    } catch (err) {
+      setError(err.message || 'Unable to update watch history. Please retry.');
     }
   }
 
@@ -111,7 +111,7 @@ export default function ContinueWatchingPage() {
           {history.map((entry) => {
             const targetUrl =
               entry.contentType === 'movie'
-                ? `/watch/movie/${entry.contentId}`
+                ? `/watch/movie/${entry.contentId}${Number(entry.episodeNumber) > 1 ? `/${entry.episodeNumber}` : ''}`
                 : `/watch/${entry.contentId}/${entry.episodeNumber}`;
             return (
               <div

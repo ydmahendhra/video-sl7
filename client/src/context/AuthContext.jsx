@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { DEFAULT_LOGO_URL } from '../config/branding';
 import { computeAdEligibility } from '../utils/adEligibility';
@@ -20,6 +20,7 @@ export function AuthProvider({ children }) {
   const [brandLogo, setBrandLogo] = useState(getInitialBrandLogo);
   const [adConfig, setAdConfig] = useState(null);
   const [adAccountReady, setAdAccountReady] = useState(false);
+  const authRequestRef = useRef(0);
 
   const refreshBranding = useCallback(async ({ force = false } = {}) => {
     try {
@@ -37,24 +38,28 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshAuth = useCallback(async () => {
+    const requestId = ++authRequestRef.current;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const res = await api.getMe();
-      setAccount(res.user || null);
+      const res = await api.getMe(controller.signal);
+      if (requestId === authRequestRef.current) setAccount(res.user || null);
       return res.user || null;
-    } catch {
-      setAccount(null);
+    } catch (err) {
+      // Network errors cannot prove that a previously authenticated session ended.
+      if (requestId === authRequestRef.current && [401, 403].includes(err?.status)) setAccount(null);
       return null;
     } finally {
-      setAuthLoading(false);
-      setAdAccountReady(true);
+      clearTimeout(timer);
+      if (requestId === authRequestRef.current) {
+        setAuthLoading(false);
+        setAdAccountReady(true);
+      }
     }
   }, []);
 
   useEffect(() => {
-    const authFallbackTimer = setTimeout(() => {
-      setAuthLoading(false);
-    }, 6000);
-    refreshAuth().finally(() => clearTimeout(authFallbackTimer));
+    refreshAuth();
     refreshBranding();
     api
       .getPaymentConfig()
@@ -62,30 +67,41 @@ export function AuthProvider({ children }) {
         if (cfg) setAdConfig(cfg);
       })
       .catch(() => setAdConfig({}));
-    return () => clearTimeout(authFallbackTimer);
   }, [refreshAuth, refreshBranding]);
 
   const login = useCallback(async (credentials) => {
     const res = await api.login(credentials);
+    authRequestRef.current += 1;
+    setAuthLoading(false);
+    setAdAccountReady(true);
     setAccount(res.user || null);
     return res.user;
   }, []);
 
   const register = useCallback(async (payload) => {
     const res = await api.register(payload);
+    authRequestRef.current += 1;
+    setAuthLoading(false);
+    setAdAccountReady(true);
     setAccount(res.user || null);
     return res.user;
   }, []);
 
   const googleLogin = useCallback(async (idToken) => {
     const res = await api.googleLogin(idToken);
+    authRequestRef.current += 1;
+    setAuthLoading(false);
+    setAdAccountReady(true);
     setAccount(res.user || null);
     return res.user;
   }, []);
 
   const logout = useCallback(async () => {
     await api.logout().catch(() => {});
+    authRequestRef.current += 1;
     setAccount(null);
+    setAuthLoading(false);
+    setAdAccountReady(true);
   }, []);
 
   const adEligibility = useMemo(

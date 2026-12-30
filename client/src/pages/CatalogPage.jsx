@@ -70,7 +70,10 @@ export default function CatalogPage({
           setItems(Array.isArray(loaded) ? loaded : []);
         }
       } catch (err) {
-        if (!ignore) setError(err.message || 'Failed to load catalog');
+        if (!ignore) {
+          setItems([]);
+          setError(err.message || 'Failed to load catalog');
+        }
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -91,6 +94,10 @@ export default function CatalogPage({
     return ['all', ...Array.from(genreSet).sort()];
   }, [items]);
 
+  useEffect(() => {
+    if (!loading && !availableGenres.includes(selectedGenre)) setSelectedGenre('all');
+  }, [availableGenres, loading, selectedGenre]);
+
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((item) => {
@@ -109,12 +116,18 @@ export default function CatalogPage({
 
   function handleQueryChange(nextVal) {
     setQuery(nextVal);
-    if (nextVal.trim()) {
-      setSearchParams({ q: nextVal.trim() }, { replace: true });
+    if (nextVal) {
+      setSearchParams({ q: nextVal }, { replace: true });
     } else {
       setSearchParams({}, { replace: true });
     }
   }
+
+  const changeType = next => {
+    setTypeFilter(next);
+    setSelectedGenre('all');
+    if (next === 'movies') setStatusFilter('all');
+  };
 
   const emptyMessage =
     typeFilter === 'movies'
@@ -147,7 +160,7 @@ export default function CatalogPage({
             <div className="md:col-span-2">
               <select
                 value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
+                onChange={(e) => changeType(e.target.value)}
                 className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3 py-2.5 text-sm font-medium text-[#E8EEFF] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
               >
                 <option value="all">All Content</option>
@@ -161,7 +174,7 @@ export default function CatalogPage({
             <div className="md:col-span-2">
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => { setStatusFilter(e.target.value); setSelectedGenre('all'); }}
                 className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3 py-2.5 text-sm font-medium text-[#E8EEFF] focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
               >
                 <option value="all">All Status</option>

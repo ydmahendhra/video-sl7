@@ -7,7 +7,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
 import HomePage from './pages/HomePage';
-import SponsoredFeed, { PageAdBoundary } from './components/SponsoredFeed';
+import SponsoredFeed from './components/SponsoredFeed';
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
@@ -29,6 +29,11 @@ function RouteLoader() {
       <div className="h-72 rounded-2xl skeleton-shimmer" />
     </main>
   );
+}
+
+function WatchRoute({ isMovieMode = false }) {
+  const { pathname } = useLocation();
+  return <WatchPage key={pathname} isMovieMode={isMovieMode} />;
 }
 
 function ScrollToTop() {
@@ -146,7 +151,6 @@ export default function App() {
     <AppErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-        <PageAdBoundary>
         <div className={`flex min-h-screen flex-col bg-[#030407] text-[#F1F5FF] ${adminView ? '' : 'pb-20 md:pb-24'}`}>
           <ScrollToTop />
           {!adminView && <Navbar />}
@@ -162,6 +166,7 @@ export default function App() {
               path="/library"
               element={
                 <CatalogPage
+                  key="library"
                   title="Library"
                   subtitle="Browse all Donghua series, Donghua Movies, and collections"
                   mode="all"
@@ -172,6 +177,7 @@ export default function App() {
               path="/donghua"
               element={
                 <CatalogPage
+                  key="donghua"
                   title="Donghua Series"
                   subtitle="Explore Chinese cultivation, fantasy & action Donghua in Sub and Tamil Dub"
                   mode="donghua"
@@ -182,6 +188,7 @@ export default function App() {
               path="/movies"
               element={
                 <CatalogPage
+                  key="movies"
                   title="Donghua Movies"
                   subtitle="Full-length Free and Premium Donghua feature films"
                   mode="movies"
@@ -192,6 +199,7 @@ export default function App() {
               path="/ongoing"
               element={
                 <CatalogPage
+                  key="ongoing"
                   title="Ongoing Donghua"
                   subtitle="Currently airing Donghua series updated weekly"
                   mode="donghua"
@@ -203,6 +211,7 @@ export default function App() {
               path="/completed"
               element={
                 <CatalogPage
+                  key="completed"
                   title="Completed Donghua"
                   subtitle="Complete finished Donghua seasons ready to binge"
                   mode="donghua"
@@ -214,6 +223,7 @@ export default function App() {
               path="/search"
               element={
                 <CatalogPage
+                  key="search"
                   title="Search Donghua & Movies"
                   subtitle="Filter across all Donghua series, Donghua Movies, genres, and statuses"
                   mode="all"
@@ -224,9 +234,9 @@ export default function App() {
             <Route path="/donghua/:id" element={<DonghuaDetailsPage />} />
             <Route path="/movie/:id" element={<DonghuaDetailsPage isMovieMode />} />
 
-            <Route path="/watch/movie/:movieId" element={<WatchPage isMovieMode />} />
-            <Route path="/watch/movie/:movieId/:partNumber" element={<WatchPage isMovieMode />} />
-            <Route path="/watch/:donghuaId/:episodeNumber?" element={<WatchPage />} />
+            <Route path="/watch/movie/:movieId" element={<WatchRoute isMovieMode />} />
+            <Route path="/watch/movie/:movieId/:partNumber" element={<WatchRoute isMovieMode />} />
+            <Route path="/watch/:donghuaId/:episodeNumber?" element={<WatchRoute />} />
             <Route path="/watch-ad-complete/:key" element={<WatchAdCompleteHandler />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ForgotPasswordPage />} />
@@ -385,6 +395,7 @@ export default function App() {
               path="*"
               element={
                 <CatalogPage
+                  key="fallback"
                   title="Explore Donghua & Movies"
                   subtitle="Browse our complete DONGHUA TAMIL library"
                   mode="all"
@@ -399,7 +410,6 @@ export default function App() {
           {!adminView && <Footer />}
           {!adminView && <MobileBottomNav />}
         </div>
-        </PageAdBoundary>
         </AuthProvider>
       </ThemeProvider>
     </AppErrorBoundary>

@@ -44,6 +44,7 @@ export default function WatchPage({ isMovieMode = false }) {
   const [savedInWatchlist, setSavedInWatchlist] = useState(false);
   const [preRollCompleted, setPreRollCompleted] = useState(false);
   const driveStartRef = useRef(null);
+  const accessRequestRef = useRef(0);
   const finishPreRoll = useCallback(event => {
     // Keep play() inside the user's gesture, with the video visible on mobile.
     if (event && driveStartRef.current) {
@@ -176,6 +177,8 @@ export default function WatchPage({ isMovieMode = false }) {
 
   const verifyPlaybackAccess = useCallback(async () => {
     if (!item?.slug) return;
+    const requestId = ++accessRequestRef.current;
+    const isCurrent = () => accessRequestRef.current === requestId;
 
     if (isMovieMode) {
       setVerifyingAccess(true);
@@ -184,6 +187,7 @@ export default function WatchPage({ isMovieMode = false }) {
       setPlayablePayload(null);
       try {
         const res = await api.watchMovie(movieId, currentEpNum);
+        if (!isCurrent()) return;
         if (res.ok) {
           setPlayablePayload(res.data);
         } else {
@@ -201,12 +205,13 @@ export default function WatchPage({ isMovieMode = false }) {
           });
         }
       } catch {
+        if (!isCurrent()) return;
         setAccessGate({
           status: 500,
           error: 'Could not reach streaming server. Please retry.',
         });
       } finally {
-        setVerifyingAccess(false);
+        if (isCurrent()) setVerifyingAccess(false);
       }
       return;
     }
@@ -222,6 +227,7 @@ export default function WatchPage({ isMovieMode = false }) {
     setPlayablePayload(null);
     try {
       const res = await api.watchEpisode(activeEpisodeMeta.id);
+      if (!isCurrent()) return;
       if (res.ok) {
         setPlayablePayload(res.data);
       } else {
@@ -239,18 +245,20 @@ export default function WatchPage({ isMovieMode = false }) {
         });
       }
     } catch {
+      if (!isCurrent()) return;
       setAccessGate({
         status: 500,
         error: 'Could not reach streaming server. Please retry.',
       });
     } finally {
-      setVerifyingAccess(false);
+      if (isCurrent()) setVerifyingAccess(false);
     }
   }, [item?.slug, isMovieMode, movieId, currentEpNum, activeEpisodeMeta?.id]);
 
   useEffect(() => {
     verifyPlaybackAccess();
-  }, [verifyPlaybackAccess, account?.id, account?.coinBalance]);
+    return () => { accessRequestRef.current += 1; };
+  }, [verifyPlaybackAccess, account?.id, account?.coinBalance, account?.silverBalance, account?.goldBalance]);
 
   useEffect(() => {
     if (!account?.id || !item?.slug || !playablePayload || playablePayload.playbackError) return;
@@ -261,8 +269,8 @@ export default function WatchPage({ isMovieMode = false }) {
         contentTitle: item.title,
         contentPoster: item.poster,
         contentType: isMovieMode ? 'movie' : 'donghua',
-        episodeNumber: isMovieMode ? 1 : ep?.episodeNumber || currentEpNum,
-        episodeTitle: isMovieMode ? 'Full Donghua Movie' : ep?.title || `Episode ${currentEpNum}`,
+        episodeNumber: isMovieMode ? currentEpNum : ep?.episodeNumber || currentEpNum,
+        episodeTitle: isMovieMode ? activeMoviePart?.title || `Part ${currentEpNum}` : ep?.title || `Episode ${currentEpNum}`,
         currentTime: 0,
         duration: 0,
       })
@@ -327,7 +335,7 @@ export default function WatchPage({ isMovieMode = false }) {
       if (item?.slug) {
         try {
           localStorage.setItem(
-            `donghua_progress_${item.slug}_${isMovieMode ? 'm' : currentEpNum}`,
+            `donghua_progress_${item.slug}_${isMovieMode ? `m-${currentEpNum}` : currentEpNum}`,
             JSON.stringify({ currentTime, duration, updatedAt: now })
           );
         } catch {
@@ -372,9 +380,9 @@ export default function WatchPage({ isMovieMode = false }) {
           contentTitle: item.title,
           contentPoster: item.poster,
           contentType: isMovieMode ? 'movie' : 'donghua',
-          episodeNumber: isMovieMode ? 1 : currentEpNum,
+          episodeNumber: currentEpNum,
           episodeTitle: isMovieMode
-            ? 'Full Donghua Movie'
+            ? activeMoviePart?.title || `Part ${currentEpNum}`
             : activeEpisodeMeta?.title || `Episode ${currentEpNum}`,
           currentTime,
           duration,

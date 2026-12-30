@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { isPublicAdRoute, installPageAds, requiresCleanPage } from '../utils/adManager';
+import { isPublicAdRoute } from '../utils/adManager';
 
 const nativeKey = 'b8a84ae1763452a0441d7e38712c4297';
 const native = `<script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/${nativeKey}"></script>
@@ -94,23 +94,9 @@ function AdFrame({ title, tags }) {
   </div>;
 }
 
-export function PageAdBoundary({ children }) {
-  const { pathname } = useLocation();
-  const { adEligibility: ads, adConfig } = useAuth();
-  const enabled = Boolean(adConfig && isPublicAdRoute(pathname) && ads.canShowGeneralAds);
-  const social = enabled && ads.canShowSocialBar;
-  const popunder = enabled && ads.canShowPopunder;
-  const reset = requiresCleanPage(social, popunder);
-  useEffect(() => {
-    if (reset) {
-      window.location.reload();
-      return;
-    }
-    installPageAds(social, popunder, adConfig?.popunderIntervalHours);
-  }, [pathname, social, popunder, adConfig, reset]);
-  return reset ? null : children;
-}
-
+// Global popunder/social scripts are intentionally not mounted in the app
+// document. They can intercept router clicks and cannot be safely unloaded.
+// Display and rewarded ads remain isolated in their existing integrations.
 export default function SponsoredFeed() {
   const { pathname } = useLocation();
   const { adEligibility: ads, adConfig } = useAuth();

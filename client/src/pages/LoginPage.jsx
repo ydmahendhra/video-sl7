@@ -4,6 +4,7 @@ import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, Phone, UserPlus } fro
 import { useAuth } from '../context/AuthContext';
 
 import { api } from '../api/client';
+import { isAccountAdmin } from '../components/ProtectedRoute';
 
 let googleSdk;
 function loadGoogleSdk() {
@@ -62,11 +63,10 @@ export default function LoginPage() {
   useEffect(() => {
     if (!account) return;
     const from = location.state?.from;
-    if (account.role === 'admin') {
-      navigate('/admin', { replace: true });
-    } else {
-      navigate(from || '/user', { replace: true });
-    }
+    const safeFrom = typeof from === 'string' && from.startsWith('/') &&
+      !from.startsWith('//') && !from.includes('\\') &&
+      !/^\/(?:login|register)(?:[/?#]|$)/i.test(from) ? from : null;
+    navigate(safeFrom || (isAccountAdmin(account) ? '/admin' : '/user'), { replace: true });
   }, [account, navigate, location.state]);
 
   async function handleSubmit(e) {
