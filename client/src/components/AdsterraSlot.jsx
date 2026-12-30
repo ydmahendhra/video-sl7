@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 export const ADSTERRA_UNITS = {
@@ -40,135 +40,173 @@ export const ADSTERRA_UNITS = {
   },
 };
 
-function buildAdSrcDoc(unit) {
-  return `<!DOCTYPE html>
+// A sandboxed srcdoc deliberately has an opaque origin. Never grant ad
+// scripts allow-same-origin: they must not see the signed-in user's data.
+const AD_LOAD_TIMEOUT = 6500;
+
+export function buildAdSrcDoc(unit, token) {
+  return `<!doctype html>
 <html>
-  <head>
-    <meta charset="utf-8" />
-    <style>
-      html, body {
-        margin: 0;
-        padding: 0;
-        background: transparent;
-        overflow: hidden;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 100%;
+<head><meta charset="utf-8">
+<style>
+:root { color-scheme: light dark; background: transparent !important; }
+html,body { margin:0; padding:0; background:transparent !important; overflow:hidden;
+  display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
+iframe { color-scheme: light dark; background:transparent; border:0; }
+</style></head>
+<body>
+<script>
+  const slotToken = ${JSON.stringify(token)};
+  function report(type) {
+    parent.postMessage({type, token: slotToken}, '*');
+  }
+  // The srcdoc's own load event is not an ad. Wait for provider content.
+  function contentLoaded(el) {
+    if (!el || !el.tagName) return;
+    const box = el.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) return;
+    if (el.tagName === 'IFRAME') {
+      const src = el.getAttribute('src');
+      if ((src && !/^about:blank(?:#.*)?$/i.test(src)) || el.getAttribute('srcdoc')) {
+        report('dt-ad-ready');
       }
-    </style>
-  </head>
-  <body>
-    <script>
-      atOptions = {
-        'key' : '${unit.key}',
-        'format' : 'iframe',
-        'height' : ${unit.height},
-        'width' : ${unit.width},
-        'params' : {}
-      };
-    </script>
-    <script data-cfasync="false" src="${unit.src}"></script>
-  </body>
-</html>`;
+    } else if (el.tagName === 'IMG' && el.naturalWidth > 1 && el.naturalHeight > 1) {
+      report('dt-ad-ready');
+    }
+  }
+  const watched = new WeakSet();
+  function watchContent() {
+    for (const el of document.querySelectorAll('iframe,img')) {
+      if (watched.has(el)) continue;
+      watched.add(el);
+      el.addEventListener('load', () => contentLoaded(el));
+      if (el.tagName === 'IMG' && el.complete) contentLoaded(el);
+    }
+  }
+  document.addEventListener('load', event => contentLoaded(event.target), true);
+  new MutationObserver(watchContent).observe(document.body, {childList:true,subtree:true});
+  addEventListener('error', function(event) {
+    if (event.target && event.target.id === 'dt-provider') report('dt-ad-failed');
+    else if (event.error && /cookie|sandbox|securityerror/i.test(String(event.error))) report('dt-ad-failed');
+  }, true);
+  window.atOptions = {
+    key: '${unit.key}', format: 'iframe',
+    height: ${unit.height}, width: ${unit.width}, params: {}
+  };
+</script>
+<script id="dt-provider" data-cfasync="false" src="${unit.src}"></script>
+</body></html>`;
 }
 
 export function AdsterraUnit({
-  unitKey,
-  className = '',
-  label = 'Sponsored',
-  immediate = false,
-  placement = 'banner',
-  onLoad,
+  unitKey, className = '', label = 'Sponsored', immediate = false,
+  placement = 'banner', onLoad, closeable = false, onClose,
 }) {
   const { adEligibility } = useAuth();
-  const isAllowed =
-    placement === 'preroll'
-      ? adEligibility?.canShowPreRoll
-      : placement === 'native-player'
-        ? adEligibility?.canShowNativeBelowPlayer
-        : adEligibility?.canShowBannerUnits;
-
+  const isAllowed = placement === 'preroll'
+    ? adEligibility?.canShowPreRoll
+    : placement === 'native-player'
+      ? adEligibility?.canShowNativeBelowPlayer && adEligibility?.canShowBannerUnits
+      : adEligibility?.canShowBannerUnits;
   const unit = ADSTERRA_UNITS[unitKey];
   const containerRef = useRef(null);
+  const frameRef = useRef(null);
+  const token = useId();
   const [scale, setScale] = useState(1);
   const [visible, setVisible] = useState(immediate);
+  const [status, setStatus] = useState('pending');
+  const [closed, setClosed] = useState(false);
+  const onLoadRef = useRef(onLoad);
+  onLoadRef.current = onLoad;
 
   useEffect(() => {
-    if (!isAllowed || !unit || !containerRef.current || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width;
+    if (!isAllowed || !unit || !containerRef.current) return;
+    const measure = () => {
+      const width = containerRef.current?.clientWidth;
       if (width > 0) setScale(Math.min(1, width / unit.width));
-    });
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
     observer.observe(containerRef.current);
     return () => observer.disconnect();
-  }, [isAllowed, unit]);
+  }, [isAllowed, unit, closed, status === 'failed']);
 
   useEffect(() => {
-    if (!isAllowed) return undefined;
-    if (immediate) {
+    if (!isAllowed || closed || status === 'failed') return;
+    if (immediate || typeof IntersectionObserver === 'undefined') {
       setVisible(true);
-      return undefined;
+      return;
     }
     const el = containerRef.current;
-    if (!el || visible) return undefined;
-
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '250px' }
-    );
+    if (!el || visible) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: '250px' });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [visible, isAllowed, immediate]);
+  }, [visible, isAllowed, immediate, closed, status]);
 
-  const srcDoc = useMemo(() => (unit && visible && isAllowed ? buildAdSrcDoc(unit) : ''), [unit, visible, isAllowed]);
+  useEffect(() => {
+    if (!visible || !isAllowed || !unit || closed) return;
+    const frame = frameRef.current;
+    if (!frame) return;
+    setStatus('pending');
+    let settled = false;
+    const finish = next => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      setStatus(next);
+      if (next === 'ready') onLoadRef.current?.();
+    };
+    const receive = event => {
+      if (event.source !== frame.contentWindow || event.data?.token !== token) return;
+      if (event.data.type === 'dt-ad-ready') finish('ready');
+      if (event.data.type === 'dt-ad-failed') finish('failed');
+    };
+    window.addEventListener('message', receive);
+    const timer = setTimeout(() => finish('failed'), AD_LOAD_TIMEOUT);
+    // Install the listener before executing the provider script.
+    frame.srcdoc = buildAdSrcDoc(unit, token);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('message', receive);
+    };
+  }, [visible, isAllowed, unit, token, closed]);
 
-  if (!unit || !isAllowed) return null;
-
+  if (!unit || !isAllowed || closed || status === 'failed') return null;
+  const ready = status === 'ready';
   return (
-    <div
-      ref={containerRef}
-      className={`flex w-full flex-col items-center justify-center ${className}`}
+    <div ref={containerRef}
+      className={`relative flex w-full flex-col items-center justify-center ${className}`}
+      style={ready ? undefined : { height: 1, overflow: 'hidden', marginBlock: 0 }}
+      aria-hidden={!ready}
     >
-      {label && (
-        <span className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#6E7FA3]">
-          {label}
-        </span>
-      )}
-      <div
-        className="flex items-center justify-center overflow-hidden rounded-xl ring-1 ring-[#1C2640]/80 bg-[#0B0E17]/80 shadow-cardBlue"
-        style={{ width: '100%', maxWidth: unit.width, height: unit.height * scale }}
-      >
-        {visible ? (
-          <iframe
-            title={`Advertisement ${unit.width}x${unit.height}`}
-            srcDoc={srcDoc}
-            width={unit.width}
-            height={unit.height}
-            scrolling="no"
-            loading={immediate ? 'eager' : 'lazy'}
-            onLoad={() => onLoad?.()}
-            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-            style={{ transform: `scale(${scale})`, width: unit.width, height: unit.height, maxWidth: 'none' }}
-            className="block shrink-0 border-0 bg-transparent"
-          />
-        ) : (
-          <div
-            className="h-full w-full bg-[#0B0E17]"
-            aria-hidden="true"
-          />
-        )}
+      {ready && <div className="mb-1.5 flex w-full items-center justify-center gap-3" style={{ maxWidth: unit.width }}>
+        {label && <span className="text-[10px] font-semibold uppercase tracking-widest text-[#6E7FA3]">{label}</span>}
+        {closeable && <button type="button" onClick={() => { setClosed(true); onClose?.(); }}
+          aria-label="Close advertisement"
+          className="ml-auto min-h-[32px] rounded-md border border-slate-500/40 px-2 text-xs font-semibold text-slate-500 hover:underline">
+          Close ×
+        </button>}
+      </div>}
+      <div className="flex items-center justify-center overflow-hidden"
+        style={{ width: '100%', maxWidth: unit.width, height: unit.height * scale, visibility: ready ? 'visible' : 'hidden' }}>
+        {visible && <iframe ref={frameRef}
+          title={`Advertisement ${unit.width}x${unit.height}`}
+          width={unit.width} height={unit.height} scrolling="no"
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          style={{ transform: `scale(${scale})`, width: unit.width, height: unit.height,
+            maxWidth: 'none', colorScheme: 'light dark', background: 'transparent' }}
+          className="block shrink-0 border-0"
+        />}
       </div>
     </div>
   );
@@ -180,8 +218,9 @@ export function AdsterraUnit({
  * - Tablet (640px - 1023px): 468x60 Banner
  * - Mobile (< 640px): 320x50 Mobile Banner
  */
-export function ResponsiveAdBanner({ className = '' }) {
+export function ResponsiveAdBanner({ className = '', closeable = false, placement = 'banner' }) {
   const { adEligibility } = useAuth();
+  const [dismissed, setDismissed] = useState(false);
   const [unitKey, setUnitKey] = useState(() => {
     if (typeof window === 'undefined') return 'leaderboard728x90';
     if (window.innerWidth >= 1024) return 'leaderboard728x90';
@@ -199,11 +238,10 @@ export function ResponsiveAdBanner({ className = '' }) {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  if (!adEligibility?.canShowBannerUnits) return null;
+  if (dismissed || !adEligibility?.canShowBannerUnits) return null;
 
   return (
-    <div className={`my-6 flex w-full justify-center overflow-hidden ${className}`}>
-      <AdsterraUnit key={unitKey} unitKey={unitKey} />
-    </div>
+    <AdsterraUnit key={unitKey} unitKey={unitKey} closeable={closeable} onClose={() => setDismissed(true)}
+      placement={placement} className={`my-6 ${className}`} />
   );
 }
