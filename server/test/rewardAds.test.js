@@ -46,14 +46,14 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
   }));
   const coins = require('../routes/coinRoutes');
   const admin = require('../routes/adminRoutes');
-  const call = async (router, method, path, body = {}, params = {}) => {
+  const call = async (router, method, path, body = {}, params = {}, planKey = null) => {
     const route = router.stack.find(l => l.route?.path === path && l.route.methods[method]).route;
     const handler = route.stack.at(-1).handle;
     const res = { code: 200, status(n) { this.code=n; return this; }, json(v) { this.data=v; return this; }, set() {}, cookie() {} };
-    await handler({ account: { role: 'user', id: '000000000000000000000009' }, body, params, headers: {}, protocol: 'https', get: () => 'example.org' }, res);
+    await handler({ account: { role: 'user', id: '000000000000000000000009', hasAdFreeAccess: Boolean(planKey), ...(planKey ? {adFreeSubscription:{status:'active',planId:planKey,expiresAt:new Date(Date.now()+86400000)}} : {}) }, body, params, headers: {}, protocol: 'https', get: () => 'example.org' }, res);
     return res;
   };
-  const start = index => call(coins, 'post', '/ads/start', { providerIndex: index });
+  const start = (index, planKey) => call(coins, 'post', '/ads/start', { providerIndex: index }, {}, planKey);
   const existing = await start(3);
   assert.equal(existing.code, 201);
   assert.equal(existing.data.watchAdUrl, providers[2].shortUrl);
@@ -74,8 +74,16 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
   assert.equal(sessions[0].status, 'expired');
   assert.equal(sessions[1].tokenHash.length, 64);
   assert.equal(sessions[1].status, 'started');
-  assert.equal((await start(1)).data.watchAdUrl, 'https://arolinks.example/old-1');
-  assert.equal((await start(2)).data.watchAdUrl, 'https://arolinks.example/old-2');
+  // Paid users may intentionally start a reward session, with the same
+  // signed-session flow as a free user (not an automatic coin grant).
+  const baseCombo = await start(1, 'base_combo');
+  assert.equal(baseCombo.code, 201);
+  assert.equal(baseCombo.data.watchAdUrl, 'https://arolinks.example/old-1');
+  const plusCombo = await start(2, 'plus_combo');
+  assert.equal(plusCombo.code, 201);
+  assert.equal(plusCombo.data.watchAdUrl, 'https://arolinks.example/old-2');
+  assert.equal(sessions.find(s=>s.sessionId===baseCombo.data.sessionId).status,'started');
+  assert.equal(sessions.find(s=>s.sessionId===plusCombo.data.sessionId).status,'started');
   const poll = await call(coins, 'get', '/ads/active');
   assert.equal(poll.data.sessionsByProvider[3].activeStepUrl, 'https://arolinks.example/new-third');
   assert.equal(poll.data.sessionsByProvider[3].token, '');

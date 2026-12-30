@@ -811,9 +811,8 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Administrators do not need Silver Coin ad rewards.' });
     }
 
-    if (req.account.hasAdFreeAccess === true) {
-      return res.status(403).json({ error: 'Your Ad-Free plan is active. Watch Ads are not required.' });
-    }
+    // A paid Ad-Free subscription suppresses unsolicited ads, not
+    // voluntary Silver Coin reward sessions. All normal limits and verification apply.
     const config = await getEffectivePaymentConfig({ fresh: true });
     if (!config.adsEnabled) {
       return res.status(503).json({ error: 'Silver Coin ad rewards are currently paused by the Admin.' });
@@ -2010,4 +2009,5 @@ module.exports.createOrder = [requireAuth, createOrder];
 module.exports.verifyPayment = [requireAuth, verifyPayment];
 module.exports.orderStatus = [requireAuth, orderStatus];
 module.exports.razorpayWebhook = razorpayWebhook;
+
 

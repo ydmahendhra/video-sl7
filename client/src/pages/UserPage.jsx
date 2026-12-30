@@ -391,7 +391,7 @@ export default function UserPage() {
                 </div>
               </div>
               <span className="rounded-full border border-slate-300/30 bg-slate-200/15 px-2.5 py-1 text-[10px] font-extrabold text-slate-100">
-                {adEligibility.hasAdFreeAccess ? "Ad-Free" : "+5 Free"}
+                Daily Rewards
               </span>
             </div>
 
@@ -416,7 +416,7 @@ export default function UserPage() {
               disabled={!adEligibility.canShowRewardShortener}
               className="mt-3.5 w-full rounded-xl bg-gradient-to-r from-slate-200 via-white to-slate-200 py-2.5 text-xs font-extrabold text-[#030407] shadow transition hover:brightness-95"
             >
-              {adEligibility.hasAdFreeAccess ? "Ad-Free Active" : "Earn Free Coins Now"}
+              Earn Free Coins Now
             </button>
           </div>
 
@@ -478,7 +478,16 @@ export default function UserPage() {
         <section className="space-y-6">
           {/* Watch Ads & Earn Silver Coins */}
           <div id="silver-coins-section" className="scroll-mt-24">
-            {adEligibility.canShowRewardShortener && <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />}
+            {adEligibility.canShowRewardShortener && (
+              <>
+                {adEligibility.hasAdFreeAccess && (
+                  <p className="mb-3 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300">
+                    Ad-Free is active. Optional reward ads remain available to earn Silver Coins.
+                  </p>
+                )}
+                <WatchAdEarnCard onCoinsEarned={handleAdCoinsEarned} />
+              </>
+            )}
           </div>
 
           {/* Buy Gold Coins directly inside User Panel */}
@@ -738,5 +747,6 @@ export default function UserPage() {
     </main>
   );
 }
+
 
 

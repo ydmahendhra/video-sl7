@@ -28,7 +28,9 @@ export function computeAdEligibility({ account, authLoading, adConfig }) {
     canShowSocialBar: canShowGeneralAds && adConfig?.socialBarEnabled !== false,
     canShowPopunder: canShowGeneralAds && popunderEnabled,
     canShowNativeBelowPlayer: canShowGeneralAds && nativeBannerBelowPlayer,
-    canShowRewardShortener: subscriptionStatusResolved && Boolean(account?.id) && !hasAdFreeAccess,
+    // Opt-in Silver Coin rewards are separate from automatic advertising.
+    canShowRewardShortener: subscriptionStatusResolved && Boolean(account?.id),
   };
 }
+
 
