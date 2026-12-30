@@ -87,8 +87,8 @@ function TopViewsCarousel({ items, period }) {
         nearestDistance = distance;
       }
       const depth = Math.min(distance, 2.5);
-      card.style.setProperty('--dt-top-rotate', `${Math.max(-38, Math.min(38, -delta * 23))}deg`);
-      card.style.setProperty('--dt-top-scale', String(1 - depth * .085));
+      card.style.setProperty('--dt-top-rotate', `${Math.max(-27, Math.min(27, -delta * 15))}deg`);
+      card.style.setProperty('--dt-top-scale', String(1 - depth * .05));
       card.style.setProperty('--dt-top-lift', `${Math.min(16, depth * 7)}px`);
       card.style.setProperty('--dt-top-dim', String(1 - depth * .10));
       card.style.zIndex = String(10 - Math.round(depth * 2));
