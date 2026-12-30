@@ -896,23 +896,6 @@ html.dark .dt-site-shell main :is(h1,h2,h3,h4,p) {
 }
 
 
-/* Continue Watching: a single down arrow advances to the next content section. */
-.dt-home-next-section {
-  display: grid; place-items: center; width: 44px; height: 44px; margin: 18px auto 0;
-  border-radius: 50%; border: 1px solid rgba(147,197,253,.48);
-  background: rgba(15,23,42,.55); color: #dbeafe;
-  box-shadow: 0 4px 18px rgba(59,130,246,.18);
-  transition: background .2s ease, transform .2s ease, border-color .2s ease;
-}
-.dt-home-next-section:hover { transform: translateY(2px); background: rgba(29,78,216,.36); border-color: #93c5fd; }
-.dt-home-next-section:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
-html.light .dt-home-next-section { background: rgba(255,255,255,.65); color: #174d76; border-color: rgba(23,77,118,.28); }
-html.light .dt-home-next-section:hover { background: rgba(207,235,255,.85); }
-@media (prefers-reduced-motion: reduce) {
-  .dt-home-next-section { transition: none; }
-  .dt-home-next-section:hover { transform: none; }
-}
-
 /* Top Views: native horizontal scroll, perspective cover-flow, no arrow buttons. */
 .dt-top-views-carousel {
   --dt-top-card: clamp(156px, 53vw, 236px);
