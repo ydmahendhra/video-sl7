@@ -643,3 +643,12 @@ html.light .dt-bottom-nav-indicator { background: #cfe0f7; }
   .dt-bottom-nav-indicator { transition: none; }
   .dt-bottom-nav-link[aria-current="page"] .dt-bottom-nav-icon { animation: none; }
 }
+
+
+/* Keep the full-screen popunder click layer out of site navigation.
+   The provider still runs on eligible pages; only its hit area is bounded.
+   Scope this to the observed popunder anchor, not normal ads or site dialogs. */
+body > div:has(> a#lkpot),
+body > div:has(> a[href*="8ece25e984bc376f715160c82f482e47"]) {
+  clip-path: inset(80px 0 calc(100px + env(safe-area-inset-bottom, 0px)) 0) !important;
+}
