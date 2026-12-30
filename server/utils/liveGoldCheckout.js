@@ -162,6 +162,7 @@ async function complete(order, link, p) {
 }
 
 async function start(req, res) {
+  if (req.body?.planKey && req.body.planKey !== 'gold_pack' && accessMode() !== 'page') return res.status(403).json({ error: 'Verified hosted checkout unavailable.' });
   if (accessMode() === 'page') {
     const reason = pageReadiness(process.env, req.account);
     if (reason) {
@@ -296,15 +297,16 @@ async function inspectPagePayment(req, res) {
     }
     const o = await gateway('orders/' + p.order_id, c);
     if (o.id !== p.order_id) return res.status(409).json({ error: 'Payment/order mismatch.' });
+    const plan = page.planForAmount(p.amount);
     return res.json({
-      exactCapturedAmount: p.status === 'captured' && p.captured === true &&
-        p.amount === AMOUNT && p.currency === 'INR' && p.amount_refunded === 0 &&
-        o.status === 'paid' && o.amount === AMOUNT && o.amount_paid === AMOUNT &&
+      exactCapturedAmount: Boolean(plan) && p.status === 'captured' && p.captured === true &&
+        p.currency === 'INR' && p.amount_refunded === 0 &&
+        o.status === 'paid' && o.amount === p.amount && o.amount_paid === p.amount &&
         o.amount_due === 0 && o.currency === 'INR',
       paymentPageIdPresent: Boolean(p.payment_page_id),
       orderPageIdPresent: Boolean(o.payment_page_id),
-      expectedPageIdMatched: [p.payment_page_id, o.payment_page_id].some(v => v === page.PAGE_ID) &&
-        [p.payment_page_id, o.payment_page_id].filter(Boolean).every(v => v === page.PAGE_ID),
+      expectedPageIdMatched: [p.payment_page_id, o.payment_page_id].some(v => v === plan?.pageId) &&
+        [p.payment_page_id, o.payment_page_id].filter(Boolean).every(v => v === plan?.pageId),
       validWebsiteReferencePresent: Boolean(page.reference(p, o)),
     });
   } catch { return res.status(503).json({ error: 'Razorpay live payment lookup failed.' }); }
@@ -323,3 +325,4 @@ async function reconcilePagePayment(req, res) {
 }
 
 module.exports = { recoverPagePayment, reconcilePagePayment, PROVIDER, accessMode, pageReadiness, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };
+

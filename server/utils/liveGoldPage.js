@@ -2,16 +2,18 @@
 // email, redirect query, or a payment screenshot, binds capture to a wallet.
 const crypto = require('crypto');
 const { getUserModels } = require('../models/userModels');
-const { creditUserCoins } = require('./coinService');
+const { creditUserCoins, activateAdFreeSubscription } = require('./coinService');
 const { connectDatabases } = require('../config/db');
 const PAGE_ID = 'pl_UHuBupX74Aonba';
-const PAGE_URL = 'https://pages.razorpay.com/' + PAGE_ID + '/view';
 const PROVIDER = 'razorpay_live_test'; // same existing wallet/payment safeguards
-const PREFIX = 'LIVE29P-';
 const FIELD = 'order_reference';
-const AMOUNT = 2900;
-const GOLD = 50;
-const isRef = v => typeof v === 'string' && /^LIVE29P-[a-f0-9]{48}$/.test(v);
+const PLANS = Object.freeze({
+  gold_pack: Object.freeze({ pageId: PAGE_ID, prefix: 'LIVE29P-', amount: 29, gold: 50, silver: 0, bonusGold: 2, days: 0, name: '50 Gold Coins' }),
+  base_combo: Object.freeze({ pageId: 'pl_UI6bkpAwt5UtNM', prefix: 'LIVE69P-', amount: 69, gold: 65, silver: 150, bonusGold: 0, days: 30, name: 'Base Combo' }),
+});
+const isRef = v => typeof v === 'string' && /^LIVE(?:29|69)P-[a-f0-9]{48}$/.test(v);
+const planForRef = v => isRef(v) ? Object.values(PLANS).find(plan => v.startsWith(plan.prefix)) : null;
+const planForAmount = v => Object.values(PLANS).find(plan => plan.amount * 100 === v);
 const isPaymentId = v => typeof v === 'string' && /^pay_[A-Za-z0-9]+$/.test(v);
 const isOrderId = v => typeof v === 'string' && /^order_[A-Za-z0-9]+$/.test(v);
 const isUser = a => a?.role === 'user' && /^[a-f0-9]{24}$/i.test(String(a.id));
@@ -19,16 +21,17 @@ const active = (c, a, env = process.env) => Boolean(c?.enabled && c.access === '
   String(env.RAZORPAY_LIVE_PAGE_READY || '').trim().toLowerCase() === 'true' && isUser(a));
 function checkoutUrl(ref) {
   if (!isRef(ref)) throw Error('Invalid reference');
-  const url = new URL(PAGE_URL);
+  const url = new URL('https://pages.razorpay.com/' + planForRef(ref).pageId + '/view');
   url.searchParams.set(FIELD, ref);
   return url.href;
 }
 function matchesOrder(o) {
-  return Boolean(o && isUser({ role: 'user', id: o.userId }) && isRef(o.orderId) &&
+  const plan = planForRef(o?.orderId);
+  return Boolean(plan && isUser({ role: 'user', id: o.userId }) &&
     o.gatewayProvider === PROVIDER && o.paymentMethod === PROVIDER &&
     o.transactionRef === o.orderId && o.paymentSessionId === o.orderId &&
-    o.amount === 29 && o.currency === 'INR' && o.goldCoins === GOLD &&
-    o.silverCoins === 0 && o.adFree === false);
+    o.amount === plan.amount && o.currency === 'INR' && o.goldCoins === plan.gold &&
+    o.silverCoins === plan.silver && o.adFree === Boolean(plan.days) && (!plan.days || o.adFreeDays === plan.days));
 }
 // Only use the designated field, never infer user identity from contact details.
 function reference(p, order) {
@@ -41,15 +44,16 @@ function captureMatches(p, gatewayOrder, purchase, eventPaymentId) {
   // captured payment to the high-entropy reference in the immutable local
   // checkout reservation, including its canonical hosted-page URL.
   const pages = [p?.payment_page_id, gatewayOrder?.payment_page_id].filter(v => v !== undefined && v !== null && v !== '');
+  const plan = planForRef(purchase?.orderId);
   return Boolean(matchesOrder(purchase) && purchase.checkoutUrl === checkoutUrl(purchase.orderId) &&
-    pages.every(v => v === PAGE_ID) &&
+    pages.every(v => v === plan.pageId) &&
     reference(p, gatewayOrder) === purchase.orderId && isPaymentId(p?.id) && p.id === eventPaymentId &&
     isOrderId(p.order_id) && gatewayOrder?.id === p.order_id &&
     (!purchase.gatewayOrderId || purchase.gatewayOrderId === gatewayOrder.id) &&
-    p.status === 'captured' && p.captured === true && p.amount === AMOUNT &&
+    p.status === 'captured' && p.captured === true && p.amount === plan.amount * 100 &&
     p.currency === 'INR' && p.amount_refunded === 0 &&
-    gatewayOrder.status === 'paid' && gatewayOrder.amount === AMOUNT &&
-    gatewayOrder.amount_paid === AMOUNT && gatewayOrder.amount_due === 0 && gatewayOrder.currency === 'INR' &&
+    gatewayOrder.status === 'paid' && gatewayOrder.amount === plan.amount * 100 &&
+    gatewayOrder.amount_paid === plan.amount * 100 && gatewayOrder.amount_due === 0 && gatewayOrder.currency === 'INR' &&
     Number.isSafeInteger(p.created_at) && p.created_at >= Math.floor(new Date(purchase.createdAt).getTime() / 1000));
 }
 async function status(req, res, c) {
@@ -58,7 +62,7 @@ async function status(req, res, c) {
   try {
     const { CoinPurchase } = getUserModels();
     const order = await CoinPurchase.findOne({ userId: String(req.account.id), gatewayProvider: PROVIDER,
-      orderId: /^LIVE29P-/ }).sort({ createdAt: -1, _id: -1 }).lean();
+      orderId: /^LIVE(?:29|69)P-/ }).sort({ createdAt: -1, _id: -1 }).lean();
     return res.json({ eligible: true, page: true, repeatable: true, status: order?.status || 'available' });
   } catch { return res.status(503).json({ error: 'Unable to check payment.' }); }
 }
@@ -68,14 +72,15 @@ async function status(req, res, c) {
 const RECOVERY_PAGE_SIZE = 20;
 const RECOVERY_WINDOW_MS = 7 * 86400000;
 const pendingFilter = () => ({
-  gatewayProvider: PROVIDER, orderId: /^LIVE29P-/, status: { $in: ['pending', 'processing', 'expired'] },
+  gatewayProvider: PROVIDER, orderId: /^LIVE(?:29|69)P-/, status: { $in: ['pending', 'processing', 'expired'] },
   gatewayPaymentId: '', createdAt: { $gte: new Date(Date.now() - RECOVERY_WINDOW_MS) },
 });
 function possibleCapture(p) {
-  return Boolean(isPaymentId(p?.id) && isOrderId(p.order_id) && p.status === 'captured' &&
-    p.captured === true && p.amount === AMOUNT && p.currency === 'INR' &&
+  const plan = planForAmount(p?.amount);
+  return Boolean(plan && isPaymentId(p?.id) && isOrderId(p.order_id) && p.status === 'captured' &&
+    p.captured === true && p.amount === plan.amount * 100 && p.currency === 'INR' &&
     p.amount_refunded === 0 && Number.isSafeInteger(p.created_at) &&
-    (!p.payment_page_id || p.payment_page_id === PAGE_ID));
+    (!p.payment_page_id || p.payment_page_id === plan.pageId));
 }
 async function recoverCandidate(p, c, gateway, CoinPurchase, signal) {
   if (!possibleCapture(p)) return;
@@ -157,34 +162,50 @@ async function recoverPending(req, res, c, gateway) {
 async function start(req, res, c) {
   res.set('Cache-Control', 'private, no-store');
   if (!active(c, req.account)) return res.status(403).json({ error: 'Verified Payment Page is not enabled. Please do not pay yet.' });
-  const ref = PREFIX + crypto.randomBytes(24).toString('hex');
+  const key = req.body?.planKey ?? 'gold_pack';
+  const plan = Object.hasOwn(PLANS, key) ? PLANS[key] : null;
+  if (!plan) return res.status(400).json({ error: 'Invalid hosted payment plan.' });
+  const ref = plan.prefix + crypto.randomBytes(24).toString('hex');
   try {
     const { CoinPurchase } = getUserModels();
     const url = checkoutUrl(ref);
     await CoinPurchase.create({ userId: String(req.account.id), orderId: ref, transactionRef: ref,
-      paymentSessionId: ref, packageName: '50 Gold Coins', gatewayProvider: PROVIDER,
-      paymentMethod: PROVIDER, amount: 29, currency: 'INR', coins: GOLD, goldCoins: GOLD,
-      silverCoins: 0, bonusGold: 2, adFree: false, adFreeDays: 0, status: 'pending',
+      paymentSessionId: ref, packageName: plan.name, gatewayProvider: PROVIDER,
+      paymentMethod: PROVIDER, amount: plan.amount, currency: 'INR', coins: plan.gold, goldCoins: plan.gold,
+      silverCoins: plan.silver, bonusGold: plan.bonusGold, bonusSilver: 0, adFree: Boolean(plan.days), adFreeDays: plan.days, status: 'pending',
       expiresAt: new Date(Date.now() + 86400000), checkoutUrl: url });
     return res.json({ checkoutUrl: url, orderId: ref, page: true, status: 'pending', repeatable: true });
   } catch { return res.status(503).json({ error: 'Unable to prepare payment. Please retry.' }); }
 }
 async function complete(purchase, p) {
+  const plan = planForRef(purchase.orderId);
+  if (!plan || !matchesOrder(purchase)) return false;
   const { CoinPurchase } = getUserModels();
   return CoinPurchase.db.transaction(async session => {
     const updated = await CoinPurchase.findOneAndUpdate({
       _id: purchase._id, userId: purchase.userId, orderId: purchase.orderId,
       transactionRef: purchase.orderId, paymentSessionId: purchase.orderId,
-      gatewayProvider: PROVIDER, paymentMethod: PROVIDER, amount: 29, currency: 'INR',
-      goldCoins: GOLD, silverCoins: 0, adFree: false, gatewayPaymentId: '',
+      gatewayProvider: PROVIDER, paymentMethod: PROVIDER, amount: plan.amount, currency: 'INR',
+      goldCoins: plan.gold, silverCoins: plan.silver, adFree: Boolean(plan.days), adFreeDays: plan.days, gatewayPaymentId: '',
       gatewayOrderId: { $in: ['', p.order_id] }, status: { $in: ['pending', 'processing', 'expired'] },
       'refunds.paymentId': { $ne: p.id },
     }, { $set: { status: 'completed', gatewayOrderId: p.order_id, gatewayPaymentId: p.id, completedAt: new Date() } },
     { new: true, session });
     if (!updated) return false;
-    const result = await creditUserCoins({ session, userId: updated.userId, coinType: 'gold', coins: GOLD,
-      type: 'purchase', description: 'Purchased 50 Gold Coins (₹29)', purchaseId: updated._id });
+    const result = await creditUserCoins({ session, userId: updated.userId, coinType: 'gold', coins: plan.gold,
+      type: 'purchase', description: 'Purchased ' + plan.name + ' (₹' + plan.amount + ')', purchaseId: updated._id });
     if (!result?.user) throw Error('Gold credit failed');
+    if (plan.silver) {
+      const silver = await creditUserCoins({ session, userId: updated.userId, coinType: 'silver', coins: plan.silver,
+        type: 'purchase', description: 'Purchased ' + plan.name + ' (Silver Coins)', purchaseId: updated._id });
+      if (!silver?.user) throw Error('Silver credit failed');
+    }
+    if (plan.days) {
+      const subscription = await activateAdFreeSubscription({ session, userId: updated.userId, planId: 'base_combo',
+        planName: plan.name, amount: plan.amount, goldCoins: plan.gold, silverCoins: plan.silver,
+        bonusGold: plan.bonusGold, adFreeDays: plan.days, purchaseId: updated._id });
+      if (!subscription?.user) throw Error('Ad-Free activation failed');
+    }
     return true;
   });
 }
@@ -231,13 +252,14 @@ async function handleVerifiedEvent(event, res, c, gateway) {
   const order = event.payload?.order?.entity;
   const ref = reference(p, order);
   const claimedPages = [p?.payment_page_id, order?.payment_page_id].filter(v => v !== undefined && v !== null && v !== '');
-  const relevant = Boolean(ref || claimedPages.includes(PAGE_ID));
-  if (!isPaymentId(p?.id) || !isOrderId(p.order_id) || p.amount !== AMOUNT ||
+  const relevant = Boolean(ref || claimedPages.some(id => Object.values(PLANS).some(plan => plan.pageId === id)));
+  const plan = planForAmount(p?.amount);
+  if (!isPaymentId(p?.id) || !isOrderId(p.order_id) || !plan ||
       p.currency !== 'INR' || p.status !== 'captured' || p.captured !== true) {
     return relevant ? res.status(409).json({ error: 'Payment capture mismatch.' })
       : res.json({ received: true, ignored: true });
   }
-  if (claimedPages.some(v => v !== PAGE_ID)) {
+  if (claimedPages.some(v => v !== plan.pageId)) {
     return relevant ? res.status(409).json({ error: 'Payment page mismatch.' })
       : res.json({ received: true, ignored: true });
   }
@@ -256,4 +278,5 @@ async function handleVerifiedEvent(event, res, c, gateway) {
   }
   return settleVerifiedCapture(actual, actualOrder, actualRef, p.id, res);
 }
-module.exports = { PAGE_ID, FIELD, active, checkoutUrl, matchesOrder, captureMatches, reference, status, start, handleVerifiedEvent, reconcile, recoverPending };
+module.exports = { PAGE_ID, PLANS, planForAmount, FIELD, active, checkoutUrl, matchesOrder, captureMatches, reference, status, start, handleVerifiedEvent, reconcile, recoverPending };
+

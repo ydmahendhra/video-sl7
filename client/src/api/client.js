@@ -255,8 +255,8 @@ export const api = {
     return request('/coins/live-gold-test/recover', { method: 'POST', body: '{}' });
   },
 
-  startLiveGoldTest() {
-    return request('/coins/live-gold-test/start', { method: 'POST', body: '{}' });
+  startLiveGoldTest(planKey = 'gold_pack') {
+    return request('/coins/live-gold-test/start', { method: 'POST', body: JSON.stringify({ planKey }) });
   },
 
   getPaymentConfig() {
@@ -925,3 +925,4 @@ export const api = {
     return request(`/admin/staff/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 };
+

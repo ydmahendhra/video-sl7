@@ -10,7 +10,7 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
     RAZORPAY_LIVE_TEST_KEY_SECRET: 'key', RAZORPAY_LIVE_TEST_WEBHOOK_SECRET: 'hook', RAZORPAY_WEBHOOK_SECRET: 'other' };
   t.after(() => { process.env = env; });
   const users = ['123456789012345678901234','223456789012345678901234','323456789012345678901234'];
-  const orders = new Map(), actual = new Map(), balances = new Map(users.map(id=>[id,{ goldBalance:0, coinBalance:0, totalGoldPurchased:0 }])), ledger=[];
+  const orders = new Map(), actual = new Map(), balances = new Map(users.map(id=>[id,{ goldBalance:0, coinBalance:0, totalGoldPurchased:0 }])), ledger=[], subscriptions=[];
   const session = {};
   const matches = (o, q) => Object.entries(q).every(([k,v]) => k === 'refunds.paymentId' ? true :
     v instanceof RegExp ? v.test(o[k]) : v?.$in ? v.$in.includes(o[k]) : v?.$gte ? o[k] >= v.$gte : o[k] === v);
@@ -37,7 +37,8 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   };
   t.mock.method(require('../models/userModels'),'getUserModels',()=>({CoinPurchase:Purchase,
     User:{findById:id=>({select(){return this;},session(){return this;},lean:async()=>balances.get(id)}),
-      findByIdAndUpdate:async(id,{$inc},opts)=>{assert.equal(opts.session,session);const u=balances.get(id);for(const [k,v] of Object.entries($inc))u[k]=(u[k]||0)+v;return u;}},
+      findByIdAndUpdate:async(id,{$inc,$set},opts)=>{assert.equal(opts.session,session);const u=balances.get(id);for(const [k,v] of Object.entries($inc||{}))u[k]=(u[k]||0)+v;Object.assign(u,$set||{});return u;}},
+    Subscription:{create:async(rows,opts)=>{assert.equal(opts.session,session);subscriptions.push(...rows);return rows;}},
     CoinTransaction:{create:async(rows,opts)=>{assert.equal(opts.session,session);ledger.push(...rows);return rows;}}
   }));
   t.mock.method(require('../config/db'),'connectDatabases',async()=>{});
@@ -45,7 +46,7 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   const service=require('../utils/liveGoldCheckout');
   const page=require('../utils/liveGoldPage');
   const response=()=>({code:200,set(){},status(n){this.code=n;return this;},json(body){this.body=body;return this;}});
-  const start=async(id)=>{const res=response();await service.start({account:id?{id,role:'user'}:undefined,body:{userId:users[2],amount:1}},res);return res;};
+  const start=async(id,planKey='gold_pack')=>{const res=response();await service.start({account:id?{id,role:'user'}:undefined,body:{userId:users[2],amount:1,planKey}},res);return res;};
   assert.equal((await start()).code,403);
   process.env.RAZORPAY_LIVE_PAGE_READY='false';
   assert.equal((await start(users[0])).code,403);
@@ -64,7 +65,7 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_WEBHOOK_SECRET:'other'},{id:users[0],role:'user'}),'webhook-secrets-identical');
   assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_KEY_ID:'rzp_test_mock'},{id:users[0],role:'user'}),'live-key-id');
   assert.equal(service.pageReadiness({...process.env,RAZORPAY_LIVE_TEST_ACCOUNT_ID:'page'},{id:users[0],role:'user'}),'merchant-account-id');
-  const checkouts=await Promise.all([...users,users[0]].map(start));
+  const checkouts=await Promise.all([...users,users[0]].map(id=>start(id)));
   assert.equal(orders.size,4);
   assert.equal(new Set(checkouts.map(r=>r.body.orderId)).size,4);
   checkouts.forEach((r,i)=>{assert.equal(r.code,200);const url=new URL(r.body.checkoutUrl);assert.equal(url.pathname,'/'+page.PAGE_ID+'/view');assert.equal(url.searchParams.get(page.FIELD),r.body.orderId);assert.equal(orders.get(r.body.orderId).userId,users[i%3]);});
@@ -146,4 +147,39 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   const retry=response();await service.recoverPagePayment(request(users[2]),retry);
   assert.equal(retry.body.pending,false);assert.equal(listCalls,2);assert.equal(ledger.length,7);
   assert.equal(balances.get(users[2]).goldBalance,100);
+  // ₹69 page: unique reference, exact capture and credits for the buyer only.
+  const combo=await start(users[1],'base_combo');
+  assert.equal(combo.code,200);
+  assert.match(combo.body.orderId,/^LIVE69P-[a-f0-9]{48}$/);
+  const comboUrl=new URL(combo.body.checkoutUrl);
+  assert.equal(comboUrl.pathname,'/pl_UI6bkpAwt5UtNM/view');
+  assert.equal(comboUrl.searchParams.get('order_reference'),combo.body.orderId);
+  const cp={id:'pay_combo',order_id:'order_combo',amount:6900,currency:'INR',status:'captured',captured:true,amount_refunded:0,created_at:Math.floor(Date.now()/1000),payment_page_id:'pl_UI6bkpAwt5UtNM',notes:{order_reference:combo.body.orderId}};
+  const co={id:cp.order_id,amount:6900,amount_paid:6900,amount_due:0,currency:'INR',status:'paid',notes:{order_reference:combo.body.orderId}};
+  actual.set(cp.id,cp); actual.set(co.id,co);
+  const event={event:'payment.captured',account_id:'acc_mock',payload:{payment:{entity:structuredClone(cp)},order:{entity:structuredClone(co)}}};
+  assert.equal(page.captureMatches({...cp,amount:2900},co,orders.get(combo.body.orderId),cp.id),false);
+  assert.equal(page.captureMatches({...cp,payment_page_id:page.PAGE_ID},co,orders.get(combo.body.orderId),cp.id),false);
+  assert.equal((await send(event)).body.completed,true);
+  assert.equal((await send(event)).body.completed,true);
+  assert.equal(balances.get(users[1]).goldBalance,165);
+  assert.equal(balances.get(users[1]).silverBalance,150);
+  assert.equal(balances.get(users[1]).adFreeSubscription.status,'active');
+  assert.equal(subscriptions.length,1);
+  assert.equal(subscriptions[0].adFreeDays,30);
+  assert.equal(ledger.length,9);
+  assert.equal(balances.get(users[0]).goldBalance,150);
+  assert.equal(balances.get(users[2]).goldBalance,100);
+  const combo2=await start(users[2],'base_combo');
+  const cp2={...cp,id:'pay_combo2',order_id:'order_combo2',notes:{order_reference:combo2.body.orderId}};
+  const co2={...co,id:cp2.order_id,notes:{order_reference:combo2.body.orderId}};
+  actual.set(co2.id,co2); listItems=[cp2]; leaseDoc.nextAt=new Date(0);
+  const comboRecovery=response();await service.recoverPagePayment(request(users[2]),comboRecovery);
+  assert.equal(comboRecovery.body.pending,false);
+  assert.equal(balances.get(users[2]).goldBalance,165);
+  assert.equal(balances.get(users[2]).silverBalance,150);
+  assert.equal(subscriptions.length,2);
+  assert.equal((await start(users[1],'plus_combo')).code,400);
+
 });
+
