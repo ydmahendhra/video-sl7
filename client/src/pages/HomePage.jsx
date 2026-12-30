@@ -9,6 +9,7 @@ import DonghuaCard from '../components/DonghuaCard';
 import EmptyState from '../components/EmptyState';
 import { SkeletonGrid } from '../components/SkeletonCard';
 import { AdsterraUnit, ResponsiveAdBanner } from '../components/AdsterraSlot';
+import { useCarouselTouch } from '../components/useCarouselTouch';
 
 const SectionHeader = memo(function SectionHeader({
   icon: Icon,
@@ -87,8 +88,9 @@ function TopViewsCarousel({items,period}) {
     targetRef.current=to;
     if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<.002){write(to);return;}
     const start=performance.now();
+    const duration=window.matchMedia?.('(pointer: coarse), (max-width: 767px)').matches?340:820;
     const tick=now=>{
-      const t=topClamp((now-start)/820,0,1);
+      const t=topClamp((now-start)/duration,0,1);
       write(from+(to-from)*(1-Math.pow(1-t,3)));
       if(t<1)frame.current=requestAnimationFrame(tick);
       else {frame.current=0;write(to);}
@@ -126,8 +128,9 @@ function TopViewsCarousel({items,period}) {
     return()=>el.removeEventListener('wheel',onWheel);
   },[total,animateTo,stop,write]);
 
+  useCarouselTouch({stage:viewport,total,positionRef,targetRef,stop,write,animateTo,suppressClick,setDragging,cardSelector:'.dt-top-view-slot'});
   const onDown=e=>{
-    if(total<=1||!e.isPrimary||e.button!==0)return;
+    if(e.pointerType==='touch'||total<=1||!e.isPrimary||e.button!==0)return;
     clearTimeout(wheelTimer.current);stop();targetRef.current=Math.round(positionRef.current);
     const unit=(viewport.current?.querySelector('.dt-top-view-slot')?.offsetWidth||280)*.90;
     drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,start:positionRef.current,lastX:e.clientX,lastT:performance.now(),velocity:0,unit,moved:false};
@@ -158,10 +161,13 @@ function TopViewsCarousel({items,period}) {
     setDragging(false);suppressClick.current=Date.now()+350;
     if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
     const v=performance.now()-d.lastT<100&&e.type==='pointerup'?d.velocity:0;
-    animateTo(Math.round(positionRef.current+topClamp(-v*200/d.unit,-1.5,1.5)));
+    let next=Math.round(positionRef.current+topClamp(-v*200/d.unit,-1.5,1.5));
+    if(e.type==='pointerup'&&Math.abs(d.lastX-d.x)>=24&&next===Math.round(d.start))next+=d.lastX<d.x?1:-1;
+    animateTo(next);
   };
   // Each title owns exactly one card. Recycle its position, never clone the title.
   // An even-numbered ring gets a slight offset so all four cards can be seen at rest.
+  const compact=typeof window!=='undefined'&&window.matchMedia?.('(pointer: coarse), (max-width: 767px)').matches;
   const ringLow=-total/2+(total%2===0?.25:0);
   const slots=items.map((_,idx)=>total>2
     ?idx+Math.ceil((position+ringLow-idx)/total)*total
@@ -202,7 +208,7 @@ function TopViewsCarousel({items,period}) {
                 onClick={e=>{if(!active&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();animateTo(slot);}}}>
                 <div className="dt-top-view-poster">
                   <img className="dt-top-view-image" src={src} alt={entry.title} loading={d<=2?'eager':'lazy'} decoding="async" onError={handleImageFallback} draggable={false} />
-                  <img className="dt-top-view-frost" src={src} alt="" aria-hidden="true" loading={d<=2?'eager':'lazy'} decoding="async" onError={handleImageFallback} draggable={false} />
+                  {!compact&&<img className="dt-top-view-frost" src={src} alt="" aria-hidden="true" loading={d<=2?'eager':'lazy'} decoding="async" onError={handleImageFallback} draggable={false} />}
                   <div className="dt-top-view-shade" aria-hidden="true" />
                   <span className="dt-top-view-rank">#{idx+1}</span>
                   <div className="dt-top-view-info">
