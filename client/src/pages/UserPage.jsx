@@ -18,6 +18,7 @@ import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import { ResponsiveAdBanner } from '../components/AdsterraSlot';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 import { orderPlans, planCardClass, planIncludesAdFree } from '../utils/planPresentation';
+import { isHostedPlus, verifiedHostedCheckoutUrl } from '../utils/hostedPayment';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -125,11 +126,7 @@ export default function UserPage() {
     setPaymentMessage('');
     try {
       const order = await api.startLiveGoldTest(planKey);
-      if (order.demo || !order.page || !order.orderId || !order.checkoutUrl) throw Error('Verified checkout is not available yet.');
-      const url = new URL(order.checkoutUrl);
-      if (url.protocol !== 'https:' || url.hostname !== 'pages.razorpay.com' || url.pathname !== (planKey === 'base_combo' ? '/pl_UI6bkpAwt5UtNM/view' : '/pl_UHuBupX74Aonba/view') || url.searchParams.get('order_reference') !== order.orderId
-        || url.username || url.password || url.port) throw Error('Invalid checkout destination.');
-      window.location.assign(url.href);
+      window.location.assign(verifiedHostedCheckoutUrl(planKey, order));
     } catch (err) {
       setPaymentMessage(err.message || 'Unable to prepare checkout.');
       setPaymentBusy(false);
@@ -515,7 +512,7 @@ export default function UserPage() {
             </div>
 
             <p className="mt-4 rounded-lg border border-amber-400/30 bg-[#111624] p-3 text-xs text-amber-200">
-              {paymentMessage || (paymentReady ? 'All packages credit coins only after verified payment. Combo plans include 30 days Ad-Free.' : '₹29 and ₹69 hosted checkout are temporarily unavailable. ₹99 uses secure order checkout.')}
+              {paymentMessage || (paymentReady ? 'All packages credit coins only after verified payment. Combo plans include 30 days Ad-Free.' : 'Hosted checkout is temporarily unavailable. Please try again later.')}
             </p>
             {packages.length === 0 ? (
               <p className="mt-4 text-xs text-[#8496B8]">
@@ -526,6 +523,7 @@ export default function UserPage() {
                 {packages.map((pkg) => {
                   const isLive29 = Number(pkg.priceInr) === 29;
                   const isLive69 = Number(pkg.priceInr) === 69 && Number(pkg.goldCoins ?? pkg.coins) === 65 && Number(pkg.silverCoins) === 150 && pkg.adFree && Number(pkg.adFreeDays) === 30;
+                  const isLive99 = isHostedPlus(pkg);
                   const displayPrice = `₹${Number(pkg.priceInr).toLocaleString()}`;
                   const bonus = Number(pkg.bonusCoins) || 0;
                   const base = Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, pkg.coins - bonus);
@@ -682,8 +680,8 @@ export default function UserPage() {
                           isLight ? 'border-[#E2E8F0]' : 'border-white/10'
                         }`}
                       >
-                        {isLive29 || isLive69 ? (
-                          <button type="button" onClick={() => handleGoldPurchase(isLive69 ? 'base_combo' : 'gold_pack')} disabled={paymentBusy || !paymentReady}
+                        {isLive29 || isLive69 || isLive99 ? (
+                          <button type="button" onClick={() => handleGoldPurchase(isLive99 ? 'plus_combo' : isLive69 ? 'base_combo' : 'gold_pack')} disabled={paymentBusy || !paymentReady}
                             className="block w-full rounded-xl bg-amber-400 px-4 py-2.5 text-center text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-60">{paymentBusy ? 'Preparing...' : 'Buy Now'}</button>
                         ) : hasAdFree ? (
                           <button type="button" onClick={() => handleComboPurchase(pkg)} disabled={paymentBusy}

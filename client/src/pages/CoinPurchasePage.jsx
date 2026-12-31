@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 import { orderPlans, planCardClass, planIncludesAdFree } from '../utils/planPresentation';
+import { isHostedPlus, verifiedHostedCheckoutUrl } from '../utils/hostedPayment';
 
 function detectDefaultCountry() {
   try {
@@ -36,6 +37,7 @@ export default function CoinPurchasePage() {
 
   const [packages, setPackages] = useState([]);
   const [paymentConfig, setPaymentConfig] = useState(null);
+  const [hostedReady, setHostedReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedPkg, setSelectedPkg] = useState(null);
   const [paymentCountry, setPaymentCountry] = useState(() => detectDefaultCountry());
@@ -79,6 +81,17 @@ export default function CoinPurchasePage() {
     };
   }, []);
 
+  useEffect(() => {
+    let ignore = false;
+    setHostedReady(false);
+    if (account?.role === 'user') {
+      api.getLiveGoldTest()
+        .then(status => { if (!ignore) setHostedReady(Boolean(status.eligible && status.page && status.repeatable && !status.demo)); })
+        .catch(() => {});
+    }
+    return () => { ignore = true; };
+  }, [account?.id, account?.role]);
+
   const sriLankaCurrency = paymentConfig?.sriLankaCurrency === 'LKR' ? 'LKR' : 'USD';
 
   function formatPkgPrice(pkg) {
@@ -117,6 +130,11 @@ export default function CoinPurchasePage() {
     setError('');
     setSuccessBanner('');
     try {
+      if (paymentCountry === 'IN' && isHostedPlus(pkg)) {
+        const order = await api.startLiveGoldTest('plus_combo');
+        window.location.assign(verifiedHostedCheckoutUrl('plus_combo', order));
+        return;
+      }
       const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
       setCheckoutData(res);
     } catch (err) {
@@ -603,7 +621,7 @@ export default function CoinPurchasePage() {
                       Secure Online Payment
                     </span>
                     <span className="rounded bg-[#1558C9]/20 px-2 py-0.5 text-[10px] text-[#6DA2FF]">
-                      {paymentConfig?.razorpayConfigured && paymentConfig.indiaEnabled ? 'Ready' : 'Unavailable'}
+                      {(paymentCountry === 'IN' && isHostedPlus(selectedPkg) ? hostedReady : paymentConfig?.razorpayConfigured && paymentConfig.indiaEnabled) ? 'Ready' : 'Unavailable'}
                     </span>
                   </div>
                 </div>

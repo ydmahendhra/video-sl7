@@ -179,7 +179,60 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   assert.equal(balances.get(users[2]).goldBalance,165);
   assert.equal(balances.get(users[2]).silverBalance,150);
   assert.equal(subscriptions.length,2);
-  assert.equal((await start(users[1],'plus_combo')).code,400);
+  // ₹99 Plus Combo: verified page, exact totals including bonuses,
+  // one subscription and no duplicate credit on signed webhook replay.
+  const plus=await start(users[0],'plus_combo');
+  assert.equal(plus.code,200);
+  assert.match(plus.body.orderId,/^LIVE99P-[a-f0-9]{48}$/);
+  const plusUrl=new URL(plus.body.checkoutUrl);
+  assert.equal(plusUrl.pathname,'/pl_UIVZ4CHFOVAlCA/view');
+  assert.equal(plusUrl.searchParams.get('order_reference'),plus.body.orderId);
+  const plusPurchase=orders.get(plus.body.orderId);
+  assert.equal(plusPurchase.userId,users[0]);
+  assert.equal(plusPurchase.bonusGold,5);
+  assert.equal(plusPurchase.bonusSilver,10);
+  assert.equal(plusPurchase.amount,99);
+  const pp={...cp,id:'pay_plus',order_id:'order_plus',amount:9900,payment_page_id:'pl_UIVZ4CHFOVAlCA',notes:{order_reference:plus.body.orderId}};
+  const po={...co,id:pp.order_id,amount:9900,amount_paid:9900,notes:{order_reference:plus.body.orderId}};
+  actual.set(pp.id,pp); actual.set(po.id,po);
+  const plusEvent={event:'payment.captured',account_id:'acc_mock',payload:{payment:{entity:structuredClone(pp)},order:{entity:structuredClone(po)}}};
+  assert.equal(page.captureMatches({...pp,amount:6900},po,plusPurchase,pp.id),false);
+  assert.equal(page.captureMatches({...pp,payment_page_id:cp.payment_page_id},po,plusPurchase,pp.id),false);
+  assert.equal(page.captureMatches({...pp,amount_refunded:1},po,plusPurchase,pp.id),false);
+  assert.equal(page.captureMatches({...pp,notes:{order_reference:combo.body.orderId}},po,plusPurchase,pp.id),false);
+  assert.equal(page.captureMatches(pp,{...po,status:'attempted'},plusPurchase,pp.id),false);
+  assert.equal((await send(plusEvent)).body.completed,true);
+  assert.equal((await send(plusEvent)).body.completed,true);
+  assert.equal(balances.get(users[0]).goldBalance,250);
+  assert.equal(balances.get(users[0]).silverBalance,220);
+  assert.equal(balances.get(users[0]).adFreeSubscription.planId,'plus_combo');
+  assert.equal(subscriptions.length,3);
+  assert.equal(subscriptions[2].amount,99);
+  assert.equal(subscriptions[2].adFreeDays,30);
+  assert.equal(subscriptions[2].goldCoins,100);
+  assert.equal(subscriptions[2].silverCoins,220);
+  assert.equal(subscriptions[2].bonusGold,5);
+  assert.equal(subscriptions[2].bonusSilver,10);
+  assert.equal(balances.get(users[1]).goldBalance,165);
+  assert.equal(balances.get(users[2]).goldBalance,165);
+  // Missing webhook and payment-page metadata: recover the Plus order
+  // through the authenticated merchant API without trusting client claims.
+  const plus2=await start(users[2],'plus_combo');
+  const pp2={...pp,id:'pay_plus2',order_id:'order_plus2',notes:{}};
+  delete pp2.payment_page_id;
+  const po2={...po,id:pp2.order_id,notes:{order_reference:plus2.body.orderId}};
+  actual.set(pp2.id,pp2); actual.set(po2.id,po2);
+  listItems=[pp2]; leaseDoc.nextAt=new Date(0);
+  const plusRecovery=response();await service.recoverPagePayment(request(users[2]),plusRecovery);
+  assert.equal(plusRecovery.body.pending,false);
+  assert.equal(balances.get(users[2]).goldBalance,265);
+  assert.equal(balances.get(users[2]).silverBalance,370);
+  assert.equal(subscriptions.length,4);
+  const replayPlus=response();
+  await service.reconcilePagePayment({params:{orderId:plus2.body.orderId},body:{paymentId:pp2.id}},replayPlus);
+  assert.equal(replayPlus.body.completed,true);
+  assert.equal(subscriptions.length,4);
+  assert.equal((await start(users[1],'unknown')).code,400);
 
 });
 

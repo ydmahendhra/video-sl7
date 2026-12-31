@@ -709,7 +709,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                           {p.status === 'completed' && <CheckCircle2 className="w-3 h-3" />}
                           {badge.label}
                         </span>
-                        {/^LIVE29P-[a-f0-9]{48}$/.test(p.orderId || '') && ['pending', 'processing', 'expired'].includes(p.status) && (
+                        {/^LIVE(?:29|69|99)P-[a-f0-9]{48}$/.test(p.orderId || '') && ['pending', 'processing', 'expired'].includes(p.status) && (
                           <div className="mt-2 flex flex-col gap-1 min-w-[160px]">
                             <input aria-label="Razorpay payment ID" placeholder="pay_..." value={reconcileIds[p.orderId] || ''}
                               onChange={e => setReconcileIds(prev => ({ ...prev, [p.orderId]: e.target.value }))}

@@ -8,10 +8,11 @@ const PAGE_ID = 'pl_UHuBupX74Aonba';
 const PROVIDER = 'razorpay_live_test'; // same existing wallet/payment safeguards
 const FIELD = 'order_reference';
 const PLANS = Object.freeze({
-  gold_pack: Object.freeze({ pageId: PAGE_ID, prefix: 'LIVE29P-', amount: 29, gold: 50, silver: 0, bonusGold: 2, days: 0, name: '50 Gold Coins' }),
-  base_combo: Object.freeze({ pageId: 'pl_UI6bkpAwt5UtNM', prefix: 'LIVE69P-', amount: 69, gold: 65, silver: 150, bonusGold: 0, days: 30, name: 'Base Combo' }),
+  gold_pack: Object.freeze({ pageId: PAGE_ID, prefix: 'LIVE29P-', amount: 29, gold: 50, silver: 0, bonusGold: 2, bonusSilver: 0, days: 0, name: '50 Gold Coins' }),
+  base_combo: Object.freeze({ pageId: 'pl_UI6bkpAwt5UtNM', prefix: 'LIVE69P-', amount: 69, gold: 65, silver: 150, bonusGold: 0, bonusSilver: 0, days: 30, planId: 'base_combo', name: 'Base Combo' }),
+  plus_combo: Object.freeze({ pageId: 'pl_UIVZ4CHFOVAlCA', prefix: 'LIVE99P-', amount: 99, gold: 100, silver: 220, bonusGold: 5, bonusSilver: 10, days: 30, planId: 'plus_combo', name: 'Plus Combo' }),
 });
-const isRef = v => typeof v === 'string' && /^LIVE(?:29|69)P-[a-f0-9]{48}$/.test(v);
+const isRef = v => typeof v === 'string' && /^LIVE(?:29|69|99)P-[a-f0-9]{48}$/.test(v);
 const planForRef = v => isRef(v) ? Object.values(PLANS).find(plan => v.startsWith(plan.prefix)) : null;
 const planForAmount = v => Object.values(PLANS).find(plan => plan.amount * 100 === v);
 const isPaymentId = v => typeof v === 'string' && /^pay_[A-Za-z0-9]+$/.test(v);
@@ -62,7 +63,7 @@ async function status(req, res, c) {
   try {
     const { CoinPurchase } = getUserModels();
     const order = await CoinPurchase.findOne({ userId: String(req.account.id), gatewayProvider: PROVIDER,
-      orderId: /^LIVE(?:29|69)P-/ }).sort({ createdAt: -1, _id: -1 }).lean();
+      orderId: /^LIVE(?:29|69|99)P-/ }).sort({ createdAt: -1, _id: -1 }).lean();
     return res.json({ eligible: true, page: true, repeatable: true, status: order?.status || 'available' });
   } catch { return res.status(503).json({ error: 'Unable to check payment.' }); }
 }
@@ -72,7 +73,7 @@ async function status(req, res, c) {
 const RECOVERY_PAGE_SIZE = 20;
 const RECOVERY_WINDOW_MS = 7 * 86400000;
 const pendingFilter = () => ({
-  gatewayProvider: PROVIDER, orderId: /^LIVE(?:29|69)P-/, status: { $in: ['pending', 'processing', 'expired'] },
+  gatewayProvider: PROVIDER, orderId: /^LIVE(?:29|69|99)P-/, status: { $in: ['pending', 'processing', 'expired'] },
   gatewayPaymentId: '', createdAt: { $gte: new Date(Date.now() - RECOVERY_WINDOW_MS) },
 });
 function possibleCapture(p) {
@@ -172,7 +173,7 @@ async function start(req, res, c) {
     await CoinPurchase.create({ userId: String(req.account.id), orderId: ref, transactionRef: ref,
       paymentSessionId: ref, packageName: plan.name, gatewayProvider: PROVIDER,
       paymentMethod: PROVIDER, amount: plan.amount, currency: 'INR', coins: plan.gold, goldCoins: plan.gold,
-      silverCoins: plan.silver, bonusGold: plan.bonusGold, bonusSilver: 0, adFree: Boolean(plan.days), adFreeDays: plan.days, status: 'pending',
+      silverCoins: plan.silver, bonusGold: plan.bonusGold, bonusSilver: plan.bonusSilver, adFree: Boolean(plan.days), adFreeDays: plan.days, status: 'pending',
       expiresAt: new Date(Date.now() + 86400000), checkoutUrl: url });
     return res.json({ checkoutUrl: url, orderId: ref, page: true, status: 'pending', repeatable: true });
   } catch { return res.status(503).json({ error: 'Unable to prepare payment. Please retry.' }); }
@@ -201,9 +202,9 @@ async function complete(purchase, p) {
       if (!silver?.user) throw Error('Silver credit failed');
     }
     if (plan.days) {
-      const subscription = await activateAdFreeSubscription({ session, userId: updated.userId, planId: 'base_combo',
+      const subscription = await activateAdFreeSubscription({ session, userId: updated.userId, planId: plan.planId,
         planName: plan.name, amount: plan.amount, goldCoins: plan.gold, silverCoins: plan.silver,
-        bonusGold: plan.bonusGold, adFreeDays: plan.days, purchaseId: updated._id });
+        bonusGold: plan.bonusGold, bonusSilver: plan.bonusSilver, adFreeDays: plan.days, purchaseId: updated._id });
       if (!subscription?.user) throw Error('Ad-Free activation failed');
     }
     return true;
