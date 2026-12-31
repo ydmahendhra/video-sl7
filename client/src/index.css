@@ -598,10 +598,19 @@ html.light .payment-admin :is(.text-rose-300, .text-red-400) {
 .dt-theme-choice:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
 @media (max-width: 420px) {
   .dt-theme-choice { min-width: 49px; padding: 0 5px; gap: 3px; font-size: 10px; }
+}
+@media (max-width: 479px) {
+  .dt-navbar-brand { flex-shrink: 0; }
   .dt-navbar-brand > span { gap: 5px; }
   .dt-navbar-brand > span > img { width: 32px; height: 32px; }
-  .dt-navbar-brand > span > span { white-space: normal; font-size: 11px; line-height: 1.12; }
-  .dt-navbar-brand > span > span > span { display: block; }
+  .dt-navbar-brand > span > span { white-space: nowrap; font-size: clamp(11px, 3vw, 13px); line-height: 1.12; }
+  .dt-navbar-brand > span > span > span { display: inline; }
+}
+/* Keep the complete wordmark and both controls visible on very narrow phones.
+   Theme labels remain available to assistive technology. */
+@media (max-width: 375px) {
+  .dt-navbar-brand + div .dt-theme-choice { min-width: 30px; padding: 0 4px; }
+  .dt-navbar-brand + div .dt-theme-choice > span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @keyframes dt-theme-circle {
   from { clip-path: circle(0 at var(--dt-theme-x) var(--dt-theme-y)); }
