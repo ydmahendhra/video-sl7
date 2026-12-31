@@ -1,17 +1,60 @@
 const RETURN_KEY = 'dt_reward_return_v1';
+const SHARED_KEY = 'dt_reward_open_sessions_v2';
 
-// Tab-scoped binding survives normal external redirects without putting the
-// signed token in a URL. An unrelated reward tab cannot overwrite it.
-export function rememberRewardReturn(target, binding) {
-  try { target.sessionStorage.setItem(RETURN_KEY, JSON.stringify(binding)); } catch { /* legacy cookie remains available */ }
+function readShared(target, now = Date.now()) {
+  try {
+    const entries = JSON.parse(target.localStorage.getItem(SHARED_KEY) || '[]');
+    return Array.isArray(entries) ? entries.filter(entry =>
+      entry?.sessionId && entry?.accountId && Number(entry.expiresAt) > now
+    ) : [];
+  } catch { return []; }
 }
-export function getRewardReturn(target, explicitId = '') {
+
+function writeShared(target, entries) {
+  try { target.localStorage.setItem(SHARED_KEY, JSON.stringify(entries)); } catch { /* storage disabled */ }
+}
+
+// The signed secret remains tab-scoped. Shorteners can create a brand new
+// mobile tab at their final redirect; share ONLY the session identifier,
+// account ID and expiration across same-origin tabs.
+export function rememberRewardReturn(target, binding) {
+  try {
+    target.sessionStorage.setItem(RETURN_KEY, JSON.stringify({
+      sessionId: binding.sessionId, token: binding.token || '',
+    }));
+  } catch { /* signed HttpOnly cookie remains available */ }
+}
+
+export function rememberOpenedReward(target, { sessionId, accountId, providerIndex, expiresAt }) {
+  const expiry = new Date(expiresAt).getTime();
+  if (!sessionId || !accountId || !Number.isFinite(expiry) || expiry <= Date.now()) return;
+  const entries = readShared(target).filter(entry =>
+    !(entry.accountId === accountId && (entry.providerIndex === providerIndex || entry.sessionId === sessionId)));
+  writeShared(target, [...entries, { sessionId, accountId, providerIndex, expiresAt: expiry }]);
+}
+
+export function forgetOpenedReward(target, sessionId) {
+  if (!sessionId) return;
+  writeShared(target, readShared(target).filter(entry => entry.sessionId !== sessionId));
+}
+
+export function getRewardReturn(target, explicitId = '', accountId = '') {
   try {
     const value = JSON.parse(target.sessionStorage.getItem(RETURN_KEY) || 'null');
     if (value?.sessionId && (!explicitId || explicitId === value.sessionId)) return value;
   } catch { /* storage disabled */ }
-  return explicitId ? { sessionId: explicitId, token: '' } : null;
+  if (explicitId) return { sessionId: explicitId, token: '' };
+  const opened = readShared(target).filter(entry => entry.accountId === accountId);
+  if (opened.length === 1) return { sessionId: opened[0].sessionId, token: '' };
+  // Static links share a callback URL. Never use the latest of several
+  // unrelated opened sessions when the shortener creates a new tab.
+  return opened.length > 1 ? { ambiguous: true } : null;
 }
-export function clearRewardReturn(target) {
-  try { target.sessionStorage.removeItem(RETURN_KEY); } catch { /* storage disabled */ }
+
+export function clearRewardReturn(target, sessionId) {
+  try {
+    const value = JSON.parse(target.sessionStorage.getItem(RETURN_KEY) || 'null');
+    if (!sessionId || value?.sessionId === sessionId) target.sessionStorage.removeItem(RETURN_KEY);
+  } catch { /* storage disabled */ }
+  if (sessionId) forgetOpenedReward(target, sessionId);
 }

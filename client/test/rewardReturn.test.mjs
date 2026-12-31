@@ -18,3 +18,26 @@ test('reward redirects retain the exact tab session without leaking token into a
   assert.equal(getRewardReturn(a),null);
   assert.equal(getRewardReturn(b).sessionId,'AD-b');
 });
+
+import { rememberOpenedReward, forgetOpenedReward } from '../src/utils/rewardReturn.js';
+test('new mobile tab recovers exact opened session without storing a signed token in localStorage', () => {
+  const data = new Map();
+  const shared = { setItem:(k,v)=>data.set(k,v), getItem:k=>data.get(k), removeItem:k=>data.delete(k) };
+  const original = {...tab(),localStorage:shared}, returned = {...tab(),localStorage:shared};
+  const expiresAt = new Date(Date.now()+60000).toISOString();
+  rememberRewardReturn(original,{sessionId:'AD-6',token:'private-signature'});
+  rememberOpenedReward(original,{sessionId:'AD-6',accountId:'customer',providerIndex:6,expiresAt,token:'private-signature'});
+  assert.deepEqual(getRewardReturn(returned,'','customer'),{sessionId:'AD-6',token:''});
+  assert.equal(getRewardReturn(returned,'','another-customer'),null);
+  assert.ok(!JSON.stringify([...data.values()]).includes('private-signature'));
+  rememberOpenedReward(original,{sessionId:'AD-7',accountId:'customer',providerIndex:7,expiresAt});
+  assert.deepEqual(getRewardReturn(returned,'','customer'),{ambiguous:true});
+  assert.deepEqual(getRewardReturn(returned,'AD-7','customer'),{sessionId:'AD-7',token:''});
+  assert.deepEqual(getRewardReturn(original,'','customer'),{sessionId:'AD-6',token:'private-signature'});
+  forgetOpenedReward(original,'AD-7');
+  assert.deepEqual(getRewardReturn(returned,'','customer'),{sessionId:'AD-6',token:''});
+  clearRewardReturn(returned,'AD-6');
+  assert.equal(getRewardReturn(returned,'','customer'),null);
+  rememberOpenedReward(original,{sessionId:'AD-stale',accountId:'customer',providerIndex:6,expiresAt:new Date(Date.now()-1)});
+  assert.equal(getRewardReturn(returned,'','customer'),null);
+});

@@ -1017,7 +1017,7 @@ async function verifyAdReturn(req, res) {
   };
 
   const respondStatus = (status, extra = {}) => {
-    if (isJsonMode) return res.json({ status, sessionId, ...extra });
+    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 2, ...extra });
     const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
     const providerParam = extra.providerIndex ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}` : '';
     return res.redirect(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''}${stepParam}${providerParam}`);
@@ -1025,7 +1025,7 @@ async function verifyAdReturn(req, res) {
 
   try {
     const config = await getEffectivePaymentConfig({ fresh: true });
-    if (!providedKey || providedKey !== config.watchAdDestinationKey) return respondStatus('invalid');
+    if (!providedKey || providedKey !== config.watchAdDestinationKey) return respondStatus('invalid_destination');
     const { AdRewardSession } = getUserModels();
     let session = null;
     let verifiedViaToken = false;
@@ -1033,7 +1033,7 @@ async function verifyAdReturn(req, res) {
     if (sessionId && token) {
       session = await AdRewardSession.findOne({ sessionId });
       if (!session || !verifyAdSessionToken(token, sessionId, String(session.userId)) || session.tokenHash !== hashValue(token)) {
-        return respondStatus('invalid');
+        return respondStatus('invalid_session');
       }
       verifiedViaToken = true;
     } else {
@@ -1047,7 +1047,7 @@ async function verifyAdReturn(req, res) {
         const pending = await AdRewardSession.find({
           userId: account.id, status: 'started', expiresAt: { $gt: new Date() },
         }).sort({ createdAt: -1 }).limit(2);
-        if (pending.length !== 1) return respondStatus('no_session');
+        if (pending.length !== 1) return respondStatus(pending.length > 1 ? 'ambiguous_session' : 'no_session');
         session = pending[0];
       }
       if (!session) return respondStatus('no_session');

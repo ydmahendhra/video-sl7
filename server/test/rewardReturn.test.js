@@ -84,6 +84,7 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
     PaymentConfig:{findOne:()=>query({watchAdDestinationKey:'test-destination',adDailyLimit:6,watchAdShortUrl1:'https://example.test/a',watchAdShortUrl2:'https://example.test/b'})},
     RewardProvider:{find:()=>query([])},
   }));
+  t.mock.method(require('../middleware/auth'), 'resolveAccountFromReq', async req => req.account || null);
   const coinService = require('../utils/coinService');
   const router=require('../routes/coinRoutes');
   async function call(method,path,{account,body={},query={},cookies={}}={}){
@@ -132,5 +133,34 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
   const rejected=await call('post','/ads/verify-return',{body:early,query:{key:'test-destination',mode:'json'}});
   assert.equal(rejected.data.status,'too_fast');
   assert.equal((await call('post','/ads/claim',{account:{id:'paid-test',role:'user'},body:early})).code,403);
-  assert.equal(ledger.length,2);
+  // NowShort opens its final destination in a *new tab*. The browser can
+  // supply the remembered session ID; only the authenticated owner may verify
+  // it. A stale cookie from another provider must not choose that session.
+  const mobile = {id:'mobile-owner', role:'user', hasAdFreeAccess:true};
+  const mobileAd = seed(mobile.id,6);
+  const wrongAd = seed(mobile.id,7);
+  const foreignCookie = {donghua_ad_session:wrongAd.sessionId+'.'+wrongAd.token};
+  const badKey = await call('post','/ads/verify-return',{account:mobile,body:{sessionId:mobileAd.sessionId},query:{key:'obsolete-key'},cookies:foreignCookie});
+  assert.equal(badKey.data.status,'invalid_destination');
+  assert.equal(badKey.data.returnProtocol,2);
+  assert.equal(sessions.find(s=>s.sessionId===mobileAd.sessionId).status,'started');
+  const foreign = await call('post','/ads/verify-return',{account:{id:'other',role:'user'},body:{sessionId:mobileAd.sessionId},query:{key:'test-destination'}});
+  assert.equal(foreign.data.status,'no_session');
+  const ambiguous = await call('get','/ads/verify-return',{account:mobile,query:{key:'test-destination',mode:'json'}});
+  assert.equal(ambiguous.data.status,'ambiguous_session');
+  const recovered = await call('post','/ads/verify-return',{account:mobile,body:{sessionId:mobileAd.sessionId},query:{key:'test-destination'},cookies:foreignCookie});
+  assert.equal(recovered.data.status,'verified');
+  assert.equal(recovered.data.providerIndex,6);
+  assert.equal(sessions.find(s=>s.sessionId===wrongAd.sessionId).status,'started');
+  assert.equal(recovered.cleared,undefined);
+  // Retry a genuine callback after a lost response; idempotent, no duplicate.
+  const retried = await call('post','/ads/verify-return',{account:mobile,body:{sessionId:mobileAd.sessionId},query:{key:'test-destination'},cookies:foreignCookie});
+  assert.equal(retried.data.status,'verified');
+  const claimToken = coinService.signVerifiedClaimToken(mobileAd.sessionId,mobile.id,sessions.find(s=>s.sessionId===mobileAd.sessionId).verifiedAt.getTime());
+  const mobileClaim = await call('post','/ads/claim',{account:mobile,body:{sessionId:mobileAd.sessionId,token:claimToken}});
+  assert.equal(mobileClaim.code,200);
+  assert.equal(wallet.get(mobile.id).silverBalance,5);
+  assert.equal((await call('post','/ads/claim',{account:mobile,body:{sessionId:mobileAd.sessionId,token:claimToken}})).code,409);
+  assert.equal(wallet.get(mobile.id).silverBalance,5);
+  assert.equal(ledger.length,3);
 });

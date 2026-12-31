@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useTheme } from '../context/ThemeContext';
-import { rememberRewardReturn } from '../utils/rewardReturn';
+import { useAuth } from '../context/AuthContext';
+import { rememberRewardReturn, rememberOpenedReward, forgetOpenedReward } from '../utils/rewardReturn';
 
 function formatCooldown(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -27,6 +28,7 @@ function formatCooldown(sec) {
 
 export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const { resolvedTheme } = useTheme();
+  const { account } = useAuth();
   const isLight = resolvedTheme === 'light';
   const [searchParams, setSearchParams] = useSearchParams();
   const [config, setConfig] = useState(null);
@@ -132,12 +134,24 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     } else if (
       adStatus === 'too_fast' ||
       adStatus === 'invalid' ||
+      adStatus === 'invalid_destination' ||
+      adStatus === 'invalid_session' ||
+      adStatus === 'ambiguous_session' ||
       adStatus === 'expired' ||
       adStatus === 'no_session' ||
       adStatus === 'error'
     ) {
       loadConfig();
-      setError('Advertisement verification failed. Please click Watch Ad and complete the full process.');
+      const messages = {
+        invalid_destination: 'This ad link has an outdated completion URL. Please report this ad link to the administrator.',
+        invalid_session: 'The ad session could not be authenticated. Reopen the ad from this account.',
+        ambiguous_session: 'More than one ad is open. Complete one ad link at a time.',
+        no_session: 'The return could not find your active ad session. Open the ad from this profile in the same browser.',
+        too_fast: 'The ad returned before the required watch time. Please complete the full ad.',
+        expired: 'This ad session expired or was cancelled. Start a new ad.',
+        error: 'The verification server is temporarily unavailable. Please try again.',
+      };
+      setError(messages[adStatus] || 'Advertisement verification failed. Please complete the full ad.');
     }
 
     if (adStatus === 'claimed') { loadConfig(); setSuccess('This Silver Coin reward has already been claimed.'); }
@@ -199,6 +213,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           watchAdUrl: stepUrl,
           activeStepUrl: stepUrl,
           rewardCoins: res.rewardCoins,
+          expiresAt: res.expiresAt,
           status: res.status || 'started',
           verified: Boolean(res.verified),
         },
@@ -206,6 +221,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
       if (stepUrl && !res.verified) {
         sessionTokens.current.set(res.sessionId, res.token);
+        rememberOpenedReward(window, { sessionId: res.sessionId, accountId: account?.id, providerIndex, expiresAt: res.expiresAt });
         const target = popup && !popup.closed ? popup : window;
         rememberRewardReturn(target, { sessionId: res.sessionId, token: res.token });
         target.location.assign(stepUrl);
@@ -233,6 +249,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     const popup = window.open('about:blank', '_blank');
     if (popup) popup.opener = null;
     const target = popup && !popup.closed ? popup : window;
+    rememberOpenedReward(window, { sessionId: sess.sessionId, accountId: account?.id, providerIndex, expiresAt: sess.expiresAt });
     rememberRewardReturn(target, { sessionId: sess.sessionId, token: sessionTokens.current.get(sess.sessionId) || sess.token || '' });
     target.location.assign(sess.activeStepUrl);
   }
@@ -244,6 +261,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setError('');
     try {
       await api.cancelAdReward(providerIndex);
+      forgetOpenedReward(window, sessionsByProvider[providerIndex]?.sessionId);
       setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
     } catch (err) {
       setError(err.message || 'Unable to cancel ad. Please retry.');
@@ -264,6 +282,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         sessionId: sess.sessionId,
         token: sess.token,
       });
+      forgetOpenedReward(window, sess.sessionId);
       setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
       if (res.cooldownRemainingSec > 0) {
         setCooldowns((prev) => ({ ...prev, [providerIndex]: Number(res.cooldownRemainingSec) }));

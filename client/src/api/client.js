@@ -319,6 +319,13 @@ export const api = {
     return request('/coins/ads/active', { cache: 'no-store' });
   },
 
+  verifyAdRewardReturn(key, binding) {
+    return request(`/coins/ads/verify-return?key=${encodeURIComponent(key || '')}&mode=json`, {
+      cache: 'no-store',
+      ...(binding ? { method: 'POST', body: JSON.stringify(binding) } : {}),
+    });
+  },
+
   getAdRewardStatus(sessionId) {
     return request(`/coins/ads/status/${encodeURIComponent(sessionId)}`);
   },
