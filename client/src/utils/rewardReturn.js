@@ -58,3 +58,13 @@ export function clearRewardReturn(target, sessionId) {
   } catch { /* storage disabled */ }
   if (sessionId) forgetOpenedReward(target, sessionId);
 }
+
+
+// Keep the provider completion key and optional explicit session ID across
+// redirects/login/reloads. Neither is a signed token or a claim result.
+export function rewardReturnProfileUrl(key, search = '') {
+  const params = new URLSearchParams({ coin: 'silver', rewardReturnKey: key || '' });
+  const sid = new URLSearchParams(search).get('sid');
+  if (sid) params.set('rewardReturnSid', sid);
+  return `/user?${params}`;
+}

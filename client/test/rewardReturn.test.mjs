@@ -41,3 +41,13 @@ test('new mobile tab recovers exact opened session without storing a signed toke
   rememberOpenedReward(original,{sessionId:'AD-stale',accountId:'customer',providerIndex:6,expiresAt:new Date(Date.now()-1)});
   assert.equal(getRewardReturn(returned,'','customer'),null);
 });
+
+import {rewardReturnProfileUrl} from '../src/utils/rewardReturn.js';
+test('external callback redirects directly to the Silver Coin list with exact callback details', () => {
+  const url = new URL(rewardReturnProfileUrl('destination-key','?sid=AD-6&token=not-forwarded'), 'https://example.test');
+  assert.equal(url.pathname,'/user');
+  assert.equal(url.searchParams.get('coin'),'silver');
+  assert.equal(url.searchParams.get('rewardReturnKey'),'destination-key');
+  assert.equal(url.searchParams.get('rewardReturnSid'),'AD-6');
+  assert.equal(url.searchParams.has('token'),false);
+});

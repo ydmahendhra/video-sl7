@@ -319,10 +319,10 @@ export const api = {
     return request('/coins/ads/active', { cache: 'no-store' });
   },
 
-  verifyAdRewardReturn(key, binding) {
+  verifyAdRewardReturn(key, binding, { autoClaim = false } = {}) {
     return request(`/coins/ads/verify-return?key=${encodeURIComponent(key || '')}&mode=json`, {
       cache: 'no-store',
-      ...(binding ? { method: 'POST', body: JSON.stringify(binding) } : {}),
+      ...(binding || autoClaim ? { method: 'POST', body: JSON.stringify({ ...binding, ...(autoClaim ? { autoClaim: true } : {}) }) } : {}),
     });
   },
 

@@ -168,7 +168,12 @@ export default function UserPage() {
     if (walletLoading) return;
     const adStatus = searchParams.get('adStatus');
     if (adStatus === 'verified' || activeCoinFocus === 'silver') {
-      document.getElementById('silver-coins-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const provider = Number(searchParams.get('rewardProvider'));
+      const exactAd = Number.isInteger(provider) && provider > 0
+        ? document.getElementById(`silver-ad-link-${provider}`) : null;
+      (exactAd || document.getElementById('silver-coins-section'))?.scrollIntoView({
+        behavior: 'smooth', block: exactAd ? 'center' : 'start',
+      });
     }
   }, [activeCoinFocus, searchParams, walletLoading]);
 

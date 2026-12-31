@@ -142,7 +142,7 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
   const foreignCookie = {donghua_ad_session:wrongAd.sessionId+'.'+wrongAd.token};
   const badKey = await call('post','/ads/verify-return',{account:mobile,body:{sessionId:mobileAd.sessionId},query:{key:'obsolete-key'},cookies:foreignCookie});
   assert.equal(badKey.data.status,'invalid_destination');
-  assert.equal(badKey.data.returnProtocol,2);
+  assert.equal(badKey.data.returnProtocol,3);
   assert.equal(sessions.find(s=>s.sessionId===mobileAd.sessionId).status,'started');
   const foreign = await call('post','/ads/verify-return',{account:{id:'other',role:'user'},body:{sessionId:mobileAd.sessionId},query:{key:'test-destination'}});
   assert.equal(foreign.data.status,'no_session');
@@ -163,4 +163,53 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
   assert.equal((await call('post','/ads/claim',{account:mobile,body:{sessionId:mobileAd.sessionId,token:claimToken}})).code,409);
   assert.equal(wallet.get(mobile.id).silverBalance,5);
   assert.equal(ledger.length,3);
+
+  // Automatic reward on the valid callback, no manual Claim click.
+  // Reward amounts are the immutable values saved from the admin's offer
+  // when the exact ad session was started (including fractional Silver).
+  for (const paid of [false,true]) {
+    const account = { id: paid ? 'auto-paid' : 'auto-free', role:'user', hasAdFreeAccess:paid };
+    const exact = seed(account.id,6);
+    const other = seed(account.id,7);
+    sessions.find(s=>s.sessionId===exact.sessionId).rewardCoins=1.5;
+    sessions.find(s=>s.sessionId===other.sessionId).rewardCoins=3;
+    const query = {key:'test-destination', mode:'json'};
+    const body = {sessionId:exact.sessionId, autoClaim:true};
+    const wrongAccount = await call('post','/ads/verify-return',{account:{id:'wrong-account',role:'user'},body:{...exact,autoClaim:true},query});
+    assert.equal(wrongAccount.data.status,'no_session');
+    const anonymous = await call('post','/ads/verify-return',{body:{...exact,autoClaim:true},query});
+    assert.equal(anonymous.data.status,'no_session');
+    const invalid = await call('post','/ads/verify-return',{account,body,query:{key:'old-key'}});
+    assert.equal(invalid.data.status,'invalid_destination');
+    assert.equal(wallet.has(account.id),false);
+
+    failCredit=paid;
+    if (paid) {
+      const failed = await call('post','/ads/verify-return',{account,body,query});
+      assert.equal(failed.data.status,'error');
+      assert.equal(failed.data.claimPending,true);
+      assert.equal(sessions.find(s=>s.sessionId===exact.sessionId).status,'verified');
+      assert.equal(wallet.has(account.id),false);
+      failCredit=false;
+    }
+    const success = await call('post','/ads/verify-return',{account,body,query});
+    assert.equal(success.data.status,'claimed');
+    assert.equal(success.data.providerIndex,6);
+    assert.equal(success.data.coinsEarned,1.5);
+    assert.equal(success.data.silverBalance,1.5);
+    assert.equal(wallet.get(account.id).silverBalance,1.5);
+    assert.equal(sessions.find(s=>s.sessionId===other.sessionId).status,'started');
+    assert.equal(sessions.find(s=>s.sessionId===exact.sessionId).steps[0].status,'claimed');
+    assert.equal(cooldowns.get(account.id+':6').lastSessionId,exact.sessionId);
+    const replay = await call('post','/ads/verify-return',{account,body,query});
+    assert.equal(replay.data.status,'claimed');
+    assert.equal(replay.data.alreadyClaimed,true);
+    assert.equal(wallet.get(account.id).silverBalance,1.5);
+    assert.equal(ledger.filter(x=>x.userId===account.id).length,1);
+    const short = seed(account.id,8,0);
+    const premature = await call('post','/ads/verify-return',{account,body:{...short,autoClaim:true},query});
+    assert.equal(premature.data.status,'too_fast');
+    assert.equal(wallet.get(account.id).silverBalance,1.5);
+  }
+  assert.equal(ledger.length,5);
 });

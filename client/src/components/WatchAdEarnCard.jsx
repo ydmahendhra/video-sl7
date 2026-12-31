@@ -14,7 +14,7 @@ import {
 import { api } from '../api/client';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { rememberRewardReturn, rememberOpenedReward, forgetOpenedReward } from '../utils/rewardReturn';
+import { rememberRewardReturn, rememberOpenedReward, forgetOpenedReward, getRewardReturn, clearRewardReturn } from '../utils/rewardReturn';
 
 function formatCooldown(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -38,6 +38,15 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [busyProvider, setBusyProvider] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [returnBusy, setReturnBusy] = useState(false);
+  const [retryReturn, setRetryReturn] = useState(0);
+  const [claimedAd, setClaimedAd] = useState(null);
+  const scrollTarget = useRef(null);
+  const returnInFlight = useRef(null);
+  const onCoinsEarnedRef = useRef(onCoinsEarned);
+  useEffect(() => { onCoinsEarnedRef.current = onCoinsEarned; }, [onCoinsEarned]);
+  const returnKey = searchParams.get('rewardReturnKey');
+  const returnSid = searchParams.get('rewardReturnSid') || '';
   const sessionTokens = useRef(new Map());
   const actionBusy = useRef(false);
   const requestVersion = useRef(0);
@@ -116,6 +125,118 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
     return () => clearInterval(timer);
   }, [hasActiveCooldown, loadConfig]);
+
+  useEffect(() => {
+    if (returnKey === null || !account?.id) return undefined;
+    let cancelled = false;
+    const requestId = JSON.stringify([returnKey, returnSid, account.id, retryReturn]);
+    // Reuse the same request during React's development double-mount. The
+    // server transaction is also idempotent if the browser retries.
+    async function processReturn() {
+      let binding = getRewardReturn(window, returnSid, account.id);
+      if (binding?.ambiguous) return { status: 'ambiguous_session' };
+      let data;
+      for (let i = 0; i < 2; i++) {
+        try {
+          data = await api.verifyAdRewardReturn(returnKey, binding, { autoClaim: true });
+          if (data?.status && data.status !== 'error') return data;
+          if (data?.claimPending && data.sessionId && !binding) {
+            binding = { sessionId: data.sessionId, token: '' };
+            rememberRewardReturn(window, binding);
+          }
+        } catch (err) {
+          if (err.status === 403) return { status: 'request_blocked' };
+          if (err.status === 400) return { status: 'invalid_session' };
+        }
+        if (i === 0) await new Promise(resolve => setTimeout(resolve, 1200));
+      }
+      return data || { status: 'error' };
+    }
+
+    setReturnBusy(true);
+    setError('');
+    setSuccess('');
+    actionBusy.current = true;
+    requestVersion.current++;
+    if (returnInFlight.current?.id !== requestId) {
+      returnInFlight.current = { id: requestId, promise: processReturn() };
+    }
+    returnInFlight.current.promise.then(async data => {
+      if (cancelled) return;
+      const status = data?.status || 'error';
+      const providerIndex = Number(data?.providerIndex) || null;
+      if (status === 'claimed') {
+        const coins = Number(data.coinsEarned);
+        if (providerIndex) {
+          scrollTarget.current = providerIndex;
+          setSessionsByProvider(prev => ({ ...prev, [providerIndex]: null }));
+          if (Number(data.cooldownRemainingSec) > 0) setCooldowns(prev => ({ ...prev, [providerIndex]: Number(data.cooldownRemainingSec) }));
+        }
+        if (Number.isFinite(coins) && coins > 0) setClaimedAd({ providerIndex, coins });
+        setSuccess(Number.isFinite(coins) && coins > 0
+          ? `Ad Link ${providerIndex || ''}: +${coins} Silver Coins ${data.alreadyClaimed ? 'already credited' : 'credited automatically'}!`
+          : 'This Silver Coin reward has already been credited.');
+        clearRewardReturn(window, data.sessionId);
+        // An idempotent response may not include a fresh wallet snapshot.
+        // Do not overwrite profile balance with a stale or missing value.
+        if (Number.isFinite(data.silverBalance) && !data.alreadyClaimed) {
+          Promise.resolve(onCoinsEarnedRef.current?.(data)).catch(() => {});
+        } else {
+          api.getCoinWallet().then(fresh => {
+            return onCoinsEarnedRef.current?.(fresh);
+          }).catch(() => {});
+        }
+      } else if (status === 'verified') {
+        if (providerIndex) scrollTarget.current = providerIndex;
+        setError(data.claimError || 'Ad verified, but automatic credit could not finish. Your verified reward is still available below.');
+        clearRewardReturn(window, data.sessionId);
+      } else {
+        const messages = {
+          invalid_destination: 'This ad link has an outdated completion URL. Please report the link to the administrator.',
+          invalid_session: 'The ad session could not be authenticated. Sign in with the same account.',
+          ambiguous_session: 'Multiple ads are open. Complete one ad link at a time or use the original ad tab.',
+          no_session: 'The active ad session could not be found. Retry in the same browser and account.',
+          too_fast: 'The ad returned before the required watch time. Please complete the full ad.',
+          expired: 'This ad session expired or was cancelled. Start a new ad.',
+          request_blocked: 'The verification request was blocked. Retry in the same browser.',
+          error: 'Verification or credit is temporarily unavailable. Retry below without watching again.',
+        };
+        setError(messages[status] || 'Advertisement verification failed.');
+        if (['expired', 'too_fast'].includes(status)) clearRewardReturn(window, data.sessionId);
+      }
+      if (cancelled) return;
+      actionBusy.current = false;
+      setReturnBusy(false);
+      // Keep the genuine return on retryable failures, but strip callback
+      // parameters after credit or a definitive result.
+      if (!['error','no_session','request_blocked'].includes(status)) {
+        setSearchParams(prev => {
+          const next = new URLSearchParams(prev);
+          next.delete('rewardReturnKey');
+          next.delete('rewardReturnSid');
+          if (providerIndex && ['claimed','verified'].includes(status)) next.set('rewardProvider', String(providerIndex));
+          return next;
+        }, { replace: true });
+      }
+      loadConfig();
+    }).catch(() => {
+      if (cancelled) return;
+      actionBusy.current = false;
+      setReturnBusy(false);
+      setError('Unable to complete the reward. Retry verification below.');
+      loadConfig();
+    });
+    return () => { cancelled = true; };
+  }, [returnKey, returnSid, account?.id, retryReturn, loadConfig, setSearchParams]);
+
+  useEffect(() => {
+    if (loading || !config || !scrollTarget.current) return;
+    const target = document.getElementById(`silver-ad-link-${scrollTarget.current}`);
+    if (!target) return;
+    scrollTarget.current = null;
+    const frame = requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [loading, config, claimedAd]);
 
   useEffect(() => {
     const adStatus = searchParams.get('adStatus');
@@ -300,7 +421,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     }
   }
 
-  if (loading) {
+  if (loading && !returnBusy) {
     return <div className="h-44 rounded-2xl skeleton-shimmer" />;
   }
 
@@ -380,6 +501,12 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           </span>
         </div>
 
+        {returnBusy && (
+          <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-blue-400/35 bg-blue-500/15 px-3.5 py-2.5 text-xs font-bold text-blue-200">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Verifying completed ad and automatically crediting Silver Coins…
+          </div>
+        )}
+
         {success && (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-300">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
@@ -391,6 +518,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3.5 py-2.5 text-xs font-medium text-rose-300">
             <AlertCircle className="h-4 w-4 shrink-0" />
             {error}
+            {returnKey !== null && !returnBusy && (
+              <button type="button" className="ml-auto rounded-lg border border-rose-300/30 px-2 py-1 font-bold" onClick={() => setRetryReturn(value => value + 1)}>Retry</button>
+            )}
           </div>
         )}
 
@@ -419,7 +549,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
               return (
                 <div
                   key={idx}
-                  className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+                  id={`silver-ad-link-${idx}`}
+                  className={`scroll-mt-24 flex flex-col justify-between rounded-xl border p-4 transition ${
                     isVerified
                       ? 'border-[#D4FF24]/60 bg-[#D4FF24]/10'
                       : isStarted
@@ -439,6 +570,11 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                       </span>
                     </div>
 
+                    {claimedAd?.providerIndex === idx && (
+                      <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                        <CheckCircle2 className="h-4 w-4" /> +{claimedAd.coins} Silver credited automatically
+                      </p>
+                    )}
                     <div className="mt-2.5 text-xs">
                       {isVerified ? (
                         <p className="flex items-center gap-1.5 font-semibold text-[#D4FF24]">
@@ -470,7 +606,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                     {isVerified ? (
                       <button
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy || returnBusy}
                         onClick={() => handleClaimReward(idx)}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-3 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
                       >
@@ -487,7 +623,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          disabled={isBusy}
+                          disabled={isBusy || returnBusy}
                           onClick={() => handleOpenAd(idx)}
                           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] px-3 py-2 text-xs font-extrabold text-white transition hover:bg-[#1045A1]"
                         >
@@ -496,7 +632,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                         </button>
                         <button
                           type="button"
-                          disabled={isBusy}
+                          disabled={isBusy || returnBusy}
                           onClick={() => handleCancelAd(idx)}
                           className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 disabled:opacity-50"
                         >
@@ -506,7 +642,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                     ) : (
                       <button
                         type="button"
-                        disabled={isBusy || cdSec > 0 || remainingToday <= 0}
+                        disabled={isBusy || returnBusy || cdSec > 0 || remainingToday <= 0}
                         onClick={() => handleStartAd(idx)}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white shadow transition hover:brightness-110 disabled:opacity-45"
                       >

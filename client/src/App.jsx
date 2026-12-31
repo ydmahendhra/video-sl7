@@ -1,7 +1,6 @@
-import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { api } from './api/client';
+import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AdminRoute, ArtistRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
@@ -9,7 +8,7 @@ import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
 import HomePage from './pages/HomePage';
 import SponsoredFeed, { PageAdBoundary } from './components/SponsoredFeed';
-import { getRewardReturn, clearRewardReturn } from './utils/rewardReturn';
+import { rewardReturnProfileUrl } from './utils/rewardReturn';
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
@@ -67,81 +66,9 @@ function ScrollToTop() {
 function WatchAdCompleteHandler() {
   const { key } = useParams();
   const { search } = useLocation();
-  const navigate = useNavigate();
-  const { account, authLoading } = useAuth();
-  const [attempt, setAttempt] = useState(0);
-  const [failure, setFailure] = useState('');
-
-  useEffect(() => {
-    if (authLoading) return undefined;
-    let cancelled = false;
-    async function verify() {
-      setFailure('');
-      const binding = getRewardReturn(window, new URLSearchParams(search).get('sid') || '', account?.id);
-      if (binding?.ambiguous) {
-        setFailure('ambiguous_session');
-        return;
-      }
-      // Use exactly the same deployed API origin as start, poll and claim.
-      // Retry infrastructure failures on the genuine completion page;
-      // never infer completion from a timer or ordinary profile navigation.
-      let data;
-      for (let i = 0; i < 2; i++) {
-        try {
-          data = await api.verifyAdRewardReturn(key, binding);
-          if (data?.status !== 'error' && data?.status) break;
-        } catch (err) {
-          if (err.status === 403) { setFailure('request_blocked'); return; }
-          if (err.status === 400) { setFailure('invalid_session'); return; }
-        }
-        if (i === 0) await new Promise(resolve => setTimeout(resolve, 1200));
-        if (cancelled) return;
-      }
-      if (cancelled) return;
-      const status = data?.status || 'error';
-      if (['verified', 'claimed', 'expired', 'too_fast'].includes(status)) {
-        clearRewardReturn(window, data?.sessionId || binding?.sessionId);
-        const sid = data?.sessionId ? `&sessionId=${encodeURIComponent(data.sessionId)}` : '';
-        const pid = data?.providerIndex ? `&providerIndex=${encodeURIComponent(data.providerIndex)}` : '';
-        navigate(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sid}${pid}`, { replace: true });
-      } else {
-        // Do not throw away the completion URL on a temporary failure.
-        // A retry will use the original exact callback, not a second ad view.
-        setFailure(status);
-      }
-    }
-    verify();
-    return () => { cancelled = true; };
-  }, [key, search, navigate, account?.id, authLoading, attempt]);
-
-  const failureMessages = {
-    invalid_destination: 'This ad link is using an outdated completion URL. Please report the link to the administrator.',
-    invalid_session: 'The ad session could not be authenticated. Check that you are signed into the same account.',
-    invalid: 'The ad completion URL or session could not be authenticated.',
-    no_session: 'Your active ad session could not be found. Check that you are signed in with the same browser and account, then retry.',
-    ambiguous_session: 'Multiple ads are open. Use the original ad tab, or complete one ad link at a time.',
-    request_blocked: 'The verification request was blocked. Please retry in the same browser.',
-    error: 'The verification server is temporarily unavailable. Retry verification without watching the ad again.',
-  };
-
-  return (
-    <main className="mx-auto max-w-md px-4 py-16 text-center">
-      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-8 shadow-cardBlue">
-        {!failure ? <>
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#1558C9] border-t-[#D4FF24]" />
-          <p className="mt-4 font-display text-base font-bold text-white">Verifying Advertisement Completion...</p>
-        </> : <>
-          <p className="font-display text-base font-bold text-white">Advertisement verification needs attention</p>
-          <p className="mt-3 text-sm text-slate-300">{failureMessages[failure] || failureMessages.error}</p>
-          <p className="mt-2 text-xs text-slate-400">Status: {failure}</p>
-          {failure !== 'invalid_destination' && failure !== 'ambiguous_session' && (
-            <button type="button" className="mt-5 rounded-xl bg-[#1558C9] px-4 py-2 text-sm font-bold text-white" onClick={() => setAttempt(value => value + 1)}>Retry Verification</button>
-          )}
-          <button type="button" className="mt-3 block w-full text-sm font-semibold text-[#6DA2FF]" onClick={() => navigate(`/user?coin=silver&adStatus=${encodeURIComponent(failure === 'request_blocked' ? 'error' : failure)}`, { replace: true })}>Return to Silver Coins</button>
-        </>}
-      </div>
-    </main>
-  );
+  // Preserve the real provider callback while immediately displaying the
+  // existing Silver Coin list. Verification and credit run inside that list.
+  return <Navigate to={rewardReturnProfileUrl(key, search)} replace />;
 }
 
 function reloadFreshApp() {

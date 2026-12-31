@@ -1001,6 +1001,7 @@ async function verifyAdReturn(req, res) {
   res.set('Cache-Control', 'private, no-store');
   const providedKey = String(req.query?.key || '').trim();
   const isJsonMode = req.query?.mode === 'json' || req.method === 'POST';
+  const autoClaim = req.method === 'POST' && req.body?.autoClaim === true;
   const rawCookie = String(req.cookies?.donghua_ad_session || '').trim();
   const dotIdx = rawCookie.indexOf('.');
   const cookieSessionId = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : '';
@@ -1017,7 +1018,7 @@ async function verifyAdReturn(req, res) {
   };
 
   const respondStatus = (status, extra = {}) => {
-    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 2, ...extra });
+    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 3, ...extra });
     const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
     const providerParam = extra.providerIndex ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}` : '';
     return res.redirect(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''}${stepParam}${providerParam}`);
@@ -1027,6 +1028,12 @@ async function verifyAdReturn(req, res) {
     const config = await getEffectivePaymentConfig({ fresh: true });
     if (!providedKey || providedKey !== config.watchAdDestinationKey) return respondStatus('invalid_destination');
     const { AdRewardSession } = getUserModels();
+    // Automatic credit is a wallet write, so additionally require the current
+    // authenticated account even if the original signed return token exists.
+    const autoAccount = autoClaim ? await resolveAccountFromReq(req) : null;
+    if (autoClaim && (!autoAccount || !['user', 'artist'].includes(autoAccount.role))) {
+      return respondStatus('no_session');
+    }
     let session = null;
     let verifiedViaToken = false;
 
@@ -1037,7 +1044,7 @@ async function verifyAdReturn(req, res) {
       }
       verifiedViaToken = true;
     } else {
-      const account = await resolveAccountFromReq(req);
+      const account = autoAccount || await resolveAccountFromReq(req);
       if (!account || !['user', 'artist'].includes(account.role)) return respondStatus('no_session');
       if (sessionId) {
         session = await AdRewardSession.findOne({ sessionId, userId: account.id });
@@ -1054,8 +1061,38 @@ async function verifyAdReturn(req, res) {
       sessionId = session.sessionId;
     }
 
+    if (autoClaim && String(session.userId) !== String(autoAccount.id)) return respondStatus('no_session');
     const details = { providerIndex: Number(session.providerIndex) || 1 };
-    if (session.status === 'claimed') return respondStatus('claimed', details);
+    const alreadyClaimed = () => {
+      clearMatchingCookie();
+      return respondStatus('claimed', { ...details, ...(autoClaim ? {
+        claimed: true, alreadyClaimed: true, coinsEarned: session.rewardCoins,
+      } : {}) });
+    };
+    const finishVerified = async (verifiedSession) => {
+      if (!autoClaim) {
+        clearMatchingCookie();
+        return respondStatus('verified', { ...details, step: verifiedSession.steps?.find(step => step.status === 'verified')?.stepNumber || 1 });
+      }
+      try {
+        const result = await creditVerifiedAdSession(verifiedSession, autoAccount.id, config);
+        if (result.code === 200) {
+          clearMatchingCookie();
+          return respondStatus('claimed', { ...details, ...result.body });
+        }
+        if (result.code === 409 || result.code === 429) {
+          const latest = await AdRewardSession.findOne({ sessionId, userId: autoAccount.id });
+          if (latest?.status === 'claimed') return alreadyClaimed();
+        }
+        // A valid ad must remain claimable if the wallet write is blocked.
+        // Never report a successful credit until the transaction commits.
+        return respondStatus('verified', { ...details, claimPending: true, claimError: result.body.error });
+      } catch (error) {
+        console.error('Automatic Silver reward credit failed:', error.message);
+        return respondStatus('error', { ...details, claimPending: true });
+      }
+    };
+    if (session.status === 'claimed') return alreadyClaimed();
     if (Date.now() >= new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
         { _id: session._id, status: { $in: ['started', 'verified'] } },
@@ -1064,7 +1101,7 @@ async function verifyAdReturn(req, res) {
       clearMatchingCookie();
       return respondStatus('expired', details);
     }
-    if (session.status === 'verified') return respondStatus('verified', details);
+    if (session.status === 'verified') return await finishVerified(session);
     if (session.status !== 'started') return respondStatus('expired', details);
 
     const steps = Array.isArray(session.steps) ? session.steps : [];
@@ -1096,12 +1133,14 @@ async function verifyAdReturn(req, res) {
         } : {}),
       } }, { new: true }
     );
-    clearMatchingCookie();
     if (!updated) {
       const latest = await AdRewardSession.findOne({ sessionId });
-      return respondStatus(['verified', 'claimed'].includes(latest?.status) ? latest.status : 'expired', details);
+      if (latest?.status === 'claimed') return alreadyClaimed();
+      if (latest?.status === 'verified') return await finishVerified(latest);
+      clearMatchingCookie();
+      return respondStatus('expired', details);
     }
-    return respondStatus('verified', { ...details, step: activeStep?.stepNumber || 1 });
+    return await finishVerified(updated);
   } catch (err) {
     console.error('Watch Ad verify-return error:', err);
     return respondStatus('error');
@@ -1261,9 +1300,90 @@ router.get('/ads/status/:sessionId', requireAuth, async (req, res) => {
   }
 });
 
+// Shared atomic wallet credit for a verified return and manual claim recovery.
+async function creditVerifiedAdSession(session, userId, config) {
+  const { AdRewardSession, AdLinkCooldown } = getUserModels();
+  const steps = Array.isArray(session.steps) ? session.steps : [];
+  const verifiedIdx = steps.findIndex(step => step.status === 'verified');
+  if (String(session.userId) !== String(userId) || session.status !== 'verified' ||
+      !session.verifiedAt || (steps.length && verifiedIdx < 0)) {
+    return { code: 403, body: { error: 'Advertisement completion has not been verified yet.' } };
+  }
+  const providerIndex = Number(session.providerIndex) || Number(steps[verifiedIdx]?.providerIndex) || 1;
+  const now = new Date();
+  const updateSet = {
+    status: 'claimed',
+    claimedAt: now,
+    ...(verifiedIdx >= 0
+      ? {
+          [`steps.${verifiedIdx}.status`]: 'claimed',
+          [`steps.${verifiedIdx}.claimedAt`]: now,
+        }
+      : {}),
+  };
+
+  const providerCfg = config.adProviders?.find((p) => p.providerIndex === providerIndex);
+  const cooldownMinutes = Math.max(0, Number(providerCfg?.cooldownMinutes ?? 720));
+  const cooldownUntil = new Date(now.getTime() + cooldownMinutes * 60 * 1000);
+  const cooldownRemainingSec = cooldownMinutes * 60;
+  const { CoinTransaction } = getUserModels();
+  // The reward state, actual wallet credit, transaction log and cooldown
+  // must commit together. A DB failure must leave the reward claimable.
+  const result = await AdRewardSession.db.transaction(async (dbSession) => {
+    const existingCooldown = await AdLinkCooldown.findOne({
+      userId, providerIndex,
+    }).session(dbSession).lean();
+    if (existingCooldown?.cooldownUntil && new Date(existingCooldown.cooldownUntil).getTime() > Date.now()) {
+      const remaining = Math.ceil((new Date(existingCooldown.cooldownUntil).getTime() - Date.now()) / 1000);
+      return { code: 429, error: `Ad Link ${providerIndex} is in cooldown. Unlocks in ${formatCooldownLabel(remaining)}.`, cooldownRemainingSec: remaining, providerIndex };
+    }
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const todayClaims = await CoinTransaction.countDocuments({
+      userId, coinType: 'silver', type: 'ad_reward', createdAt: { $gte: startOfDay },
+    }).session(dbSession);
+    if (todayClaims >= config.adDailyLimit) return { code: 429, error: 'Daily ad reward limit reached. Come back tomorrow!' };
+    const claimed = await AdRewardSession.findOneAndUpdate(
+      { _id: session._id, status: 'verified', verifiedAt: session.verifiedAt, expiresAt: { $gt: new Date() } },
+      { $set: updateSet }, { new: true, session: dbSession }
+    );
+    if (!claimed) return { code: 409, error: 'This ad reward was already claimed or expired.' };
+    const credited = await creditUserCoins({
+      session: dbSession, userId, coinType: 'silver',
+      coins: claimed.rewardCoins, type: 'ad_reward',
+      description: `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
+    });
+    if (!credited?.user || !credited?.transaction) throw new Error('Silver reward wallet credit failed');
+    await AdLinkCooldown.findOneAndUpdate(
+      { userId, providerIndex },
+      { $set: { lastClaimedAt: now, cooldownUntil, lastSessionId: claimed.sessionId } },
+      { upsert: true, new: true, session: dbSession }
+    );
+    return { claimed, credited };
+  });
+  if (result.code) {
+    const { code, ...body } = result;
+    return { code, body };
+  }
+  const { claimed, credited } = result;
+
+  return { code: 200, body: {
+    claimed: true,
+    providerIndex,
+    cycleCompleted: true,
+    cooldownMinutes,
+    cooldownRemainingSec,
+    cooldownUntil: cooldownRemainingSec > 0 ? cooldownUntil.toISOString() : null,
+    coinsEarned: claimed.rewardCoins,
+    silverBalance: credited?.user?.silverBalance ?? 0,
+    totalSilverEarned: credited?.user?.totalSilverEarned ?? 0,
+    transaction: credited?.transaction ? serializeTransaction(credited.transaction) : null,
+  } };
+}
+
 /**
  * POST /api/coins/ads/claim
- * Verifies single-use HMAC token, server-verified completion status, and atomically credits Silver Coins once.
+ * Checks a signed claim token, verified completion and credits Silver Coins once.
  */
 router.post('/ads/claim', requireAuth, async (req, res) => {
   try {
@@ -1274,7 +1394,7 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid or missing ad reward token.' });
     }
 
-    const { AdRewardSession, AdLinkCooldown } = getUserModels();
+    const { AdRewardSession } = getUserModels();
     const session = await AdRewardSession.findOne({ sessionId, userId: req.account.id });
     if (!session) {
       return res.status(404).json({ error: 'Ad reward session not found.' });
@@ -1302,11 +1422,6 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       });
     }
 
-    const providerIndex =
-      Number(session.providerIndex) ||
-      Number(steps[verifiedIdx]?.providerIndex) ||
-      1;
-
     const verifiedAtMs = new Date(session.verifiedAt).getTime();
     const isVerifiedClaimToken = verifyVerifiedClaimToken(token, sessionId, req.account.id, verifiedAtMs);
     const isOriginalToken =
@@ -1317,76 +1432,9 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Ad verification failed. Refresh your verified session and try again.' });
     }
 
-    const now = new Date();
-    const updateSet = {
-      status: 'claimed',
-      claimedAt: now,
-      ...(verifiedIdx >= 0
-        ? {
-            [`steps.${verifiedIdx}.status`]: 'claimed',
-            [`steps.${verifiedIdx}.claimedAt`]: now,
-          }
-        : {}),
-    };
-
     const config = await getEffectivePaymentConfig({ fresh: true });
-    const providerCfg = config.adProviders?.find((p) => p.providerIndex === providerIndex);
-    const cooldownMinutes = Math.max(0, Number(providerCfg?.cooldownMinutes ?? 720));
-    const cooldownUntil = new Date(now.getTime() + cooldownMinutes * 60 * 1000);
-    const cooldownRemainingSec = cooldownMinutes * 60;
-    const { CoinTransaction } = getUserModels();
-    // The reward state, actual wallet credit, transaction log and cooldown
-    // must commit together. A DB failure must leave the reward claimable.
-    const result = await AdRewardSession.db.transaction(async (dbSession) => {
-      const existingCooldown = await AdLinkCooldown.findOne({
-        userId: req.account.id, providerIndex,
-      }).session(dbSession).lean();
-      if (existingCooldown?.cooldownUntil && new Date(existingCooldown.cooldownUntil).getTime() > Date.now()) {
-        const remaining = Math.ceil((new Date(existingCooldown.cooldownUntil).getTime() - Date.now()) / 1000);
-        return { code: 429, error: `Ad Link ${providerIndex} is in cooldown. Unlocks in ${formatCooldownLabel(remaining)}.`, cooldownRemainingSec: remaining, providerIndex };
-      }
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      const todayClaims = await CoinTransaction.countDocuments({
-        userId: req.account.id, coinType: 'silver', type: 'ad_reward', createdAt: { $gte: startOfDay },
-      }).session(dbSession);
-      if (todayClaims >= config.adDailyLimit) return { code: 429, error: 'Daily ad reward limit reached. Come back tomorrow!' };
-      const claimed = await AdRewardSession.findOneAndUpdate(
-        { _id: session._id, status: 'verified', verifiedAt: session.verifiedAt, expiresAt: { $gt: new Date() } },
-        { $set: updateSet }, { new: true, session: dbSession }
-      );
-      if (!claimed) return { code: 409, error: 'This ad reward was already claimed or expired.' };
-      const credited = await creditUserCoins({
-        session: dbSession, userId: req.account.id, coinType: 'silver',
-        coins: claimed.rewardCoins, type: 'ad_reward',
-        description: `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
-      });
-      if (!credited?.user || !credited?.transaction) throw new Error('Silver reward wallet credit failed');
-      await AdLinkCooldown.findOneAndUpdate(
-        { userId: req.account.id, providerIndex },
-        { $set: { lastClaimedAt: now, cooldownUntil, lastSessionId: claimed.sessionId } },
-        { upsert: true, new: true, session: dbSession }
-      );
-      return { claimed, credited };
-    });
-    if (result.code) {
-      const { code, ...body } = result;
-      return res.status(code).json(body);
-    }
-    const { claimed, credited } = result;
-
-    res.json({
-      claimed: true,
-      providerIndex,
-      cycleCompleted: true,
-      cooldownMinutes,
-      cooldownRemainingSec,
-      cooldownUntil: cooldownRemainingSec > 0 ? cooldownUntil.toISOString() : null,
-      coinsEarned: claimed.rewardCoins,
-      silverBalance: credited?.user?.silverBalance ?? 0,
-      totalSilverEarned: credited?.user?.totalSilverEarned ?? 0,
-      transaction: credited?.transaction ? serializeTransaction(credited.transaction) : null,
-    });
+    const result = await creditVerifiedAdSession(session, req.account.id, config);
+    return res.status(result.code).json(result.body);
   } catch (err) {
     console.error('Claim ad reward error:', err);
     res.status(500).json({ error: 'Unable to verify ad reward right now.' });
