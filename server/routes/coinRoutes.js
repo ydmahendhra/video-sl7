@@ -597,7 +597,8 @@ function formatCooldownLabel(seconds) {
 
 function serializeAdSessionForClient(session, userId) {
   if (!session) return null;
-  const isVerified = session.status === 'verified' && Boolean(session.verifiedAt);
+  const isVerified = session.status === 'verified' && Boolean(session.verifiedAt) &&
+    (!session.steps?.length || session.steps.some(step => step.status === 'verified'));
   const claimToken = isVerified
     ? signVerifiedClaimToken(session.sessionId, userId, new Date(session.verifiedAt).getTime())
     : '';
@@ -608,7 +609,7 @@ function serializeAdSessionForClient(session, userId) {
     watchAdUrl: isVerified ? '' : session.steps?.[0]?.shortUrl || '',
     activeStepUrl: isVerified ? '' : session.steps?.[0]?.shortUrl || '',
     rewardCoins: session.rewardCoins,
-    status: session.status,
+    status: session.status === 'verified' && !isVerified ? 'retry' : session.status,
     verified: isVerified,
     expiresAt: session.expiresAt,
   };
@@ -873,7 +874,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       expiresAt: { $gt: now },
     }).sort({ createdAt: -1 });
 
-    if (existingVerified) {
+    if (existingVerified && existingVerified.verifiedAt && (!existingVerified.steps?.length || existingVerified.steps.some(step => step.status === 'verified'))) {
       const claimToken = signVerifiedClaimToken(
         existingVerified.sessionId,
         req.account.id,
@@ -895,9 +896,10 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     const origin =
       process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() ||
       `${isHttps ? 'https' : req.protocol}://${req.get('host')}`;
+    const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
     const destinationUrl = `${origin.replace(/\/+$/, '')}/watch-ad-complete/${encodeURIComponent(
       config.watchAdDestinationKey
-    )}`;
+    )}?sid=${encodeURIComponent(sessionId)}`;
 
     let launchUrl = providerCfg.shortUrl;
     if (providerCfg.launchMode === 'api' && providerCfg.apiKey) {
@@ -913,6 +915,12 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       return res.status(503).json({ error: 'Unable to generate a valid ad link. Please try again.' });
     }
 
+    if (existingVerified) {
+      // Older postback code could mark the session verified without verifying
+      // its active step. It cannot be credited; let the user watch again.
+      await AdRewardSession.updateOne({ _id: existingVerified._id, status: 'verified' },
+        { $set: { status: 'expired', rejectionReason: 'Incomplete legacy verification; new ad requested' } });
+    }
     // Expire any older un-claimed 'started' sessions for THIS specific providerIndex only
     await AdRewardSession.updateMany(
       {
@@ -923,7 +931,6 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       { $set: { status: 'expired' } }
     );
 
-    const sessionId = `AD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
     const token = signAdSessionToken(sessionId, req.account.id);
     const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
@@ -937,7 +944,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       callbackTokenHash: '',
       verificationMethod: 'destination_return',
       rewardCoins: providerCfg.rewardCoins,
-      minWatchSeconds: config.adMinWatchSeconds,
+      minWatchSeconds: Math.max(config.adMinWatchSeconds, Number(providerCfg.verificationDurationSec) || 0),
       totalSteps: 1,
       currentStep: 1,
       steps: [
@@ -990,131 +997,118 @@ router.post('/ads/start', requireAuth, async (req, res) => {
  * Destination URL pasted into external URL shorteners.
  * Verifies destination key + signed HttpOnly session cookie + server-side duration before marking verified.
  */
-router.get('/ads/verify-return', async (req, res) => {
+async function verifyAdReturn(req, res) {
+  res.set('Cache-Control', 'private, no-store');
   const providedKey = String(req.query?.key || '').trim();
-  const isJsonMode = req.query?.mode === 'json';
+  const isJsonMode = req.query?.mode === 'json' || req.method === 'POST';
   const rawCookie = String(req.cookies?.donghua_ad_session || '').trim();
   const dotIdx = rawCookie.indexOf('.');
-  const sessionId = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : '';
-  const token = dotIdx > 0 ? rawCookie.slice(dotIdx + 1) : '';
+  const cookieSessionId = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : '';
+  const cookieToken = dotIdx > 0 ? rawCookie.slice(dotIdx + 1) : '';
+  const explicitId = String(req.body?.sessionId || req.query?.sid || '').trim();
+  const tabToken = String(req.body?.token || '').trim();
+  let sessionId = explicitId || cookieSessionId;
+  // One tab's return must never consume another tab's session cookie.
+  const token = tabToken || (sessionId === cookieSessionId ? cookieToken : '');
+  const clearMatchingCookie = () => {
+    if (cookieSessionId && cookieSessionId === sessionId) {
+      res.clearCookie('donghua_ad_session', { path: '/' });
+    }
+  };
 
   const respondStatus = (status, extra = {}) => {
-    if (isJsonMode) {
-      return res.json({ status, sessionId, ...extra });
-    }
+    if (isJsonMode) return res.json({ status, sessionId, ...extra });
     const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
-    const providerParam = extra.providerIndex
-      ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}`
-      : '';
-    return res.redirect(
-      `/user?coin=silver&adStatus=${encodeURIComponent(status)}${
-        sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''
-      }${stepParam}${providerParam}`
-    );
+    const providerParam = extra.providerIndex ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}` : '';
+    return res.redirect(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''}${stepParam}${providerParam}`);
   };
 
   try {
     const config = await getEffectivePaymentConfig({ fresh: true });
-    if (!providedKey || providedKey !== config.watchAdDestinationKey) {
-      return respondStatus('invalid');
-    }
-
+    if (!providedKey || providedKey !== config.watchAdDestinationKey) return respondStatus('invalid');
     const { AdRewardSession } = getUserModels();
     let session = null;
-    let verifiedViaCookie = false;
+    let verifiedViaToken = false;
 
     if (sessionId && token) {
       session = await AdRewardSession.findOne({ sessionId });
-      if (session) {
-        if (!verifyAdSessionToken(token, sessionId, String(session.userId))) {
-          return respondStatus('invalid');
-        }
-        if (session.tokenHash !== hashValue(token)) {
-          return respondStatus('invalid');
-        }
-        verifiedViaCookie = true;
+      if (!session || !verifyAdSessionToken(token, sessionId, String(session.userId)) || session.tokenHash !== hashValue(token)) {
+        return respondStatus('invalid');
       }
-    }
-
-    // Fallback when mobile browser strips donghua_ad_session across external redirects:
-    // verify via authenticated user's latest active ad session while still enforcing key + duration.
-    if (!session) {
+      verifiedViaToken = true;
+    } else {
       const account = await resolveAccountFromReq(req);
-      if (!account || account.role !== 'user') {
-        return respondStatus('no_session');
+      if (!account || !['user', 'artist'].includes(account.role)) return respondStatus('no_session');
+      if (sessionId) {
+        session = await AdRewardSession.findOne({ sessionId, userId: account.id });
+      } else {
+        // Legacy static URLs may have no tab token after an external redirect.
+        // Only a single unambiguous, unexpired started session can be recovered.
+        const pending = await AdRewardSession.find({
+          userId: account.id, status: 'started', expiresAt: { $gt: new Date() },
+        }).sort({ createdAt: -1 }).limit(2);
+        if (pending.length !== 1) return respondStatus('no_session');
+        session = pending[0];
       }
-      session = await AdRewardSession.findOne({
-        userId: account.id,
-        status: { $in: ['started', 'verified'] },
-      }).sort({ createdAt: -1 });
-      if (!session) {
-        return respondStatus('no_session');
-      }
+      if (!session) return respondStatus('no_session');
+      sessionId = session.sessionId;
     }
 
-    if (session.status === 'claimed') {
-      return respondStatus('claimed');
-    }
-    if (session.status === 'verified') {
-      return respondStatus('verified');
-    }
-    if (session.status !== 'started') return respondStatus('expired');
-    if (Date.now() > new Date(session.expiresAt).getTime()) {
+    const details = { providerIndex: Number(session.providerIndex) || 1 };
+    if (session.status === 'claimed') return respondStatus('claimed', details);
+    if (Date.now() >= new Date(session.expiresAt).getTime()) {
       await AdRewardSession.updateOne(
-        { _id: session._id, status: 'started' },
+        { _id: session._id, status: { $in: ['started', 'verified'] } },
         { $set: { status: 'expired', rejectionReason: 'Session expired before return' } }
       );
-      return respondStatus('expired');
+      clearMatchingCookie();
+      return respondStatus('expired', details);
     }
+    if (session.status === 'verified') return respondStatus('verified', details);
+    if (session.status !== 'started') return respondStatus('expired', details);
 
     const steps = Array.isArray(session.steps) ? session.steps : [];
-    const activeIdx = steps.findIndex((s) => s.status === 'active');
+    const activeIdx = steps.findIndex((step) => step.status === 'active');
     const activeStep = activeIdx >= 0 ? steps[activeIdx] : null;
-    if (steps.length > 0 && !activeStep) {
-      res.clearCookie('donghua_ad_session', { path: '/' });
-      return respondStatus('no_session');
-    }
-    const stepStartMs = new Date(activeStep?.startedAt || session.startedAt).getTime();
-
+    if (steps.length && !activeStep) return respondStatus('no_session', details);
+    const elapsedMs = Date.now() - new Date(activeStep?.startedAt || session.startedAt).getTime();
     const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
-    const elapsedMs = Date.now() - stepStartMs;
-    if (elapsedMs < requiredMs) {
-      if (activeStep) {
-        activeStep.status = 'rejected';
-        activeStep.rejectionReason = `Returned too quickly (${Math.floor(elapsedMs / 1000)}s)`;
-      }
-      session.status = 'rejected';
-      session.rejectionReason = `Returned too quickly (${Math.floor(elapsedMs / 1000)}s)`;
-      await session.save();
-      res.clearCookie('donghua_ad_session', { path: '/' });
-      return respondStatus('too_fast');
+    if (!Number.isFinite(elapsedMs) || elapsedMs < requiredMs) {
+      const reason = 'Returned before minimum watch time';
+      await AdRewardSession.updateOne({ _id: session._id, status: 'started' }, { $set: {
+        status: 'rejected', rejectionReason: reason,
+        ...(activeIdx >= 0 ? { [`steps.${activeIdx}.status`]: 'rejected', [`steps.${activeIdx}.rejectionReason`]: reason } : {}),
+      } });
+      clearMatchingCookie();
+      return respondStatus('too_fast', details);
     }
 
-    const method = verifiedViaCookie ? 'destination_return' : 'destination_return_auth';
+    const method = verifiedViaToken ? 'destination_return' : 'destination_return_auth';
     const now = new Date();
-
-    // Mark ONLY the current active step as verified and allow immediate coin claim;
-    // the next ad step remains locked until this step's coins are claimed.
-    if (activeStep) {
-      activeStep.status = 'verified';
-      activeStep.verifiedAt = now;
-      activeStep.verificationMethod = method;
+    const updated = await AdRewardSession.findOneAndUpdate(
+      { _id: session._id, status: 'started', expiresAt: { $gt: now } },
+      { $set: {
+        status: 'verified', verifiedAt: now, verificationMethod: method,
+        ...(activeIdx >= 0 ? {
+          [`steps.${activeIdx}.status`]: 'verified',
+          [`steps.${activeIdx}.verifiedAt`]: now,
+          [`steps.${activeIdx}.verificationMethod`]: method,
+        } : {}),
+      } }, { new: true }
+    );
+    clearMatchingCookie();
+    if (!updated) {
+      const latest = await AdRewardSession.findOne({ sessionId });
+      return respondStatus(['verified', 'claimed'].includes(latest?.status) ? latest.status : 'expired', details);
     }
-    session.status = 'verified';
-    session.verifiedAt = now;
-    session.verificationMethod = method;
-    await session.save();
-
-    res.clearCookie('donghua_ad_session', { path: '/' });
-    return respondStatus('verified', {
-      step: activeStep?.stepNumber || 1,
-      providerIndex: session.providerIndex || activeStep?.providerIndex || 1,
-    });
+    return respondStatus('verified', { ...details, step: activeStep?.stepNumber || 1 });
   } catch (err) {
     console.error('Watch Ad verify-return error:', err);
     return respondStatus('error');
   }
-});
+}
+router.get('/ads/verify-return', verifyAdReturn);
+router.post('/ads/verify-return', csrfOriginGuard, verifyAdReturn);
 
 /**
  * GET /api/coins/ads/postback
@@ -1122,21 +1116,32 @@ router.get('/ads/verify-return', async (req, res) => {
  */
 router.get('/ads/postback', async (req, res) => {
   try {
-    const config = await getEffectivePaymentConfig({ fresh: true });
-    const expectedSecret = config.watchAdDestinationKey || String(process.env.SMART_LINK_POSTBACK_SECRET || '').trim();
+    // The destination key is public in short links; it is not a postback secret.
+    const expectedSecret = String(process.env.SMART_LINK_POSTBACK_SECRET || '').trim();
     const providedSecret = String(req.query?.secret || req.query?.key || req.headers['x-postback-secret'] || '').trim();
-    if (!expectedSecret || providedSecret !== expectedSecret) {
-      return res.status(403).json({ error: 'Invalid postback secret.' });
-    }
+    if (!expectedSecret) return res.status(503).json({ error: 'Postback verification is not configured.' });
+    if (providedSecret !== expectedSecret) return res.status(403).json({ error: 'Invalid postback secret.' });
     const sessionId = String(req.query?.subid || req.query?.sessionId || '').trim();
-    if (!sessionId) {
-      return res.status(400).json({ error: 'Missing sessionId.' });
-    }
+    if (!sessionId) return res.status(400).json({ error: 'Missing sessionId.' });
     const { AdRewardSession } = getUserModels();
-    await AdRewardSession.updateOne(
-      { sessionId, status: 'started' },
-      { $set: { status: 'verified', verifiedAt: new Date(), verificationMethod: 'postback' } }
+    const session = await AdRewardSession.findOne({ sessionId });
+    if (!session) return res.status(404).json({ error: 'Ad session not found.' });
+    if (session.status === 'verified' || session.status === 'claimed') return res.json({ ok: true });
+    const now = new Date();
+    const steps = Array.isArray(session.steps) ? session.steps : [];
+    const idx = steps.findIndex(step => step.status === 'active');
+    const elapsed = now.getTime() - new Date(steps[idx]?.startedAt || session.startedAt).getTime();
+    if (session.status !== 'started' || new Date(session.expiresAt) <= now || (steps.length && idx < 0) ||
+        !Number.isFinite(elapsed) || elapsed < Math.max(5, Number(session.minWatchSeconds) || 15) * 1000) {
+      return res.status(400).json({ error: 'Ad session is not eligible for verification.' });
+    }
+    const updated = await AdRewardSession.updateOne(
+      { sessionId, status: 'started', expiresAt: { $gt: now } },
+      { $set: { status: 'verified', verifiedAt: now, verificationMethod: 'postback',
+        ...(idx >= 0 ? { [`steps.${idx}.status`]: 'verified', [`steps.${idx}.verifiedAt`]: now, [`steps.${idx}.verificationMethod`]: 'postback' } : {}),
+      } }
     );
+    if (!updated.modifiedCount) return res.status(409).json({ error: 'Ad session state changed; retry verification.' });
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: 'Postback error.' });
@@ -1159,7 +1164,7 @@ router.post('/ads/cancel', requireAuth, async (req, res) => {
       filter,
       { $set: { status: 'expired', rejectionReason: 'Cancelled by user' } }
     );
-    res.clearCookie('donghua_ad_session', { path: '/' });
+    if (!providerIndex) res.clearCookie('donghua_ad_session', { path: '/' });
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: 'Unable to cancel ad session.' });
@@ -1302,20 +1307,6 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       Number(steps[verifiedIdx]?.providerIndex) ||
       1;
 
-    // Enforce server-side per-link cooldown before claiming
-    const existingCooldown = await AdLinkCooldown.findOne({
-      userId: req.account.id,
-      providerIndex,
-    }).lean();
-    if (existingCooldown?.cooldownUntil && new Date(existingCooldown.cooldownUntil).getTime() > Date.now()) {
-      const remSec = Math.ceil((new Date(existingCooldown.cooldownUntil).getTime() - Date.now()) / 1000);
-      return res.status(429).json({
-        error: `Ad Link ${providerIndex} is in cooldown. Unlocks in ${formatCooldownLabel(remSec)}.`,
-        cooldownRemainingSec: remSec,
-        providerIndex,
-      });
-    }
-
     const verifiedAtMs = new Date(session.verifiedAt).getTime();
     const isVerifiedClaimToken = verifyVerifiedClaimToken(token, sessionId, req.account.id, verifiedAtMs);
     const isOriginalToken =
@@ -1323,11 +1314,7 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
       session.tokenHash === hashValue(token);
 
     if (!isVerifiedClaimToken && !isOriginalToken) {
-      await AdRewardSession.updateOne(
-        { _id: session._id, status: { $in: ['started', 'verified'] } },
-        { $set: { status: 'rejected', rejectionReason: 'Token verification mismatch' } }
-      );
-      return res.status(403).json({ error: 'Ad verification failed.' });
+      return res.status(403).json({ error: 'Ad verification failed. Refresh your verified session and try again.' });
     }
 
     const now = new Date();
@@ -1342,42 +1329,51 @@ router.post('/ads/claim', requireAuth, async (req, res) => {
         : {}),
     };
 
-    // Atomic transition prevents refresh/double-click duplicate credits
-    const claimed = await AdRewardSession.findOneAndUpdate(
-      { _id: session._id, status: 'verified', verifiedAt: session.verifiedAt },
-      { $set: updateSet },
-      { new: true }
-    );
-    if (!claimed) {
-      return res.status(409).json({ error: 'This ad reward was already claimed.' });
-    }
-
-    const credited = await creditUserCoins({
-      userId: req.account.id,
-      coinType: 'silver',
-      coins: claimed.rewardCoins,
-      type: 'ad_reward',
-      description: `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
-    });
-
     const config = await getEffectivePaymentConfig({ fresh: true });
     const providerCfg = config.adProviders?.find((p) => p.providerIndex === providerIndex);
     const cooldownMinutes = Math.max(0, Number(providerCfg?.cooldownMinutes ?? 720));
     const cooldownUntil = new Date(now.getTime() + cooldownMinutes * 60 * 1000);
     const cooldownRemainingSec = cooldownMinutes * 60;
-
-    // Persist independent per-link cooldown timestamp in MongoDB
-    await AdLinkCooldown.findOneAndUpdate(
-      { userId: req.account.id, providerIndex },
-      {
-        $set: {
-          lastClaimedAt: now,
-          cooldownUntil,
-          lastSessionId: claimed.sessionId,
-        },
-      },
-      { upsert: true, new: true }
-    );
+    const { CoinTransaction } = getUserModels();
+    // The reward state, actual wallet credit, transaction log and cooldown
+    // must commit together. A DB failure must leave the reward claimable.
+    const result = await AdRewardSession.db.transaction(async (dbSession) => {
+      const existingCooldown = await AdLinkCooldown.findOne({
+        userId: req.account.id, providerIndex,
+      }).session(dbSession).lean();
+      if (existingCooldown?.cooldownUntil && new Date(existingCooldown.cooldownUntil).getTime() > Date.now()) {
+        const remaining = Math.ceil((new Date(existingCooldown.cooldownUntil).getTime() - Date.now()) / 1000);
+        return { code: 429, error: `Ad Link ${providerIndex} is in cooldown. Unlocks in ${formatCooldownLabel(remaining)}.`, cooldownRemainingSec: remaining, providerIndex };
+      }
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const todayClaims = await CoinTransaction.countDocuments({
+        userId: req.account.id, coinType: 'silver', type: 'ad_reward', createdAt: { $gte: startOfDay },
+      }).session(dbSession);
+      if (todayClaims >= config.adDailyLimit) return { code: 429, error: 'Daily ad reward limit reached. Come back tomorrow!' };
+      const claimed = await AdRewardSession.findOneAndUpdate(
+        { _id: session._id, status: 'verified', verifiedAt: session.verifiedAt, expiresAt: { $gt: new Date() } },
+        { $set: updateSet }, { new: true, session: dbSession }
+      );
+      if (!claimed) return { code: 409, error: 'This ad reward was already claimed or expired.' };
+      const credited = await creditUserCoins({
+        session: dbSession, userId: req.account.id, coinType: 'silver',
+        coins: claimed.rewardCoins, type: 'ad_reward',
+        description: `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
+      });
+      if (!credited?.user || !credited?.transaction) throw new Error('Silver reward wallet credit failed');
+      await AdLinkCooldown.findOneAndUpdate(
+        { userId: req.account.id, providerIndex },
+        { $set: { lastClaimedAt: now, cooldownUntil, lastSessionId: claimed.sessionId } },
+        { upsert: true, new: true, session: dbSession }
+      );
+      return { claimed, credited };
+    });
+    if (result.code) {
+      const { code, ...body } = result;
+      return res.status(code).json(body);
+    }
+    const { claimed, credited } = result;
 
     res.json({
       claimed: true,

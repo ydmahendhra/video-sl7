@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useTheme } from '../context/ThemeContext';
+import { rememberRewardReturn } from '../utils/rewardReturn';
 
 function formatCooldown(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -35,11 +36,16 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [busyProvider, setBusyProvider] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const sessionTokens = useRef(new Map());
+  const actionBusy = useRef(false);
+  const requestVersion = useRef(0);
 
   const syncActiveSessions = useCallback(async () => {
+    if (actionBusy.current) return;
+    const version = ++requestVersion.current;
     try {
       const res = await api.getActiveAdSession();
-      if (res?.sessionsByProvider) {
+      if (version === requestVersion.current && !actionBusy.current && res?.sessionsByProvider) {
         setSessionsByProvider({ ...res.sessionsByProvider });
       }
     } catch {
@@ -48,8 +54,11 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }, []);
 
   const loadConfig = useCallback(async () => {
+    if (actionBusy.current) return;
+    const version = ++requestVersion.current;
     try {
       const cfg = await api.getAdConfig();
+      if (version !== requestVersion.current || actionBusy.current) return;
       setConfig(cfg);
       if (Array.isArray(cfg?.links)) {
         const nextCd = {};
@@ -61,8 +70,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         setCooldowns(nextCd);
         setSessionsByProvider(nextSessions);
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      if (version === requestVersion.current) setError(err.message || 'Unable to load Silver Coin ads. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -124,11 +133,14 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       adStatus === 'too_fast' ||
       adStatus === 'invalid' ||
       adStatus === 'expired' ||
-      adStatus === 'no_session'
+      adStatus === 'no_session' ||
+      adStatus === 'error'
     ) {
       loadConfig();
       setError('Advertisement verification failed. Please click Watch Ad and complete the full process.');
     }
+
+    if (adStatus === 'claimed') { loadConfig(); setSuccess('This Silver Coin reward has already been claimed.'); }
 
     const next = new URLSearchParams(searchParams);
     next.delete('adStatus');
@@ -164,7 +176,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   }, [hasVerifyingSession, syncActiveSessions]);
 
   async function handleStartAd(providerIndex) {
-    if (busyProvider || (cooldowns[providerIndex] || 0) > 0) return;
+    if (actionBusy.current || (cooldowns[providerIndex] || 0) > 0) return;
+    actionBusy.current = true;
+    requestVersion.current++;
     setBusyProvider(providerIndex);
     setError('');
     setSuccess('');
@@ -191,8 +205,10 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       }));
 
       if (stepUrl && !res.verified) {
-        if (popup && !popup.closed) popup.location.replace(stepUrl);
-        else window.location.assign(stepUrl);
+        sessionTokens.current.set(res.sessionId, res.token);
+        const target = popup && !popup.closed ? popup : window;
+        rememberRewardReturn(target, { sessionId: res.sessionId, token: res.token });
+        target.location.assign(stepUrl);
       } else if (popup && !popup.closed) {
         popup.close();
       }
@@ -206,27 +222,41 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         }));
       }
     } finally {
+      actionBusy.current = false;
       setBusyProvider(null);
     }
   }
 
+  function handleOpenAd(providerIndex) {
+    const sess = sessionsByProvider[providerIndex];
+    if (actionBusy.current || !sess?.activeStepUrl || sess.status !== 'started') return;
+    const popup = window.open('about:blank', '_blank');
+    if (popup) popup.opener = null;
+    const target = popup && !popup.closed ? popup : window;
+    rememberRewardReturn(target, { sessionId: sess.sessionId, token: sessionTokens.current.get(sess.sessionId) || sess.token || '' });
+    target.location.assign(sess.activeStepUrl);
+  }
+
   async function handleCancelAd(providerIndex) {
-    if (busyProvider) return;
+    if (actionBusy.current) return;
+    actionBusy.current = true; requestVersion.current++;
     setBusyProvider(providerIndex);
     setError('');
     try {
       await api.cancelAdReward(providerIndex);
       setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
-    } catch {
-      setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
+    } catch (err) {
+      setError(err.message || 'Unable to cancel ad. Please retry.');
     } finally {
+      actionBusy.current = false;
       setBusyProvider(null);
     }
   }
 
   async function handleClaimReward(providerIndex) {
     const sess = sessionsByProvider[providerIndex];
-    if (!sess || !sess.verified || busyProvider) return;
+    if (!sess || !sess.verified || actionBusy.current) return;
+    actionBusy.current = true; requestVersion.current++;
     setBusyProvider(providerIndex);
     setError('');
     try {
@@ -242,12 +272,12 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         `+${res.coinsEarned} Silver Coins added from Ad Link ${providerIndex}!`
       );
       onCoinsEarned?.(res);
-      loadConfig();
     } catch (err) {
       setError(err.message || 'Advertisement could not be verified yet.');
-      loadConfig();
     } finally {
+      actionBusy.current = false;
       setBusyProvider(null);
+      loadConfig();
     }
   }
 
@@ -345,7 +375,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           </div>
         )}
 
-        {!adsEnabled ? (
+        {!config ? (
+          <button type="button" onClick={loadConfig} className="mt-4 w-full rounded-xl border border-white/15 p-3 text-xs font-semibold text-slate-200">Retry loading Silver Coin ads</button>
+        ) : !adsEnabled ? (
           <p className="mt-4 rounded-xl border border-white/10 bg-[#030407]/70 p-3 text-center text-xs text-slate-400">
             Silver Coin ad rewards are currently paused by the Admin.
           </p>
@@ -437,7 +469,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => handleStartAd(idx)}
+                          onClick={() => handleOpenAd(idx)}
                           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] px-3 py-2 text-xs font-extrabold text-white transition hover:bg-[#1045A1]"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />

@@ -101,7 +101,9 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
   t.mock.method(global, 'fetch', async url => {
     const parsed = new URL(url);
     assert.equal(parsed.searchParams.get('api'), 'local-test-key');
-    assert.match(parsed.searchParams.get('url'), /watch-ad-complete\/destination-key$/);
+    const destination = new URL(parsed.searchParams.get('url'));
+    assert.match(destination.pathname, /watch-ad-complete\/destination-key$/);
+    assert.match(destination.searchParams.get('sid'), /^AD-/);
     return { ok: true, json: async () => ({ shortenedUrl: 'https://arolinks.example/generated' }) };
   });
   const generated = await start(1);
@@ -112,6 +114,7 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
   const pending = sessions.find(s => s.sessionId === updated.data.sessionId);
   pending.status = 'verified';
   pending.verifiedAt = new Date();
+  pending.steps[0].status = 'verified';
   providers[2].shortUrl = 'https://arolinks.example/another';
   const verified = await start(3);
   assert.equal(verified.code, 200);

@@ -69,6 +69,15 @@ export default function CoinWalletPage() {
   const totalGoldSpent = wallet?.totalGoldSpent ?? wallet?.totalCoinsSpent ?? account?.totalGoldSpent ?? 0;
 
   async function handleAdCoinsEarned(res) {
+    // Use the server-confirmed balance immediately, even if wallet refresh fails.
+    setWallet(prev => prev ? {
+      ...prev,
+      silverBalance: res.silverBalance,
+      totalSilverEarned: res.totalSilverEarned,
+      transactions: res.transaction
+        ? [res.transaction, ...(prev.transactions || []).filter(tx => tx.id !== res.transaction.id)].slice(0, 80)
+        : prev.transactions,
+    } : prev);
     setAccount((prev) =>
       prev
         ? {

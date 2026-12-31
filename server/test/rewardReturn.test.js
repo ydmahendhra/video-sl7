@@ -1,0 +1,136 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+
+test('free and Ad-Free users verify their exact ad tab and earn Silver once; failed credits remain claimable', async t => {
+  const old = process.env.AD_REWARD_SECRET;
+  process.env.AD_REWARD_SECRET = require('node:crypto').randomBytes(32).toString('hex');
+  t.after(() => { if (old === undefined) delete process.env.AD_REWARD_SECRET; else process.env.AD_REWARD_SECRET = old; });
+  const query = value => ({ sort(){return this;}, limit(){return this;}, session(){return this;}, lean:async()=>value, then(ok,fail){return Promise.resolve(value).then(ok,fail);} });
+  const sessions = [];
+  const ledger = [];
+  const wallet = new Map();
+  const cooldowns = new Map();
+  let failCredit = false;
+  function match(obj, filter) {
+    return obj && Object.entries(filter).every(([k,v]) => {
+      if (v && typeof v === 'object' && !(v instanceof Date)) {
+        if (v.$gt !== undefined) return obj[k] > v.$gt;
+        if (v.$in) return v.$in.includes(obj[k]);
+      }
+      return String(obj[k]) === String(v);
+    });
+  }
+  function apply(obj, set) {
+    for (const [key,value] of Object.entries(set || {})) {
+      const parts = key.split('.');
+      const tail = parts.pop();
+      let node = obj;
+      for (const p of parts) node = node[p];
+      node[tail] = value;
+    }
+    return obj;
+  }
+  const dbSession = {mock:true};
+  const db = { async transaction(fn) {
+    const prior = structuredClone({sessions, ledger, wallet, cooldowns});
+    try { return await fn(dbSession); } catch (err) {
+      sessions.splice(0,sessions.length,...prior.sessions); ledger.splice(0, ledger.length,...prior.ledger);
+      wallet.clear(); for (const [k,v] of prior.wallet) wallet.set(k,v);
+      cooldowns.clear(); for (const [k,v] of prior.cooldowns) cooldowns.set(k,v);
+      throw err;
+    }
+  }};
+  const models = {
+    AdRewardSession: {
+      db,
+      findOne: filter => query(sessions.find(s=>match(s, filter))),
+      find: filter => query(sessions.filter(s=>match(s,filter))),
+      findOneAndUpdate: async (filter, update, opts) => {
+        const s = sessions.find(s=>match(s,filter));
+        if (!s) return null;
+        if (update.$set.status === 'claimed') assert.equal(opts.session,dbSession);
+        return apply(s,update.$set);
+      },
+      updateOne: async (filter, update) => {
+        const s = sessions.find(s=>match(s,filter));
+        if (!s) return {modifiedCount:0};
+        apply(s,update.$set); return {modifiedCount:1};
+      },
+    },
+    CoinTransaction: {
+      countDocuments: (filter)=>query(ledger.filter(x=>x.userId===filter.userId).length),
+      create: async (docs,opts) => {
+        assert.equal(opts.session,dbSession);
+        if (failCredit) throw Error('simulated wallet log failure');
+        const tx={...docs[0],_id:'tx-'+ledger.length}; ledger.push(tx); return [tx];
+      },
+    },
+    User: { findByIdAndUpdate: async (id,update,opts) => {
+      assert.equal(opts.session, dbSession);
+      const w=wallet.get(id)||{silverBalance:0,totalSilverEarned:0};
+      for(const [k,v] of Object.entries(update.$inc)) w[k]=(w[k]||0)+v;
+      wallet.set(id,w);return w;
+    }},
+    AdLinkCooldown: {
+      findOne: ({userId,providerIndex})=>query(cooldowns.get(userId+':'+providerIndex)),
+      findOneAndUpdate: async ({userId,providerIndex},update,opts)=>{
+        assert.equal(opts.session,dbSession);
+        cooldowns.set(userId+':'+providerIndex,update.$set);return update.$set;
+      },
+    },
+  };
+  t.mock.method(require('../models/userModels'),'getUserModels',()=>models);
+  t.mock.method(require('../models/adminModels'),'getAdminModels',()=>({
+    PaymentConfig:{findOne:()=>query({watchAdDestinationKey:'test-destination',adDailyLimit:6,watchAdShortUrl1:'https://example.test/a',watchAdShortUrl2:'https://example.test/b'})},
+    RewardProvider:{find:()=>query([])},
+  }));
+  const coinService = require('../utils/coinService');
+  const router=require('../routes/coinRoutes');
+  async function call(method,path,{account,body={},query={},cookies={}}={}){
+    const route=router.stack.find(l=>l.route?.path===path&&l.route.methods[method]).route;
+    const res={code:200,status(n){this.code=n;return this;},json(v){this.data=v;return this;},set(){},clearCookie(name){this.cleared=name;}};
+    await route.stack.at(-1).handle({method:method.toUpperCase(),account,body,query,cookies,headers:{}},res);
+    return res;
+  }
+  function seed(userId,idx,elapsed=60000){
+    const sessionId='AD-test-'+userId+'-'+idx;
+    const token=coinService.signAdSessionToken(sessionId,userId);
+    const start=new Date(Date.now()-elapsed);
+    sessions.push({_id:sessionId,sessionId,userId,providerIndex:idx,tokenHash:coinService.hashValue(token),
+      status:'started',rewardCoins:5,minWatchSeconds:15,startedAt:start,expiresAt:new Date(Date.now()+600000),
+      steps:[{status:'active',providerIndex:idx,stepNumber:1,startedAt:start}]});
+    return {sessionId,token};
+  }
+  for(const paid of [false,true]){
+    const account={id:paid?'paid-test':'free-test',role:'user',hasAdFreeAccess:paid};
+    const first=seed(account.id,1);
+    const second=seed(account.id,2);
+    const cookies={donghua_ad_session:second.sessionId+'.'+second.token};
+    const verified=await call('post','/ads/verify-return',{account,body:first,query:{key:'test-destination',mode:'json'},cookies});
+    assert.equal(verified.data.status,'verified');
+    assert.equal(verified.data.providerIndex,1);
+    assert.equal(verified.cleared,undefined);
+    assert.equal(sessions.find(s=>s.sessionId===second.sessionId).status,'started');
+    assert.equal(sessions.find(s=>s.sessionId===first.sessionId).steps[0].status,'verified');
+    failCredit=paid;
+    if(paid){
+      const failure=await call('post','/ads/claim',{account,body:first});
+      assert.equal(failure.code,500);
+      assert.equal(sessions.find(s=>s.sessionId===first.sessionId).status,'verified');
+      assert.equal(wallet.get(account.id),undefined);
+      failCredit=false;
+    }
+    const claimed=await call('post','/ads/claim',{account,body:first});
+    assert.equal(claimed.code,200);
+    assert.equal(claimed.data.coinsEarned,5);
+    assert.equal(wallet.get(account.id).silverBalance,5);
+    const duplicate=await call('post','/ads/claim',{account,body:first});
+    assert.equal(duplicate.code,409);
+    assert.equal(wallet.get(account.id).silverBalance,5);
+  }
+  const early=seed('paid-test',3,0);
+  const rejected=await call('post','/ads/verify-return',{body:early,query:{key:'test-destination',mode:'json'}});
+  assert.equal(rejected.data.status,'too_fast');
+  assert.equal((await call('post','/ads/claim',{account:{id:'paid-test',role:'user'},body:early})).code,403);
+  assert.equal(ledger.length,2);
+});

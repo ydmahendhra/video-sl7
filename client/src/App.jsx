@@ -8,6 +8,7 @@ import Footer from './components/Footer';
 import MobileBottomNav from './components/MobileBottomNav';
 import HomePage from './pages/HomePage';
 import SponsoredFeed, { PageAdBoundary } from './components/SponsoredFeed';
+import { getRewardReturn, clearRewardReturn } from './utils/rewardReturn';
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const DonghuaDetailsPage = lazy(() => import('./pages/DonghuaDetailsPage'));
@@ -64,19 +65,24 @@ function ScrollToTop() {
 
 function WatchAdCompleteHandler() {
   const { key } = useParams();
+  const { search } = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
     async function verify() {
       try {
+        const binding = getRewardReturn(window, new URLSearchParams(search).get('sid') || '');
         const res = await fetch(
           `/api/coins/ads/verify-return?key=${encodeURIComponent(key || '')}&mode=json`,
-          { credentials: 'include' }
+          { credentials: 'include', cache: 'no-store', ...(binding ? {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(binding),
+          } : {}) }
         );
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
         const status = data?.status || 'error';
+        if (['verified', 'claimed', 'expired', 'too_fast', 'invalid'].includes(status)) clearRewardReturn(window);
         const sid = data?.sessionId ? `&sessionId=${encodeURIComponent(data.sessionId)}` : '';
         const pid = data?.providerIndex
           ? `&providerIndex=${encodeURIComponent(data.providerIndex)}`
@@ -94,7 +100,7 @@ function WatchAdCompleteHandler() {
     return () => {
       cancelled = true;
     };
-  }, [key, navigate]);
+  }, [key, search, navigate]);
 
   return (
     <main className="mx-auto max-w-md px-4 py-16 text-center">
