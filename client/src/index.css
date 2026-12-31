@@ -1196,11 +1196,11 @@ html.light .dt-plan-card--topup {
   background: #fff !important;
   border-color: #e2e8f0 !important;
 }
-html:not(.light) .dt-plan-card--combo {
+html.dark .dt-site-shell .dt-plan-card.dt-plan-card--combo {
   background: #0b1324 !important;
   border-color: #345083 !important;
 }
-html:not(.light) .dt-plan-card--topup {
+html.dark .dt-site-shell .dt-plan-card.dt-plan-card--topup {
   background: #24334b !important;
   border-color: #50627d !important;
 }
