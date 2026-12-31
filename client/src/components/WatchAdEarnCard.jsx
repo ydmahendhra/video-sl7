@@ -14,7 +14,7 @@ import {
 import { api } from '../api/client';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { rememberRewardReturn, rememberOpenedReward, forgetOpenedReward, getRewardReturn, clearRewardReturn } from '../utils/rewardReturn';
+import { rememberRewardReturn, rememberOpenedReward, forgetOpenedReward, getRewardReturn, clearRewardReturn, completeRewardReturn } from '../utils/rewardReturn';
 
 function formatCooldown(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -39,9 +39,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [returnBusy, setReturnBusy] = useState(false);
-  const [returnFailure, setReturnFailure] = useState('');
   const [retryReturn, setRetryReturn] = useState(0);
   const [claimedAd, setClaimedAd] = useState(null);
+  const [visitClock, setVisitClock] = useState(Date.now);
   const scrollTarget = useRef(null);
   const returnInFlight = useRef(null);
   const onCoinsEarnedRef = useRef(onCoinsEarned);
@@ -49,21 +49,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
   const returnKey = searchParams.get('rewardReturnKey');
   const returnSid = searchParams.get('rewardReturnSid') || '';
   const sessionTokens = useRef(new Map());
+  const launchedVisit = useRef(null);
   const actionBusy = useRef(false);
   const requestVersion = useRef(0);
-
-  const syncActiveSessions = useCallback(async () => {
-    if (actionBusy.current) return;
-    const version = ++requestVersion.current;
-    try {
-      const res = await api.getActiveAdSession();
-      if (version === requestVersion.current && !actionBusy.current && res?.sessionsByProvider) {
-        setSessionsByProvider({ ...res.sessionsByProvider });
-      }
-    } catch {
-      // ignore transient errors
-    }
-  }, []);
 
   const loadConfig = useCallback(async () => {
     if (actionBusy.current) return;
@@ -127,9 +115,40 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     return () => clearInterval(timer);
   }, [hasActiveCooldown, loadConfig]);
 
+  const hasWaitingVisit = Object.values(sessionsByProvider).some(session =>
+    session?.status === 'started' && Number(session.visitReadyAt) > visitClock);
+  useEffect(() => {
+    if (!hasWaitingVisit) return undefined;
+    setVisitClock(Date.now());
+    const timer = setInterval(() => setVisitClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [hasWaitingVisit]);
+
+  const showCredit = useCallback((data) => {
+    const providerIndex = Number(data.providerIndex) || null;
+    const coins = Number(data.coinsEarned);
+    if (providerIndex) {
+      scrollTarget.current = providerIndex;
+      setSessionsByProvider(prev => ({ ...prev, [providerIndex]: null }));
+      if (Number(data.cooldownRemainingSec) > 0) setCooldowns(prev => ({ ...prev, [providerIndex]: Number(data.cooldownRemainingSec) }));
+    }
+    if (Number.isFinite(coins) && coins > 0) setClaimedAd({ providerIndex, coins });
+    setSuccess(Number.isFinite(coins) && coins > 0
+      ? `Ad Link ${providerIndex || ''}: +${coins} Silver Coins ${data.alreadyClaimed ? 'already credited' : 'credited automatically'}!`
+      : 'This Silver Coin reward has already been credited.');
+    if (launchedVisit.current?.sessionId === data.sessionId) launchedVisit.current = null;
+    clearRewardReturn(window, data.sessionId);
+    if (Number.isFinite(data.silverBalance) && !data.alreadyClaimed) {
+      Promise.resolve(onCoinsEarnedRef.current?.(data)).catch(() => {});
+    } else {
+      api.getCoinWallet().then(fresh => onCoinsEarnedRef.current?.(fresh)).catch(() => {});
+    }
+  }, []);
+
   useEffect(() => {
     if (returnKey === null || !account?.id) return undefined;
     let cancelled = false;
+    let retryTimer;
     const requestId = JSON.stringify([returnKey, returnSid, account.id, retryReturn]);
     // Reuse the same request during React's development double-mount. The
     // server transaction is also idempotent if the browser retries.
@@ -139,7 +158,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       let data;
       for (let i = 0; i < 2; i++) {
         try {
-          data = await api.verifyAdRewardReturn(returnKey, binding, { autoClaim: true });
+          data = await completeRewardReturn(api, returnKey, binding);
           if (data?.status && data.status !== 'error') return data;
           if (data?.claimPending && data.sessionId && !binding) {
             binding = { sessionId: data.sessionId, token: '' };
@@ -155,7 +174,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     }
 
     setReturnBusy(true);
-    setReturnFailure('');
     setError('');
     setSuccess('');
     actionBusy.current = true;
@@ -166,38 +184,25 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     returnInFlight.current.promise.then(async data => {
       if (cancelled) return;
       const status = data?.status || 'error';
-      setReturnFailure(status === 'invalid_destination' ? status : '');
       const providerIndex = Number(data?.providerIndex) || null;
       if (status === 'claimed') {
-        const coins = Number(data.coinsEarned);
-        if (providerIndex) {
-          scrollTarget.current = providerIndex;
-          setSessionsByProvider(prev => ({ ...prev, [providerIndex]: null }));
-          if (Number(data.cooldownRemainingSec) > 0) setCooldowns(prev => ({ ...prev, [providerIndex]: Number(data.cooldownRemainingSec) }));
-        }
-        if (Number.isFinite(coins) && coins > 0) setClaimedAd({ providerIndex, coins });
-        setSuccess(Number.isFinite(coins) && coins > 0
-          ? `Ad Link ${providerIndex || ''}: +${coins} Silver Coins ${data.alreadyClaimed ? 'already credited' : 'credited automatically'}!`
-          : 'This Silver Coin reward has already been credited.');
-        clearRewardReturn(window, data.sessionId);
-        // An idempotent response may not include a fresh wallet snapshot.
-        // Do not overwrite profile balance with a stale or missing value.
-        if (Number.isFinite(data.silverBalance) && !data.alreadyClaimed) {
-          Promise.resolve(onCoinsEarnedRef.current?.(data)).catch(() => {});
-        } else {
-          api.getCoinWallet().then(fresh => {
-            return onCoinsEarnedRef.current?.(fresh);
-          }).catch(() => {});
-        }
+        showCredit(data);
+      } else if (status === 'waiting') {
+        // The user's callback arrived before the administrator's configured
+        // minimum duration. Keep the session and retry once the server permits.
+        const seconds = Math.max(1, Math.min(180, Number(data.retryAfterSec) || 1));
+        setError(`Your link visit is nearly ready. Silver will be credited automatically in ${seconds}s.`);
+        retryTimer = setTimeout(() => setRetryReturn(value => value + 1), seconds * 1000 + 300);
       } else if (status === 'verified') {
         if (providerIndex) scrollTarget.current = providerIndex;
-        setError(data.claimError || 'Ad verified, but automatic credit could not finish. Your verified reward is still available below.');
+        setError(data.claimError || 'Reward ready, but automatic credit could not finish. Your reward is available below.');
         clearRewardReturn(window, data.sessionId);
       } else {
         const messages = {
-          invalid_destination: 'This ad link has an outdated completion URL. Please report the link to the administrator.',
+          invalid_destination: 'The link return could not be matched. Use Claim visit reward below for your exact ad.',
+          visit_unavailable: 'This reward link was changed or paused. Please open the current link again.',
           invalid_session: 'The ad session could not be authenticated. Sign in with the same account.',
-          ambiguous_session: 'Multiple ads are open. Complete one ad link at a time or use the original ad tab.',
+          ambiguous_session: 'Multiple ads are open. Use Claim visit reward on the ad you just completed.',
           no_session: 'The active ad session could not be found. Retry in the same browser and account.',
           too_fast: 'The ad returned before the required watch time. Please complete the full ad.',
           expired: 'This ad session expired or was cancelled. Start a new ad.',
@@ -212,7 +217,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       setReturnBusy(false);
       // Keep the genuine return on retryable failures, but strip callback
       // parameters after credit or a definitive result.
-      if (!['error','no_session','request_blocked','invalid_destination'].includes(status)) {
+      if (!['error','no_session','request_blocked','invalid_destination','waiting'].includes(status)) {
         setSearchParams(prev => {
           const next = new URLSearchParams(prev);
           next.delete('rewardReturnKey');
@@ -229,8 +234,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
       setError('Unable to complete the reward. Retry verification below.');
       loadConfig();
     });
-    return () => { cancelled = true; };
-  }, [returnKey, returnSid, account?.id, retryReturn, loadConfig, setSearchParams]);
+    return () => { cancelled = true; clearTimeout(retryTimer); };
+  }, [returnKey, returnSid, account?.id, retryReturn, loadConfig, setSearchParams, showCredit]);
 
   useEffect(() => {
     if (loading || !config || !scrollTarget.current) return;
@@ -267,7 +272,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     ) {
       loadConfig();
       const messages = {
-        invalid_destination: 'This ad link has an outdated completion URL. Please report this ad link to the administrator.',
+        invalid_destination: 'Use Claim visit reward on the ad you just completed.',
         invalid_session: 'The ad session could not be authenticated. Reopen the ad from this account.',
         ambiguous_session: 'More than one ad is open. Complete one ad link at a time.',
         no_session: 'The return could not find your active ad session. Open the ad from this profile in the same browser.',
@@ -288,30 +293,62 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, loadConfig]);
 
-  // Poll/refresh when any link is in 'started' (verifying) state
-  const hasVerifyingSession = Object.values(sessionsByProvider).some(
-    (session) => session?.status === 'started' && !session?.verified
-  );
+  const completeVisit = useCallback(async (sess) => {
+    if (!sess?.sessionId || actionBusy.current || !account?.id) return;
+    actionBusy.current = true; requestVersion.current++;
+    setBusyProvider(sess.providerIndex);
+    setError(''); setSuccess('');
+    try {
+      const token = sessionTokens.current.get(sess.sessionId) || sess.token || '';
+      const data = await api.completeAdVisit({ sessionId: sess.sessionId, token });
+      if (data.status === 'claimed') {
+        showCredit(data);
+        // A manual claim can recover a stale completion URL in this tab.
+        setSearchParams(prev => {
+          const next = new URLSearchParams(prev);
+          next.delete('rewardReturnKey'); next.delete('rewardReturnSid');
+          return next;
+        }, { replace: true });
+      } else if (data.status === 'waiting') {
+        setError(`Please complete the link visit. Claim becomes available in ${data.retryAfterSec || 1}s.`);
+      } else if (data.status === 'verified') {
+        setError(data.claimError || 'Reward ready. Retry to finish crediting your wallet.');
+      } else {
+        setError(data.status === 'visit_unavailable' ? 'This link was changed or paused. Open the current link again.'
+          : data.status === 'expired' ? 'This reward session expired. Please open the ad again.'
+          : 'Could not credit the link visit. Retry using the same account.');
+      }
+    } catch (err) {
+      setError(err.message || 'Could not credit the link visit. Please retry.');
+    } finally {
+      actionBusy.current = false;
+      setBusyProvider(null);
+      loadConfig();
+    }
+  }, [account?.id, showCredit, setSearchParams, loadConfig]);
 
   useEffect(() => {
-    if (!hasVerifyingSession) return undefined;
-
-    function handleReturn() {
-      if (!document.hidden) {
-        syncActiveSessions();
-      }
-    }
-
-    window.addEventListener('focus', handleReturn);
-    document.addEventListener('visibilitychange', handleReturn);
-    const interval = setInterval(handleReturn, 4000);
-
-    return () => {
-      window.removeEventListener('focus', handleReturn);
-      document.removeEventListener('visibilitychange', handleReturn);
-      clearInterval(interval);
+    // No continuous database polling while an ad is open. A genuine browser
+    // return triggers at most one attempt for the exact link this tab launched.
+    const away = () => { if (launchedVisit.current) launchedVisit.current.away = true; };
+    const returned = () => {
+      if (document.hidden || !document.hasFocus()) { away(); return; }
+      const visit = launchedVisit.current;
+      if (!visit?.away || visit.accountId !== account?.id || returnKey !== null || actionBusy.current) return;
+      visit.away = false;
+      // Early tab switches should not destroy the pending visit or auto-award
+      // while the browser stays on this page. The explicit button can recover.
+      if (Date.now() >= Number(visit.visitReadyAt)) completeVisit(visit);
     };
-  }, [hasVerifyingSession, syncActiveSessions]);
+    window.addEventListener('blur', away);
+    window.addEventListener('focus', returned);
+    document.addEventListener('visibilitychange', returned);
+    return () => {
+      window.removeEventListener('blur', away);
+      window.removeEventListener('focus', returned);
+      document.removeEventListener('visibilitychange', returned);
+    };
+  }, [account?.id, returnKey, completeVisit]);
 
   async function handleStartAd(providerIndex) {
     if (actionBusy.current || (cooldowns[providerIndex] || 0) > 0) return;
@@ -338,6 +375,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
           activeStepUrl: stepUrl,
           rewardCoins: res.rewardCoins,
           expiresAt: res.expiresAt,
+          visitReadyAt: res.visitReadyAt,
           status: res.status || 'started',
           verified: Boolean(res.verified),
         },
@@ -349,6 +387,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
         const target = popup && !popup.closed ? popup : window;
         rememberRewardReturn(target, { sessionId: res.sessionId, token: res.token });
         target.location.assign(stepUrl);
+        launchedVisit.current = { sessionId: res.sessionId, providerIndex, token: res.token,
+          accountId: account?.id, visitReadyAt: res.visitReadyAt, away: document.hidden || !document.hasFocus() };
       } else if (popup && !popup.closed) {
         popup.close();
       }
@@ -376,6 +416,8 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     rememberOpenedReward(window, { sessionId: sess.sessionId, accountId: account?.id, providerIndex, expiresAt: sess.expiresAt });
     rememberRewardReturn(target, { sessionId: sess.sessionId, token: sessionTokens.current.get(sess.sessionId) || sess.token || '' });
     target.location.assign(sess.activeStepUrl);
+    launchedVisit.current = { ...sess, accountId: account?.id,
+      away: document.hidden || !document.hasFocus() };
   }
 
   async function handleCancelAd(providerIndex) {
@@ -386,6 +428,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     try {
       await api.cancelAdReward(providerIndex);
       forgetOpenedReward(window, sessionsByProvider[providerIndex]?.sessionId);
+      if (launchedVisit.current?.providerIndex === providerIndex) launchedVisit.current = null;
       setSessionsByProvider((prev) => ({ ...prev, [providerIndex]: null }));
     } catch (err) {
       setError(err.message || 'Unable to cancel ad. Please retry.');
@@ -467,7 +510,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
             விளம்பரம் பார்த்து இலவச சில்வர் காயின்கள் பெறுங்கள்!
           </p>
           <p className="mt-1 text-[11px] text-[#8496B8] sm:text-xs">
-            Each Ad Link has its own independent reward &amp; cooldown timer. Watch any available link anytime!
+            Open an available ad link, complete the visit and return. Coins are credited automatically; if there is no redirect, tap Claim visit reward.
           </p>
         </div>
 
@@ -506,7 +549,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
         {returnBusy && (
           <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-blue-400/35 bg-blue-500/15 px-3.5 py-2.5 text-xs font-bold text-blue-200">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Verifying completed ad and automatically crediting Silver Coins…
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Checking your reward session and automatically crediting Silver Coins…
           </div>
         )}
 
@@ -524,35 +567,6 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
             {returnKey !== null && !returnBusy && (
               <button type="button" className="ml-auto rounded-lg border border-rose-300/30 px-2 py-1 font-bold" onClick={() => setRetryReturn(value => value + 1)}>Retry</button>
             )}
-          </div>
-        )}
-
-        {returnFailure === 'invalid_destination' && returnKey !== null && !returnBusy && (
-          <div className="mt-3 space-y-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3">
-            <p className="text-xs font-bold text-amber-200">Completion URL received from the ad (no coins credited)</p>
-            <input readOnly value={`${window.location.origin}/watch-ad-complete/${encodeURIComponent(returnKey)}`}
-              className="w-full rounded-lg border border-white/15 bg-[#030407] p-2 text-[11px] text-white" aria-label="Received completion URL" onFocus={e => e.target.select()} />
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="rounded-lg bg-[#1558C9] px-3 py-2 text-xs font-bold text-white"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(`${window.location.origin}/watch-ad-complete/${encodeURIComponent(returnKey)}`);
-                    setError('Completion URL copied. Send it to the administrator, then retry verification here.');
-                  } catch { setError('Select and copy the completion URL above.'); }
-                }}>Copy Completion URL</button>
-              <button type="button" className="rounded-lg border border-white/15 px-3 py-2 text-xs font-bold text-white"
-                onClick={() => {
-                  setReturnFailure('');
-                  setError('');
-                  setSearchParams(prev => {
-                    const next = new URLSearchParams(prev);
-                    next.delete('rewardReturnKey');
-                    next.delete('rewardReturnSid');
-                    return next;
-                  }, { replace: true });
-                }}>Dismiss</button>
-            </div>
-            <p className="text-[11px] text-slate-300">After the administrator restores this ad's actual old destination, tap Retry on this same page without watching the ad again, as long as its session has not expired.</p>
           </div>
         )}
 
@@ -576,6 +590,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
               const isBusy = busyProvider === idx;
               const isVerified = Boolean(sess?.verified && sess?.status === 'verified');
               const isStarted = Boolean(sess && !isVerified && sess?.status === 'started');
+              const visitWait = Math.max(0, Math.ceil(((Number(sess?.visitReadyAt) || 0) - visitClock) / 1000));
               const reward = Number(link.rewardCoins) || defaultReward;
 
               return (
@@ -611,12 +626,12 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                       {isVerified ? (
                         <p className="flex items-center gap-1.5 font-semibold text-[#D4FF24]">
                           <ShieldCheck className="h-4 w-4 shrink-0" />
-                          Verified! Ready to claim.
+                          Reward ready to claim.
                         </p>
                       ) : isStarted ? (
                         <p className="flex items-center gap-1.5 font-medium text-blue-200">
                           <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#6DA2FF]" />
-                          Waiting for ad completion...
+                          Complete the link visit, then return to claim.
                         </p>
                       ) : cdSec > 0 ? (
                         <p className="flex items-center gap-1.5 font-semibold text-amber-300">
@@ -638,7 +653,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                     {isVerified ? (
                       <button
                         type="button"
-                        disabled={isBusy || returnBusy || (returnFailure === 'invalid_destination' && returnKey !== null)}
+                        disabled={isBusy || returnBusy}
                         onClick={() => handleClaimReward(idx)}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#D4FF24] px-3 py-2.5 text-xs font-extrabold text-[#030407] transition hover:brightness-95 disabled:opacity-50"
                       >
@@ -652,10 +667,16 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                         )}
                       </button>
                     ) : isStarted ? (
+                      <>
+                        <button type="button" disabled={isBusy || returnBusy || visitWait > 0}
+                          onClick={() => completeVisit(sess)}
+                          className="inline-flex w-full justify-center rounded-xl bg-[#D4FF24] px-3 py-2.5 text-xs font-extrabold text-[#030407] disabled:opacity-50">
+                          {isBusy ? 'Crediting…' : visitWait > 0 ? `Claim after ${formatCooldown(visitWait)}` : `Claim visit reward +${sess.rewardCoins || reward} Silver`}
+                        </button>
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          disabled={isBusy || returnBusy || (returnFailure === 'invalid_destination' && returnKey !== null)}
+                          disabled={isBusy || returnBusy}
                           onClick={() => handleOpenAd(idx)}
                           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1558C9] px-3 py-2 text-xs font-extrabold text-white transition hover:bg-[#1045A1]"
                         >
@@ -664,17 +685,18 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                         </button>
                         <button
                           type="button"
-                          disabled={isBusy || returnBusy || (returnFailure === 'invalid_destination' && returnKey !== null)}
+                          disabled={isBusy || returnBusy}
                           onClick={() => handleCancelAd(idx)}
                           className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 disabled:opacity-50"
                         >
                           Cancel
                         </button>
                       </div>
+                      </>
                     ) : (
                       <button
                         type="button"
-                        disabled={isBusy || returnBusy || (returnFailure === 'invalid_destination' && returnKey !== null) || cdSec > 0 || remainingToday <= 0}
+                        disabled={isBusy || returnBusy || cdSec > 0 || remainingToday <= 0}
                         onClick={() => handleStartAd(idx)}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2563EB] via-[#1D8FE1] to-[#10B981] px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white shadow transition hover:brightness-110 disabled:opacity-45"
                       >
@@ -705,7 +727,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                 : 'border-white/10 bg-[#050811] text-[#94A3C0]'
             }`}
           >
-            Independent Cooldowns • Server Verified • Instant Silver Credit
+            Independent Cooldowns • Automatic Silver Credit
           </span>
         </div>
       </div>

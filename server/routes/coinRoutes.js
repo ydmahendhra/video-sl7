@@ -609,6 +609,7 @@ function serializeAdSessionForClient(session, userId) {
     status: session.status === 'verified' && !isVerified ? 'retry' : session.status,
     verified: isVerified,
     expiresAt: session.expiresAt,
+    visitReadyAt: new Date(session.steps?.find(step => step.status === 'active')?.startedAt || session.startedAt || session.createdAt || Date.now()).getTime() + Math.max(5, Number(session.minWatchSeconds) || 15) * 1000,
   };
 }
 
@@ -858,7 +859,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
     }
 
     const providerCfg = config.adProviders.find((p) => p.providerIndex === targetLink.providerIndex);
-    const now = new Date();
+    let now = new Date();
     const isHttps = Boolean(
       req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL
     );
@@ -912,6 +913,8 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       return res.status(503).json({ error: 'Unable to generate a valid ad link. Please try again.' });
     }
 
+    // Start the minimum duration after any external link-generation latency.
+    now = new Date();
     if (existingVerified) {
       // Older postback code could mark the session verified without verifying
       // its active step. It cannot be credited; let the user watch again.
@@ -982,6 +985,7 @@ router.post('/ads/start', requireAuth, async (req, res) => {
       status: 'started',
       verified: false,
       expiresAt,
+      visitReadyAt: now.getTime() + created.minWatchSeconds * 1000,
     });
   } catch (err) {
     console.error('Start ad session error:', err);
@@ -994,18 +998,21 @@ router.post('/ads/start', requireAuth, async (req, res) => {
  * Destination URL pasted into external URL shorteners.
  * Verifies destination key + signed HttpOnly session cookie + server-side duration before marking verified.
  */
-async function verifyAdReturn(req, res) {
+async function verifyAdReturn(req, res, timedVisit = false) {
+  timedVisit = timedVisit === true;
   res.set('Cache-Control', 'private, no-store');
   const providedKey = String(req.query?.key || '').trim();
   const isJsonMode = req.query?.mode === 'json' || req.method === 'POST';
-  const autoClaim = req.method === 'POST' && req.body?.autoClaim === true;
+  const autoClaim = timedVisit || (req.method === 'POST' && req.body?.autoClaim === true);
   const rawCookie = String(req.cookies?.donghua_ad_session || '').trim();
   const dotIdx = rawCookie.indexOf('.');
   const cookieSessionId = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : '';
   const cookieToken = dotIdx > 0 ? rawCookie.slice(dotIdx + 1) : '';
   const explicitId = String(req.body?.sessionId || req.query?.sid || '').trim();
   const tabToken = String(req.body?.token || '').trim();
-  let sessionId = explicitId || cookieSessionId;
+  // A timed visit without an explicit ID uses ONLY an unambiguous owned
+  // pending session, not a cookie that another ad tab may have overwritten.
+  let sessionId = explicitId || (timedVisit ? '' : cookieSessionId);
   // One tab's return must never consume another tab's session cookie.
   const token = tabToken || (sessionId === cookieSessionId ? cookieToken : '');
   const clearMatchingCookie = () => {
@@ -1015,7 +1022,7 @@ async function verifyAdReturn(req, res) {
   };
 
   const respondStatus = (status, extra = {}) => {
-    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 4, ...extra });
+    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 5, ...extra });
     const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
     const providerParam = extra.providerIndex ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}` : '';
     return res.redirect(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''}${stepParam}${providerParam}`);
@@ -1026,7 +1033,7 @@ async function verifyAdReturn(req, res) {
     const knownDestination = isKnownDestinationKey(providedKey, config);
     const isApprovedLegacyKey = config.adProviders.some(provider =>
       provider.enabled && provider.launchMode === 'direct' && destinationKeysEqual(providedKey, provider.legacyReturnKey));
-    if (!knownDestination && !isApprovedLegacyKey) {
+    if (!timedVisit && !knownDestination && !isApprovedLegacyKey) {
       // Diagnostic only, for the admin history. Never learn/approve a key or
       // mark an ad verified from a rejected request.
       if (autoClaim && sessionId && /^[0-9a-f]{32}$/i.test(providedKey)) {
@@ -1078,7 +1085,7 @@ async function verifyAdReturn(req, res) {
     if (autoClaim && String(session.userId) !== String(autoAccount.id)) return respondStatus('no_session');
     // An admin-approved old direct URL belongs to one provider only, never
     // an arbitrary callback key or an unrelated user's active session.
-    if (!knownDestination) {
+    if (!timedVisit && !knownDestination) {
       const owner = autoAccount || await resolveAccountFromReq(req);
       if (!owner || !['user','artist'].includes(owner.role) || String(owner.id) !== String(session.userId)) {
         return respondStatus('no_session');
@@ -1128,6 +1135,17 @@ async function verifyAdReturn(req, res) {
     if (session.status === 'verified') return await finishVerified(session);
     if (session.status !== 'started') return respondStatus('expired', details);
 
+    // Optional website-owned *timed link visit* reward. No claim of provider
+    // completion or impression validation is made without a provider signal.
+    // A logged-in user can finish only their own still-configured offer.
+    if (timedVisit) {
+      const provider = config.adProviders.find(p => Number(p.providerIndex) === Number(session.providerIndex));
+      if (!config.adsEnabled || !provider?.enabled ||
+          String(provider.id || '') !== String(session.providerId || '') ||
+          !sessionMatchesProvider(session, provider) || !validAdUrl(session.steps?.[0]?.shortUrl)) {
+        return respondStatus('visit_unavailable', details);
+      }
+    }
     const steps = Array.isArray(session.steps) ? session.steps : [];
     const activeIdx = steps.findIndex((step) => step.status === 'active');
     const activeStep = activeIdx >= 0 ? steps[activeIdx] : null;
@@ -1135,6 +1153,11 @@ async function verifyAdReturn(req, res) {
     const elapsedMs = Date.now() - new Date(activeStep?.startedAt || session.startedAt).getTime();
     const requiredMs = Math.max(5, Number(session.minWatchSeconds) || 15) * 1000;
     if (!Number.isFinite(elapsedMs) || elapsedMs < requiredMs) {
+      // A visit may be resumed after a brief browser focus change. Unlike
+      // a premature provider callback, don't destroy its pending session.
+      if (timedVisit && Number.isFinite(elapsedMs)) {
+        return respondStatus('waiting', { ...details, retryAfterSec: Math.max(1, Math.ceil((requiredMs - elapsedMs) / 1000)) });
+      }
       const reason = 'Returned before minimum watch time';
       await AdRewardSession.updateOne({ _id: session._id, status: 'started' }, { $set: {
         status: 'rejected', rejectionReason: reason,
@@ -1144,7 +1167,7 @@ async function verifyAdReturn(req, res) {
       return respondStatus('too_fast', details);
     }
 
-    const method = verifiedViaToken ? 'destination_return' : 'destination_return_auth';
+    const method = timedVisit ? 'timed_visit' : verifiedViaToken ? 'destination_return' : 'destination_return_auth';
     const now = new Date();
     const updated = await AdRewardSession.findOneAndUpdate(
       { _id: session._id, status: 'started', expiresAt: { $gt: now } },
@@ -1172,6 +1195,9 @@ async function verifyAdReturn(req, res) {
 }
 router.get('/ads/verify-return', verifyAdReturn);
 router.post('/ads/verify-return', csrfOriginGuard, verifyAdReturn);
+// Deliberately separate from provider verification. This credits a timed
+// visit under the site's own reward policy, never a fabricated ad event.
+router.post('/ads/complete-visit', csrfOriginGuard, (req, res) => verifyAdReturn(req, res, true));
 
 /**
  * GET /api/coins/ads/postback
@@ -1375,7 +1401,9 @@ async function creditVerifiedAdSession(session, userId, config) {
     const credited = await creditUserCoins({
       session: dbSession, userId, coinType: 'silver',
       coins: claimed.rewardCoins, type: 'ad_reward',
-      description: `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
+      description: claimed.verificationMethod === 'timed_visit'
+        ? `Earned ${claimed.rewardCoins} Silver Coins for timed visit to Ad Link ${providerIndex}`
+        : `Earned ${claimed.rewardCoins} Silver Coins via Ad Link ${providerIndex}`,
     });
     if (!credited?.user || !credited?.transaction) throw new Error('Silver reward wallet credit failed');
     await AdLinkCooldown.findOneAndUpdate(

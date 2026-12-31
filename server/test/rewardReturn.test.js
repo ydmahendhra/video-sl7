@@ -144,7 +144,7 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
   const foreignCookie = {donghua_ad_session:wrongAd.sessionId+'.'+wrongAd.token};
   const badKey = await call('post','/ads/verify-return',{account:mobile,body:{sessionId:mobileAd.sessionId},query:{key:'obsolete-key'},cookies:foreignCookie});
   assert.equal(badKey.data.status,'invalid_destination');
-  assert.equal(badKey.data.returnProtocol,4);
+  assert.equal(badKey.data.returnProtocol,5);
   assert.equal(sessions.find(s=>s.sessionId===mobileAd.sessionId).status,'started');
   const foreign = await call('post','/ads/verify-return',{account:{id:'other',role:'user'},body:{sessionId:mobileAd.sessionId},query:{key:'test-destination'}});
   assert.equal(foreign.data.status,'no_session');
@@ -254,4 +254,95 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
   assert.equal(previous.data.status,'claimed');
   assert.equal(previous.data.coinsEarned,3);
   assert.equal(wallet.get(owner.id).silverBalance,4.5);
+  // No provider API, postback or approved legacy key is needed for the
+  // site's own timed link visit reward. The strict provider callback route
+  // still rejects unrecognized keys and does not mislabel these as views.
+  const bindVisit = (account, idx, elapsed = 60_000) => {
+    const binding = seed(account.id, idx, elapsed);
+    const session = sessions.find(s => s.sessionId === binding.sessionId);
+    const provider = providers[idx - 1];
+    Object.assign(session, {
+      providerId: provider._id, rewardCoins: provider.silverReward,
+      launchVersion: launchVersion({id:provider._id, shortUrl:provider.shortUrl, launchMode:provider.launchMode}),
+    });
+    session.steps[0].shortUrl = provider.shortUrl;
+    return { binding, session };
+  };
+  const visit = (account, body={}) => call('post','/ads/complete-visit',{account,body});
+  for(const paid of [false,true]){
+    const account={id:paid?'visit-paid':'visit-free',role:'user',hasAdFreeAccess:paid};
+    const direct=bindVisit(account,1,0);
+    const other=bindVisit(account,2);
+    assert.equal((await visit(undefined,direct.binding)).data.status,'no_session');
+    assert.equal((await visit({id:'stranger',role:'user'},direct.binding)).data.status,'no_session');
+    assert.equal((await visit(account,{sessionId:direct.binding.sessionId,token:'forged'})).data.status,'invalid_session');
+    assert.equal((await visit(account)).data.status,'ambiguous_session');
+    assert.equal((await visit(account,direct.binding)).data.status,'waiting');
+    assert.equal(direct.session.status,'started');
+    assert.equal(wallet.has(account.id),false);
+    // Simulate the admin's configured duration passing, not real ad traffic.
+    direct.session.startedAt=new Date(Date.now()-60_000);
+    direct.session.steps[0].startedAt=direct.session.startedAt;
+    const invalid=await cb(direct.binding,unknownKey,account);
+    assert.equal(invalid.data.status,'invalid_destination');
+    assert.equal(wallet.has(account.id),false);
+    if(paid){
+      failCredit=true;
+      const failed=await visit(account,direct.binding);
+      assert.equal(failed.data.status,'error');
+      assert.equal(failed.data.claimPending,true);
+      assert.equal(sessions.find(s=>s.sessionId===direct.binding.sessionId).status,'verified');
+      assert.equal(wallet.has(account.id),false);
+      failCredit=false;
+    }
+    const credited=await visit(account,{sessionId:direct.binding.sessionId});
+    assert.equal(credited.data.status,'claimed');
+    assert.equal(credited.data.coinsEarned,1.5);
+    assert.equal(credited.data.silverBalance,1.5);
+    assert.equal(sessions.find(s=>s.sessionId===direct.binding.sessionId).verificationMethod,'timed_visit');
+    assert.equal(sessions.find(s=>s.sessionId===other.binding.sessionId).status,'started');
+    assert.match(ledger.find(x=>x.userId===account.id).description,/timed visit/);
+    assert.equal((await visit(account,direct.binding)).data.alreadyClaimed,true);
+    assert.equal(wallet.get(account.id).silverBalance,1.5);
+    // New tab / no callback data: one exact pending link, same authenticated user.
+    const unique=await visit(account);
+    assert.equal(unique.data.status,'claimed');
+    assert.equal(unique.data.providerIndex,2);
+    assert.equal(wallet.get(account.id).silverBalance,4.5);
+  }
+  const pausedAccount={id:'paused-visit',role:'user'};
+  const paused=bindVisit(pausedAccount,1);
+  providers[0].active=false;
+  assert.equal((await visit(pausedAccount,paused.binding)).data.status,'visit_unavailable');
+  providers[0].active=true;
+  const originalUrl=providers[0].shortUrl;
+  providers[0].shortUrl='https://example.test/replacement';
+  assert.equal((await visit(pausedAccount,paused.binding)).data.status,'visit_unavailable');
+  providers[0].shortUrl=originalUrl;
+  configDoc.adsEnabled=false;
+  assert.equal((await visit(pausedAccount,paused.binding)).data.status,'visit_unavailable');
+  configDoc.adsEnabled=true;
+  assert.equal(wallet.has(pausedAccount.id),false);
+  paused.session.expiresAt=new Date(Date.now()-1000);
+  assert.equal((await visit(pausedAccount,paused.binding)).data.status,'expired');
+  assert.equal(wallet.has(pausedAccount.id),false);
+  const limit={id:'limited-visit',role:'user'};
+  const limited=bindVisit(limit,1);
+  configDoc.adDailyLimit=1;
+  ledger.push({userId:limit.id});
+  const denied=await visit(limit,limited.binding);
+  assert.equal(denied.data.status,'verified');
+  assert.match(denied.data.claimError,/Daily ad reward limit/);
+  assert.equal(wallet.has(limit.id),false);
+  configDoc.adDailyLimit=6;
+  const cd={id:'cooldown-visit',role:'user'};
+  const cooling=bindVisit(cd,1);
+  cooldowns.set(cd.id+':1',{cooldownUntil:new Date(Date.now()+60000)});
+  const coolingResult=await visit(cd,cooling.binding);
+  assert.equal(coolingResult.data.status,'verified');
+  assert.match(coolingResult.data.claimError,/cooldown/);
+  assert.equal(wallet.has(cd.id),false);
+  // The no-session endpoint cannot grant a reward just for being signed in.
+  assert.equal((await visit({id:'no-visit',role:'user'})).data.status,'no_session');
+
 });

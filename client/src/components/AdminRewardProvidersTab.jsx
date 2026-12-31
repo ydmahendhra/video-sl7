@@ -183,7 +183,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
 
           {form.launchMode === 'direct' && editingId && (
             <label className="block text-xs font-bold text-slate-300">
-              Existing completion URL (optional legacy link recovery)
+              Existing completion URL (optional provider verification)
               <input
                 type="url" value={form.legacyReturnUrl || ''}
                 onChange={e => setForm({ ...form, legacyReturnUrl: e.target.value })}
@@ -191,7 +191,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                 className="mt-1 w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
               />
               <span className="mt-1 block text-[11px] font-normal text-slate-400">
-                Paste only the actual full Donghua Tamil completion URL already assigned to this provider. This approves that exact old destination for this ad only. Leave blank to use the current destination.
+                Optional: paste the provider's actual old Donghua Tamil completion URL if you want callback verification. Otherwise the website's timed-visit reward works automatically without the API, old URL or individual admin approval.
               </span>
             </label>
           )}
@@ -201,7 +201,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
               <span className="font-semibold text-[#8496B8]">Reward Preview:</span> User will
               receive{' '}
               <span className="font-extrabold text-[#D4FF24]">{previewReward} Silver Coins</span>{' '}
-              after successful verification.
+              after a successful return or timed link visit. No individual admin approval.
             </p>
             <div className="flex items-center gap-4">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-white">

@@ -326,6 +326,12 @@ export const api = {
     });
   },
 
+  completeAdVisit(binding) {
+    return request('/coins/ads/complete-visit', {
+      method: 'POST', cache: 'no-store', body: JSON.stringify(binding || {}),
+    });
+  },
+
   getAdRewardStatus(sessionId) {
     return request(`/coins/ads/status/${encodeURIComponent(sessionId)}`);
   },
