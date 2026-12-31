@@ -43,9 +43,10 @@
   }
   function isCreative(el) {
     if (!hasSize(el)) return false;
-    if (el.tagName === 'IMG') return el.complete && el.naturalWidth > 1 && el.naturalHeight > 1;
-    if (el.tagName === 'VIDEO') return el.readyState >= 2;
-    if (el.tagName === 'IFRAME') {
+    const tag = el.tagName.toUpperCase();
+    if (tag === 'IMG') return el.complete && el.naturalWidth > 1 && el.naturalHeight > 1;
+    if (tag === 'VIDEO') return el.readyState >= 2;
+    if (tag === 'IFRAME') {
       try {
         const body = el.contentDocument?.body;
         if (body) return Boolean(body.innerText.trim() || body.querySelector('img,video,canvas,svg,iframe,a[href]'));
@@ -53,13 +54,16 @@
       const src = el.getAttribute('src');
       return loadedFrames.has(el) && Boolean(el.getAttribute('srcdoc') || (src && !/^about:blank(?:#.*)?$/i.test(src)));
     }
-    // Native units can render a linked card with a CSS background instead
-    // of an img tag. Do not mistake a tracking pixel or empty wrapper for an ad.
-    return Boolean(el.closest('a[href]') && getComputedStyle(el).backgroundImage !== 'none');
+    // The live provider also renders full-size anchor cards (sometimes with
+    // a click handler or CSS-generated creative instead of an href/img).
+    // Their layout must be visible even when the creative uses shadow DOM.
+    // This is only sizing/readiness, never a billable-impression signal.
+    if (tag === 'A' || tag === 'CANVAS' || tag === 'SVG') return true;
+    return Boolean(el.closest('a') && getComputedStyle(el).backgroundImage !== 'none');
   }
   function inspect() {
     scheduled = false;
-    const media = [...root.querySelectorAll('img,iframe,video,a[href],a[href] *')].filter(isCreative);
+    const media = [...root.querySelectorAll('img,iframe,video,a,canvas,svg,a *')].filter(isCreative);
     if (!media.length) return;
     const height = Math.ceil(Math.max(root.getBoundingClientRect().bottom, root.scrollHeight,
       ...media.map(el => el.getBoundingClientRect().bottom)));

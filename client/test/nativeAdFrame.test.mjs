@@ -54,4 +54,6 @@ test('static native document has a valid script and does not refresh or synthesi
   assert.match(script, /script\.src = 'https:\/\/bauval\.org\/21\/' \+ key/);
   assert.ok(script.indexOf('slot.appendChild(root)') < script.indexOf('slot.insertBefore(script, root)'));
   assert.doesNotMatch(script, /location\.reload|\.click\(|document\.write/);
+  assert.match(script, /tag === 'A'/);
+  assert.match(script, /querySelectorAll\('img,iframe,video,a,canvas,svg,a \*'\)/);
 });
