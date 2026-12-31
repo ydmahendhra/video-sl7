@@ -241,6 +241,7 @@ export default function HomePage() {
   const [topPeriod, setTopPeriod] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [homeRetry, setHomeRetry] = useState(0);
 
   useEffect(() => {
     let ignore = false;
@@ -256,7 +257,7 @@ export default function HomePage() {
           setRecentEpisodes(Array.isArray(home.recentEpisodes) ? home.recentEpisodes : []);
         }
       } catch (err) {
-        if (!ignore) setError(err.message || 'Unable to load Donghua catalog');
+        if (!ignore) setError('Unable to load the catalog right now. Please try again.');
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -265,7 +266,7 @@ export default function HomePage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [homeRetry]);
 
   useEffect(() => {
     let ignore = false;
@@ -316,13 +317,17 @@ export default function HomePage() {
       {/* Hero Banner */}
       {loading ? (
         <div className="h-[430px] rounded-2xl skeleton-shimmer sm:h-[490px]" />
-      ) : (
+      ) : (!error || heroItems.length > 0) ? (
         <HeroBanner items={heroItems} />
-      )}
+      ) : null}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/15 p-4 text-sm text-rose-300">
-          {error}
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1C2640] bg-[#0B0E17] p-4 text-sm text-[#8496B8]">
+          <span>{error}</span>
+          <button type="button" onClick={() => setHomeRetry(value => value + 1)}
+            className="rounded-full bg-[#1558C9] px-4 py-2 text-xs font-bold text-white hover:bg-[#1D4ED8]">
+            Try Again
+          </button>
         </div>
       )}
 

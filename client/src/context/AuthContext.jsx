@@ -41,7 +41,8 @@ export function AuthProvider({ children }) {
   const refreshAuth = useCallback(async () => {
     const requestId = ++authRequestRef.current;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    // Give the server its bounded 15s MongoDB recovery window plus response time.
+    const timer = setTimeout(() => controller.abort(), 22000);
     try {
       const res = await api.getMe(controller.signal);
       if (requestId === authRequestRef.current) { setAccount(res.user || null); setAdAccountReady(true); }

@@ -11,7 +11,13 @@ const mongoCache =
     embeddedMongod: null,
     connectPromise: null,
     roots: [],
+    retryAt: 0,
   });
+
+const CONNECT_TIMEOUT_MS = 15000;
+const RECOVERY_TIMEOUT_MS = 15000;
+const RECOVERY_POLL_MS = 200;
+const RETRY_COOLDOWN_MS = 2000;
 
 function getPoolConfig() {
   const isVercel = Boolean(process.env.VERCEL);
@@ -74,7 +80,7 @@ function extractDbName(uri, fallback) {
 async function openConnection(uri, label) {
   const pool = getPoolConfig();
   const conn = mongoose.createConnection(uri, {
-    serverSelectionTimeoutMS: 5000,
+    serverSelectionTimeoutMS: CONNECT_TIMEOUT_MS,
     connectTimeoutMS: 10000,
     socketTimeoutMS: 30000,
     ...pool,
@@ -82,7 +88,7 @@ async function openConnection(uri, label) {
     retryReads: true,
   });
   conn.on('error', (err) => {
-    console.error(`[MongoDB] ${label} connection error:`, err?.message || err);
+    console.error(`[MongoDB] ${label} connection error`, { name: err?.name || 'Error', code: typeof err?.code === 'number' ? err.code : undefined });
   });
   try {
     await conn.asPromise();
@@ -116,22 +122,45 @@ async function startEmbeddedMongo() {
   return uri;
 }
 
-// Mongoose automatically reconnects after a transient topology failure.
-// Keep its existing pool and wait for recovery instead of opening a second client.
-function waitForReady(conn, timeoutMS = 5000) {
-  if (conn.readyState === 1) return Promise.resolve();
+// In a frozen serverless runtime Mongoose can report readyState=0 solely
+// because its last heartbeat is old. A new heartbeat may restore readyState
+// without emitting "connected"/"reconnected". Observe actual readiness as
+// well as events, and allow time for the driver's normal heartbeat interval.
+// Never create another MongoClient just because this existing pool is stale.
+function waitForReady(connections, timeoutMS = RECOVERY_TIMEOUT_MS) {
+  const unique = [...new Set(connections)];
+  const ready = () => unique.every(conn => conn.readyState === 1);
+  if (ready()) return Promise.resolve();
   return new Promise((resolve, reject) => {
+    let done = false;
+    let interval;
+    let timer;
     const finish = (err) => {
+      if (done) return;
+      done = true;
       clearTimeout(timer);
-      conn.removeListener('connected', onReady);
-      conn.removeListener('reconnected', onReady);
+      clearInterval(interval);
+      for (const conn of unique) {
+        conn.removeListener('connected', check);
+        conn.removeListener('reconnected', check);
+      }
       if (err) reject(err); else resolve();
     };
-    const onReady = () => finish();
-    const timer = setTimeout(() => finish(new Error('Existing MongoDB connection is temporarily unavailable')), timeoutMS);
-    conn.once('connected', onReady);
-    conn.once('reconnected', onReady);
-    if (conn.readyState === 1) onReady();
+    const check = () => { if (ready()) finish(); };
+    for (const conn of unique) {
+      conn.on('connected', check);
+      conn.on('reconnected', check);
+    }
+    interval = setInterval(check, RECOVERY_POLL_MS);
+    timer = setTimeout(() => {
+      if (ready()) finish();
+      else {
+        const err = new Error('Existing MongoDB connection is temporarily unavailable');
+        err.name = 'MongoConnectionRecoveryTimeout';
+        finish(err);
+      }
+    }, timeoutMS);
+    check();
   });
 }
 
@@ -166,12 +195,21 @@ async function connectDatabases() {
   if (mongoCache.connectPromise) return mongoCache.connectPromise;
   const { adminDb, userDb } = mongoCache;
   if (adminDb && userDb && adminDb.readyState === 1 && userDb.readyState === 1) {
+    mongoCache.retryAt = 0;
     return { adminDb, userDb };
+  }
+
+  // Allow recovered pools through immediately; otherwise admit one attempt
+  // per runtime and briefly back off after failure instead of creating storms.
+  if (Date.now() < (mongoCache.retryAt || 0)) {
+    const err = new Error('MongoDB recovery is temporarily delayed');
+    err.name = 'MongoConnectionRetryCooldown';
+    throw err;
   }
 
   mongoCache.connectPromise = (async () => {
     if (adminDb && userDb) {
-      await Promise.all([waitForReady(adminDb), waitForReady(userDb)]);
+      await waitForReady([adminDb, userDb]);
       return { adminDb, userDb };
     }
     const singleUri = process.env.MONGODB_URI || '';
@@ -198,7 +236,13 @@ async function connectDatabases() {
     }
     Object.assign(mongoCache, pair);
     return { adminDb: pair.adminDb, userDb: pair.userDb };
-  })().finally(() => { mongoCache.connectPromise = null; });
+  })().then(result => {
+    mongoCache.retryAt = 0;
+    return result;
+  }).catch(err => {
+    mongoCache.retryAt = Date.now() + RETRY_COOLDOWN_MS;
+    throw err;
+  }).finally(() => { mongoCache.connectPromise = null; });
 
   return mongoCache.connectPromise;
 }
@@ -230,6 +274,8 @@ function getDbHealthStats() {
     // Runtime-local pool count, not the number of sockets in Atlas.
     connectionPools: roots.length,
     activeConnections: activeCount,
+    recoveryInProgress: Boolean(mongoCache.connectPromise),
+    retryAfterSec: Math.max(0, Math.ceil(((mongoCache.retryAt || 0) - Date.now()) / 1000)),
     maxPoolSizePerConn: pool.maxPoolSize,
     poolSettings: pool,
   };
@@ -246,6 +292,7 @@ async function closeDatabases() {
   mongoCache.roots = [];
   mongoCache.embeddedMongod = null;
   mongoCache.connectPromise = null;
+  mongoCache.retryAt = 0;
 }
 
 module.exports = {
@@ -254,4 +301,5 @@ module.exports = {
   getUserDb,
   getDbHealthStats,
   closeDatabases,
+  waitForReady,
 };

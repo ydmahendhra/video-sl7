@@ -129,6 +129,11 @@ async function getOrSetCatalogCache(key, fetcher, { ttlMs = 60000 } = {}) {
   return promise;
 }
 
+// Never return expired public catalog data or any private/payment payload.
+function getFreshHomePayload() {
+  return publicApiCache.get(`v${localCatalogVersion}:home_payload`);
+}
+
 async function invalidateCatalogCache() {
   localCatalogVersion += 1;
   lastVersionSyncAt = Date.now();
@@ -157,5 +162,6 @@ module.exports = {
   embedResolutionCache,
   syncCatalogVersion,
   getOrSetCatalogCache,
+  getFreshHomePayload,
   invalidateCatalogCache,
 };

@@ -1,0 +1,46 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const { databaseAvailability } = require('../middleware/databaseAvailability');
+const { publicApiCache, getFreshHomePayload } = require('../utils/cache');
+
+test('outage serves only a fresh public homepage, while account and payment requests fail closed', async t => {
+  const app = express();
+  let healthy = false;
+  const catalog = { heroItems: [{ id: 'test' }], recentEpisodes: [], movies: [], popularDonghua: [] };
+  const logger = { error() {} };
+  app.use('/api', databaseAvailability(async () => {
+    if (!healthy) throw Error('mongodb+srv://example:private@invalid/');
+  }, getFreshHomePayload, logger));
+  app.get('/api/home', (req, res) => res.json(catalog));
+  app.get('/api/auth/me', (req, res) => res.json({ ok: true }));
+  app.post('/api/verify-payment', (req, res) => res.json({ ok: true }));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise(resolve => server.once('listening', resolve));
+  const root = 'http://127.0.0.1:' + server.address().port;
+  publicApiCache.clear();
+  const unavailable = await fetch(root + '/api/home');
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get('retry-after'), '2');
+  const response = await unavailable.json();
+  assert.equal(response.code, 'DATABASE_TEMPORARILY_UNAVAILABLE');
+  assert.doesNotMatch(JSON.stringify(response), /mongodb\+srv|MONGODB_URI|private@/i);
+  publicApiCache.set('v1:home_payload', catalog, 60000);
+  const home = await fetch(root + '/api/home');
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get('x-catalog-source'), 'cached');
+  assert.equal(home.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await home.json(), catalog);
+  const auth = await fetch(root + '/api/auth/me');
+  assert.equal(auth.status, 503);
+  const pay = await fetch(root + '/api/verify-payment', { method: 'POST' });
+  assert.equal(pay.status, 503);
+  publicApiCache.set('v1:home_payload', catalog, -1);
+  assert.equal((await fetch(root + '/api/home')).status, 503);
+  healthy = true;
+  const recovered = await fetch(root + '/api/home');
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.headers.get('x-catalog-source'), null);
+  publicApiCache.clear();
+});

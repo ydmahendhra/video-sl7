@@ -1,3 +1,5 @@
+import { retryPublicRead } from '../utils/retryPublicRead';
+
 const API_ROOT = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const API_BASE = `${API_ROOT}/api`;
 
@@ -31,13 +33,14 @@ async function request(path, options = {}) {
   if (!res.ok) {
     const err = new Error(data?.error || data?.message || `Request failed (${res.status})`);
     err.status = res.status;
+    err.retryAfterSec = Number(res.headers.get('Retry-After')) || Number(data?.retryAfterSec) || 0;
     err.data = data;
     throw err;
   }
   return data;
 }
 
-function cachedGet(path, { ttlMs = GET_CACHE_TTL_MS, force = false } = {}) {
+function cachedGet(path, { ttlMs = GET_CACHE_TTL_MS, force = false, retry = false } = {}) {
   if (!force) {
     const cached = responseCache.get(path);
     if (cached && Date.now() < cached.expiresAt) {
@@ -49,7 +52,7 @@ function cachedGet(path, { ttlMs = GET_CACHE_TTL_MS, force = false } = {}) {
     }
   }
 
-  const promise = request(path)
+  const promise = (retry ? retryPublicRead(() => request(path)) : request(path))
     .then((data) => {
       if (ttlMs > 0) {
         if (responseCache.size >= 100) responseCache.delete(responseCache.keys().next().value);
@@ -133,7 +136,7 @@ export const api = {
     return cachedGet('/branding', { ttlMs: 60 * 1000, force });
   },
   getHomeData({ force = false } = {}) {
-    return cachedGet('/home', { ttlMs: 5000, force });
+    return cachedGet('/home', { ttlMs: 5000, force, retry: true });
   },
   getDonghuaList(params = {}) {
     const query = new URLSearchParams();

@@ -11,6 +11,8 @@ const { connectDatabases, getDbHealthStats } = require('./config/db');
 const { ensureSeedData } = require('./scripts/seed');
 const { securityHeaders, sanitizeNoSqlInput } = require('./middleware/security');
 const { priorityTrafficMiddleware } = require('./middleware/priorityTraffic');
+const { databaseAvailability } = require('./middleware/databaseAvailability');
+const { getFreshHomePayload } = require('./utils/cache');
 const { recordRequest, getPerformanceSnapshot } = require('./utils/metrics');
 const { getQueueStats } = require('./utils/jobQueue');
 const authRoutes = require('./routes/authRoutes');
@@ -137,9 +139,11 @@ app.get('/api/auth/me', (req, res, next) => {
 app.get('/api/health', (req, res) => {
   const db = getDbHealthStats();
   const perf = getPerformanceSnapshot();
-  const healthy = db.adminDb !== 'disconnected' && db.userDb !== 'disconnected';
-  res.status(healthy ? 200 : 200).json({
+  const ready = db.adminDb === 'connected' && db.userDb === 'connected';
+  // Liveness remains independent of MongoDB; expose readiness truthfully.
+  res.status(200).json({
     status: 'ok',
+    databaseStatus: ready ? 'ready' : db.connectionPools ? 'recovering' : 'not_initialized',
     service: 'Donghua Tamil API',
     uptimeSec: perf.uptimeSec,
     db,
@@ -173,18 +177,7 @@ async function initBackend() {
   return globalThis.__aniverseInitPromise;
 }
 
-app.use('/api', async (req, res, next) => {
-  try {
-    await initBackend();
-    next();
-  } catch (err) {
-    console.error('Database initialization error:', err);
-    res.status(500).json({
-      error:
-        'Database connection failed. Please check MONGODB_URI (or MONGODB_ADMIN_URI and MONGODB_USER_URI).',
-    });
-  }
-});
+app.use('/api', databaseAvailability(initBackend, getFreshHomePayload));
 
 // Authentication (Common login + User registration)
 function privateResponse(req, res, next) {
