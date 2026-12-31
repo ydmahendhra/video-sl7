@@ -998,9 +998,7 @@ export default function WatchPage({ isMovieMode = false }) {
 
           {/* Sidebar Ads (non-intrusive, balanced with left column height) */}
           <div className="hidden flex-col items-center gap-6 pt-2 lg:flex">
-            <AdsterraUnit unitKey="rect300x250" />
-            <AdsterraUnit unitKey="sky160x300" className="hidden lg:flex xl:hidden" />
-            <AdsterraUnit unitKey="sky160x600" className="hidden xl:flex" />
+            <ResponsiveAdBanner className="w-full" />
           </div>
         </aside>
       </div>

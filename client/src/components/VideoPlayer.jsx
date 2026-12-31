@@ -6,7 +6,6 @@ import GoogleDrivePlayer, { extractGoogleDriveFileId } from './GoogleDrivePlayer
 import PlayerBrandOverlay from './PlayerBrandOverlay';
 import { AdsterraUnit } from './AdsterraSlot';
 import VideoPreRollAd from './VideoPreRollAd';
-import VideoPlaybackBanner from './VideoPlaybackBanner';
 
 const DirectVideoPlayer = lazy(() => import('./DirectVideoPlayer'));
 
@@ -90,9 +89,7 @@ export default function VideoPlayer({
   const [playbackStarted, setPlaybackStarted] = useState(false);
   const [playbackAdDismissed, setPlaybackAdDismissed] = useState(false);
   const [preRollDismissed, setPreRollDismissed] = useState(false);
-  const [fullscreenAdDismissed, setFullscreenAdDismissed] = useState(false);
   const dismissPreRoll = useCallback(() => setPreRollDismissed(true), []);
-  const dismissFullscreenAd = useCallback(() => setFullscreenAdDismissed(true), []);
   const onPlaybackStarted = useCallback(() => setPlaybackStarted(true), []);
   const dismissPlaybackAd = useCallback(() => setPlaybackAdDismissed(true), []);
 
@@ -412,9 +409,8 @@ export default function VideoPlayer({
   }, [activeFullscreen, fallbackLandscape, screenFit, viewport.w, viewport.h]);
 
   const showDuringPlayback = isPlayable && showPlaybackAd && playbackStarted && !playbackAdDismissed;
-  const fullscreenAd = isPlayable && showPlaybackAd && !fullscreenAdDismissed &&
-    (playbackStarted || activeProvider !== 'direct') ? <VideoPlaybackBanner onDismiss={dismissFullscreenAd} /> : null;
-  const showFullscreenAd = activeFullscreen && Boolean(fullscreenAd);
+  // A responsive native block cannot fit the old 64px fullscreen strip.
+  // Keep it beside the video in normal mode; fullscreen stays unobstructed.
   const adjacentAd = showDuringPlayback && !activeFullscreen && (
     <div data-playback-ad="adjacent" className="my-3 w-full">
       <AdsterraUnit unitKey="rect300x250" placement="native-player"
@@ -440,7 +436,6 @@ export default function VideoPlayer({
           onProgress={resolvedOnProgress}
           onEnded={onEnded}
           onPlaybackStarted={onPlaybackStarted}
-          fullscreenAd={fullscreenAd}
         />
         {adjacentAd}
       </div>
@@ -470,7 +465,7 @@ export default function VideoPlayer({
             ? 'relative shrink-0 overflow-hidden bg-black opacity-100'
             : 'video-wrapper'
         }
-        style={showFullscreenAd ? { ...fullscreenStageStyle, paddingBottom: '64px' } : fullscreenStageStyle}
+        style={fullscreenStageStyle}
       >
         <div
           className="video-fit-target relative h-full w-full overflow-hidden opacity-100 transition-transform duration-200"
@@ -576,7 +571,6 @@ export default function VideoPlayer({
             }
           />
         )}
-        {showFullscreenAd && fullscreenAd}
       </div>
     </div>
     {adjacentAd}
