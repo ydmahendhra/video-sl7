@@ -34,6 +34,6 @@ export default function SponsoredFeed() {
   const { adEligibility: ads, adConfig } = useAuth();
   if (!adConfig || !isPublicAdRoute(pathname) || !ads.canShowGeneralAds) return null;
   const show = pathname.startsWith('/watch/') ? ads.canShowNativeBelowPlayer : ads.canShowBannerUnits;
-  return show ? <NativeBanner placement={pathname.startsWith('/watch/') ? 'native-player' : 'banner'} /> : null;
+  return show ? <NativeBanner placement={pathname.startsWith('/watch/') ? 'native-player' : 'footer'} /> : null;
 }
 

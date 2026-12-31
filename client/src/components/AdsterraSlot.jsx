@@ -1,55 +1,23 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { AD_FRAME_ORIGIN, getIsolatedAdFrameUrl, mountAdFrame } from '../utils/adFrame';
+import { getNativeAdFrame, mountNativeAdFrame, nativePlacementGroup, resolveNativeUnit } from '../utils/adFrame';
 
-const NATIVE_KEY = 'b8a84ae1763452a0441d7e38712c4297';
-const NATIVE_TAG = `<script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/${NATIVE_KEY}"></script><div id="container-${NATIVE_KEY}"></div>`;
-
-// The provider tag lives in its own isolated document, so every placement
-// has a unique frame and the provider's fixed container ID never collides.
-function buildNativeSrcDoc(token) {
-  return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-    <style>:root{color-scheme:light dark}html,body{margin:0;overflow:hidden;background:transparent!important}img{max-width:100%}iframe{border:0}</style>
-    <body><script>
-      const token = ${JSON.stringify(token)};
-      const loaded = new WeakSet();
-      const report = (type, height) => parent.postMessage({type,token,height}, '*');
-      let lastHeight = 0;
-      function inspect(){
-        const root = document.getElementById('container-${NATIVE_KEY}');
-        if (!root) return;
-        const media = [...root.querySelectorAll('img,iframe')].filter(el => {
-          const box = el.getBoundingClientRect();
-          if (box.width < 2 || box.height < 2) return false;
-          if (el.tagName === 'IMG') return el.complete && el.naturalWidth > 1 && el.naturalHeight > 1;
-          try {
-            const body = el.contentDocument?.body;
-            if (body) return Boolean(body.innerText.trim() || body.querySelector('img,video,canvas,svg,iframe,a[href]'));
-          } catch {}
-          const src = el.getAttribute('src');
-          return loaded.has(el) && Boolean(src && !/^about:blank(?:#.*)?$/i.test(src));
-        });
-        if (!media.length) return;
-        const height = Math.ceil(Math.max(root.getBoundingClientRect().bottom,
-          ...media.map(el => el.getBoundingClientRect().bottom)));
-        if (height !== lastHeight) { lastHeight = height; report('dt-native-size', height); }
-      }
-      document.addEventListener('load', event => {
-        if (event.target?.tagName === 'IFRAME') loaded.add(event.target);
-        inspect();
-      }, true);
-      document.addEventListener('error', event => {
-        if (event.target?.tagName === 'SCRIPT') report('dt-native-failed');
-      }, true);
-      new MutationObserver(inspect).observe(document.body,{childList:true,subtree:true,attributes:true});
-      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(inspect).observe(document.body);
-      const timer = setInterval(inspect, 500);
-      setTimeout(() => clearInterval(timer), 20000);
-    </script>${NATIVE_TAG}</body>`;
+function createFrameToken() {
+  return globalThis.crypto?.randomUUID?.() ?? `native-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function NativeBanner({
-  className = '', label = 'Sponsored', immediate = false, placement = 'banner',
+export function NativeBanner(props) {
+  const { pathname } = useLocation();
+  const group = nativePlacementGroup(pathname, props.placement);
+  const unit = resolveNativeUnit(group, import.meta.env.VITE_NATIVE_AD_UNITS || '');
+  // A genuine client-side navigation gets a fresh slot. No timer-driven ad
+  // refresh, simulated view, repeated request, or impression counter.
+  return <NativeBannerSlot key={`${pathname}:${unit}:${group}`} unit={unit} group={group} {...props} />;
+}
+
+function NativeBannerSlot({
+  unit, group, className = '', label = 'Sponsored', immediate = false, placement = 'banner',
   closeable = false, onClose, onLoad, onUnavailable,
 }) {
   const { adEligibility } = useAuth();
@@ -59,8 +27,8 @@ export function NativeBanner({
   ));
   const container = useRef(null);
   const frame = useRef(null);
-  const token = useId();
-  const [visible, setVisible] = useState(immediate);
+  const [token] = useState(createFrameToken);
+  const [visible, setVisible] = useState(false);
   const [height, setHeight] = useState(0);
   const [failed, setFailed] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -69,35 +37,61 @@ export function NativeBanner({
 
   useEffect(() => {
     if (!allowed) {
-      setVisible(immediate);
+      setVisible(false);
       setHeight(0);
       setFailed(false);
       setClosed(false);
     }
-  }, [allowed, immediate]);
+  }, [allowed]);
 
   useEffect(() => {
     if (!allowed || visible || failed || closed) return;
-    if (immediate || typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
     const el = container.current;
     if (!el) return;
+    let intersects = false;
+    const activate = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (intersects) setVisible(true);
+    };
+    // An immediate pre-roll still has to be in an actual user-visible tab.
+    // Request other banner slots only as they approach the viewport.
+    if (typeof IntersectionObserver === 'undefined') {
+      const update = () => {
+        const rect = el.getBoundingClientRect();
+        intersects = rect.bottom > 0 && rect.top < window.innerHeight && rect.width > 0 && rect.height > 0;
+        activate();
+      };
+      update();
+      window.addEventListener('scroll', update, {passive:true});
+      window.addEventListener('resize', update);
+      document.addEventListener('visibilitychange', update);
+      return () => {
+        window.removeEventListener('scroll', update);
+        window.removeEventListener('resize', update);
+        document.removeEventListener('visibilitychange', update);
+      };
+    }
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setVisible(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: '100px' });
+      intersects = entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= (immediate ? 0.01 : 0.2));
+      activate();
+    }, {rootMargin: '0px', threshold: immediate ? 0.01 : 0.2});
     observer.observe(el);
-    return () => observer.disconnect();
+    document.addEventListener('visibilitychange', activate);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', activate);
+    };
   }, [allowed, visible, failed, closed, immediate]);
 
   useEffect(() => {
     if (!allowed || !visible || closed || failed || !frame.current) return;
     const el = frame.current;
-    const isolatedUrl = getIsolatedAdFrameUrl('native', token);
+    const config = getNativeAdFrame(unit, token);
+    if (!config) {
+      setFailed(true);
+      callbacks.current.onUnavailable?.();
+      return;
+    }
     let ready = false;
     let done = false;
     const fail = () => {
@@ -108,48 +102,48 @@ export function NativeBanner({
       callbacks.current.onUnavailable?.();
     };
     const receive = event => {
-      if (event.source !== el.contentWindow ||
-          event.origin !== (isolatedUrl ? AD_FRAME_ORIGIN : 'null') ||
-          event.data?.token !== token) return;
+      if (done || event.source !== el.contentWindow ||
+          event.origin !== config.expectedOrigin || event.data?.token !== token) return;
       if (event.data.type === 'dt-native-failed') { fail(); return; }
       if (event.data.type !== 'dt-native-size') return;
       const h = event.data.height;
       if (!Number.isFinite(h) || h < 2) return;
-      setHeight(Math.min(1200, Math.ceil(h)));
+      setHeight(Math.min(2400, Math.ceil(h)));
       if (!ready) {
         ready = true;
         clearTimeout(timer);
         callbacks.current.onLoad?.();
       }
     };
-    const timer = setTimeout(fail, 18000);
+    const timer = setTimeout(fail, 32000);
     window.addEventListener('message', receive);
-    mountAdFrame(el, isolatedUrl, buildNativeSrcDoc(token));
+    mountNativeAdFrame(el, config);
     return () => {
       done = true;
       clearTimeout(timer);
       window.removeEventListener('message', receive);
     };
-  }, [allowed, visible, closed, failed, token]);
+  }, [allowed, visible, closed, failed, token, unit]);
 
   if (!allowed || failed || closed) return null;
   return <div ref={container} className={`relative flex w-full min-w-0 flex-col items-center justify-center ${className}`}
-      data-ad-state={height > 0 ? 'ready' : 'pending'} aria-label="Sponsored recommendations">
+      data-ad-placement={group} data-ad-state={height > 0 ? 'ready' : 'pending'} aria-label="Sponsored recommendations">
     {(height > 0 || closeable) && <div className="mb-1.5 flex w-full items-center justify-center gap-3">
       {label && <span className="text-[10px] font-semibold uppercase tracking-widest text-[#6E7FA3]">{label}</span>}
       {closeable && <button type="button" aria-label="Close advertisement" onClick={() => { setClosed(true); onClose?.(); }}
         className="ml-auto min-h-[44px] rounded-md border border-slate-500/40 px-3 text-xs font-semibold">Close ×</button>}
     </div>}
-    <div className="w-full min-w-0 overflow-hidden" style={{minHeight: height || 120}}>
+    {/* Reserve native creative space before loading, rather than clipping a
+        multi-card advertisement inside the old 120px preview viewport. */}
+    <div className={`w-full min-w-0 overflow-hidden ${height ? '' : 'h-[380px] sm:h-[280px]'}`}
+         style={height ? {height} : undefined}>
       {visible && <iframe ref={frame} title="Native sponsored recommendations"
         sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-        className="block w-full border-0" style={{height: height || 120, background:'transparent', colorScheme:'light dark'}} />}
+        className="block h-full w-full border-0" style={{background:'transparent', colorScheme:'light dark'}} />}
     </div>
   </div>;
 }
 
-// Compatibility names preserve all existing page locations. No legacy
-// unitKey, fixed-size banner tag, or display-ad fallback is used.
 export function AdsterraUnit({ unitKey: _legacyUnit, ...props }) {
   return <NativeBanner {...props} />;
 }

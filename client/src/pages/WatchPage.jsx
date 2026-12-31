@@ -812,7 +812,7 @@ export default function WatchPage({ isMovieMode = false }) {
             </div>
           </div>
 
-          {adEligibility?.canShowNativeBelowPlayer && <ResponsiveAdBanner closeable={false} />}
+          {adEligibility?.canShowNativeBelowPlayer && <ResponsiveAdBanner placement="native-player" closeable={false} />}
 
           {/* Episode / Movie Parts List */}
           {isMovieMode && movieParts.length > 0 && (
@@ -998,7 +998,7 @@ export default function WatchPage({ isMovieMode = false }) {
 
           {/* Sidebar Ads (non-intrusive, balanced with left column height) */}
           <div className="hidden flex-col items-center gap-6 pt-2 lg:flex">
-            <ResponsiveAdBanner className="w-full" />
+            <ResponsiveAdBanner className="w-full" placement="sidebar" />
           </div>
         </aside>
       </div>

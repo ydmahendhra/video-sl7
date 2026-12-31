@@ -1,0 +1,107 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="origin">
+  <style>
+    :root{color-scheme:light dark}
+    html,body{margin:0;padding:0;background:transparent!important;overflow:hidden}
+    #native-slot{width:100%;display:flow-root}
+    iframe{border:0;background:transparent}img{max-width:100%}
+  </style>
+</head>
+<body>
+<div id="native-slot"></div>
+<script>
+(() => {
+  'use strict';
+  const publisherOrigins = ['https://www.donghuatamil.site', 'https://donghuatamil.site'];
+  let parentOrigin;
+  try { parentOrigin = new URL(document.referrer).origin; } catch { return; }
+  if (window.parent === window || !publisherOrigins.includes(parentOrigin)) return;
+  const params = new URLSearchParams(location.search);
+  const key = params.get('unit') || '';
+  const token = params.get('token') || '';
+  if (!/^[a-f0-9]{32}$/i.test(key) || !/^[\w:.-]{1,100}$/.test(token)) return;
+
+  const slot = document.getElementById('native-slot');
+  const root = document.createElement('div');
+  root.id = 'container-' + key;
+  // The provider's exact container exists before its async script can start.
+  slot.appendChild(root);
+
+  const report = (type, height) => parent.postMessage({ type, token, height }, parentOrigin);
+  const loadedFrames = new WeakSet();
+  let lastHeight = 0;
+  let scheduled = false;
+  function hasSize(el) {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return box.width >= 24 && box.height >= 24 &&
+      style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+  }
+  function isCreative(el) {
+    if (!hasSize(el)) return false;
+    if (el.tagName === 'IMG') return el.complete && el.naturalWidth > 1 && el.naturalHeight > 1;
+    if (el.tagName === 'VIDEO') return el.readyState >= 2;
+    if (el.tagName === 'IFRAME') {
+      try {
+        const body = el.contentDocument?.body;
+        if (body) return Boolean(body.innerText.trim() || body.querySelector('img,video,canvas,svg,iframe,a[href]'));
+      } catch { /* cross-origin creatives can only be observed via load */ }
+      const src = el.getAttribute('src');
+      return loadedFrames.has(el) && Boolean(el.getAttribute('srcdoc') || (src && !/^about:blank(?:#.*)?$/i.test(src)));
+    }
+    // Native units can render a linked card with a CSS background instead
+    // of an img tag. Do not mistake a tracking pixel or empty wrapper for an ad.
+    return Boolean(el.closest('a[href]') && getComputedStyle(el).backgroundImage !== 'none');
+  }
+  function inspect() {
+    scheduled = false;
+    const media = [...root.querySelectorAll('img,iframe,video,a[href],a[href] *')].filter(isCreative);
+    if (!media.length) return;
+    const height = Math.ceil(Math.max(root.getBoundingClientRect().bottom, root.scrollHeight,
+      ...media.map(el => el.getBoundingClientRect().bottom)));
+    if (height > 1 && height !== lastHeight) {
+      lastHeight = height;
+      // This reports layout readiness, not a billable impression.
+      report('dt-native-size', height);
+    }
+  }
+  function schedule() {
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(inspect);
+    }
+  }
+  document.addEventListener('load', event => {
+    if (event.target?.tagName === 'IFRAME') loadedFrames.add(event.target);
+    schedule();
+  }, true);
+  document.addEventListener('loadeddata', schedule, true);
+  const mutation = new MutationObserver(schedule);
+  mutation.observe(root, {childList:true, subtree:true, attributes:true, characterData:true});
+  const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+  resize?.observe(root);
+  window.addEventListener('resize', schedule);
+  // Provider code is inserted once, unchanged, per real visible slot.
+  const script = document.createElement('script');
+  script.async = true;
+  script.setAttribute('fetchpriority', 'high');
+  script.setAttribute('data-cfasync', 'false');
+  script.src = 'https://bauval.org/21/' + key;
+  script.addEventListener('load', schedule, {once:true});
+  script.addEventListener('error', () => report('dt-native-failed'), {once:true});
+  slot.insertBefore(script, root);
+  const timer = setInterval(schedule, 500);
+  setTimeout(() => clearInterval(timer), 30000);
+  window.addEventListener('pagehide', () => {
+    clearInterval(timer);
+    mutation.disconnect();
+    resize?.disconnect();
+  }, {once:true});
+})();
+</script>
+</body>
+</html>
