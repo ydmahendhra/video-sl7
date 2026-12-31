@@ -1,7 +1,7 @@
 const os = require('os');
 
 const WINDOW_MS = 60 * 1000;
-const VIEWER_TTL_MS = 90 * 1000;
+const VIEWER_TTL_MS = 7 * 60 * 1000; // includes the low-priority playback sync cadence
 const USER_TTL_MS = 5 * 60 * 1000;
 
 const samples = new Array(10000);

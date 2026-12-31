@@ -73,7 +73,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
     const refresh = () => { if (!document.hidden) loadConfig(); };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const timer = setInterval(refresh, 30000);
+    const timer = setInterval(refresh, 60000);
     return () => {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
@@ -154,7 +154,7 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
 
     window.addEventListener('focus', handleReturn);
     document.addEventListener('visibilitychange', handleReturn);
-    const interval = setInterval(syncActiveSessions, 4000);
+    const interval = setInterval(handleReturn, 4000);
 
     return () => {
       window.removeEventListener('focus', handleReturn);

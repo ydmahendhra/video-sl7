@@ -4,6 +4,7 @@ import { ArrowRight, Clock, Coins, Eye, Flame, Film, Sparkles, TrendingUp } from
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
+import { mergeVerifiedHistoryProgress } from '../utils/playbackLoad';
 import HeroBanner from '../components/HeroBanner';
 import DonghuaCard from '../components/DonghuaCard';
 import EmptyState from '../components/EmptyState';
@@ -298,7 +299,7 @@ export default function HomePage() {
       try {
         const history = await api.getWatchHistory();
         if (!ignore && Array.isArray(history)) {
-          setContinueWatching(history);
+          setContinueWatching(mergeVerifiedHistoryProgress(history, account.id));
         }
       } catch {
         // Ignore non-critical history failure

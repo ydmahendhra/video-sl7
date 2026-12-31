@@ -11,12 +11,21 @@ const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProvi
  * only the user's own uploaded test content (Renegade Immortal) when empty.
  */
 async function ensureSeedData() {
-  const { Admin, Donghua, DonghuaMovie, Episode, CoinPackage, RewardProvider, PaymentConfig } = getAdminModels();
+  const models = getAdminModels();
+
+  // On an initialized production database, do not re-run admin provisioning
+  // or legacy setup for every new serverless runtime.
+  const { CatalogMeta } = models;
+  const marker = { key: 'bootstrap_v1' };
+  const sample = process.env.ALLOW_SAMPLE_SEED === 'true';
+  const production = !sample && (process.env.VERCEL || process.env.NODE_ENV === 'production');
+  const bootstrapped = Boolean(production && await CatalogMeta.exists(marker));
+  if (bootstrapped && process.env.BOOTSTRAP_ADMIN_ON_STARTUP !== 'true') return;
 
   const adminMobile = String(process.env.ADMIN_MOBILE || '').trim();
   const adminPassword = String(process.env.ADMIN_PASSWORD || '');
-
   if (adminMobile && adminPassword) {
+    const { Admin } = models;
     const existingAdmin = await Admin.exists({ mobileNumber: adminMobile });
     if (!existingAdmin) {
       const passwordHash = await bcrypt.hash(adminPassword, 12);
@@ -29,13 +38,9 @@ async function ensureSeedData() {
       console.log('[Seed] Created initial administrator');
     }
   }
+  if (bootstrapped) return;
 
-  // Run legacy setup once for an initialized production DB, not on each cold start.
-  const { CatalogMeta } = getAdminModels();
-  const marker = { key: 'bootstrap_v1' };
-  const sample = process.env.ALLOW_SAMPLE_SEED === 'true';
-  const production = !sample && (process.env.VERCEL || process.env.NODE_ENV === 'production');
-  if (production && await CatalogMeta.exists(marker)) return;
+  const { Donghua, DonghuaMovie, Episode, CoinPackage, RewardProvider, PaymentConfig } = models;
   const [donghuaCount, movieCount] = sample
     ? await Promise.all([Donghua.estimatedDocumentCount(), DonghuaMovie.estimatedDocumentCount()])
     : [0, 0];

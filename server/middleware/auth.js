@@ -77,6 +77,7 @@ function sanitizeAccount(doc) {
     email: obj.email || '',
     role: obj.role,
     isAdmin: isAdminRole(obj.role),
+    linkedUser: Boolean(obj.linkedUserId),
     permissions: Array.isArray(obj.permissions) ? obj.permissions : [],
     active: obj.active !== false,
     artistProfile: obj.artistProfile || null,
@@ -188,6 +189,12 @@ async function resolveAccountFromReq(req) {
       const admin = await Admin.findById(decoded.sub).select('-passwordHash').lean();
       if (!admin || admin.role !== decoded.role || admin.active === false || Number(decoded.tv || 0) !== Number(admin.tokenVersion || 0)) {
         return null;
+      }
+      if (admin.linkedUserId) {
+        const { User } = getUserModels();
+        const source = await User.findById(admin.linkedUserId).select('role blocked artistSuspended').lean();
+        if (!source || !['user', 'artist'].includes(source.role) || source.blocked ||
+          (source.role === 'artist' && source.artistSuspended)) return null;
       }
       return sanitizeAccount(admin);
     }

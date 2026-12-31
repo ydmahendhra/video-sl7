@@ -13,6 +13,9 @@ const adminSchema = new mongoose.Schema(
   {
     mobileNumber: { type: String, required: true, unique: true, trim: true },
     passwordHash: { type: String, required: true },
+    // Unique immutable link to the original User; absent for standalone staff.
+    linkedUserId: { type: mongoose.Schema.Types.ObjectId, unique: true, sparse: true, immutable: true },
+    linkedGoogleSub: { type: String, immutable: true },
     displayName: { type: String, default: 'Administrator', trim: true },
     role: {
       type: String,
@@ -317,7 +320,9 @@ const paymentConfigSchema = new mongoose.Schema(
 
 function getAdminModels() {
   const db = getAdminDb();
-  const moviePartSchema =
+  // Register models on first use, rather than starting index/collection work
+  // for all admin, media and payment models during unrelated cold requests.
+  const getMoviePartSchema = () =>
     db.models.MoviePart?.schema ||
     (() => {
       const s = new mongoose.Schema(
@@ -361,7 +366,7 @@ function getAdminModels() {
       return s;
     })();
 
-  const catalogMetaSchema =
+  const getCatalogMetaSchema = () =>
     db.models.CatalogMeta?.schema ||
     (() => {
       const s = new mongoose.Schema(
@@ -375,17 +380,17 @@ function getAdminModels() {
     })();
 
   return {
-    Admin: db.models.Admin || db.model('Admin', adminSchema),
-    AdminAuditLog: db.models.AdminAuditLog || db.model('AdminAuditLog', adminAuditLogSchema),
-    Donghua: db.models.Donghua || db.model('Donghua', donghuaSchema),
-    DonghuaMovie: db.models.DonghuaMovie || db.model('DonghuaMovie', donghuaMovieSchema),
-    MoviePart: db.models.MoviePart || db.model('MoviePart', moviePartSchema),
-    Episode: db.models.Episode || db.model('Episode', episodeSchema),
-    MediaAsset: db.models.MediaAsset || db.model('MediaAsset', mediaAssetSchema),
-    CoinPackage: db.models.CoinPackage || db.model('CoinPackage', coinPackageSchema),
-    RewardProvider: db.models.RewardProvider || db.model('RewardProvider', rewardProviderSchema),
-    PaymentConfig: db.models.PaymentConfig || db.model('PaymentConfig', paymentConfigSchema),
-    CatalogMeta: db.models.CatalogMeta || db.model('CatalogMeta', catalogMetaSchema),
+    get Admin() { return db.models.Admin || db.model('Admin', adminSchema); },
+    get AdminAuditLog() { return db.models.AdminAuditLog || db.model('AdminAuditLog', adminAuditLogSchema); },
+    get Donghua() { return db.models.Donghua || db.model('Donghua', donghuaSchema); },
+    get DonghuaMovie() { return db.models.DonghuaMovie || db.model('DonghuaMovie', donghuaMovieSchema); },
+    get MoviePart() { return db.models.MoviePart || db.model('MoviePart', getMoviePartSchema()); },
+    get Episode() { return db.models.Episode || db.model('Episode', episodeSchema); },
+    get MediaAsset() { return db.models.MediaAsset || db.model('MediaAsset', mediaAssetSchema); },
+    get CoinPackage() { return db.models.CoinPackage || db.model('CoinPackage', coinPackageSchema); },
+    get RewardProvider() { return db.models.RewardProvider || db.model('RewardProvider', rewardProviderSchema); },
+    get PaymentConfig() { return db.models.PaymentConfig || db.model('PaymentConfig', paymentConfigSchema); },
+    get CatalogMeta() { return db.models.CatalogMeta || db.model('CatalogMeta', getCatalogMetaSchema()); },
   };
 }
 

@@ -89,7 +89,7 @@ app.post('/api/coins/razorpay/webhook', privateResponse, globalApiLimiter, prior
   sanitizeNoSqlInput, coinRoutes.razorpayWebhook
 );
 // A separate live-test secret and raw-body handler cannot credit sandbox orders.
-app.post('/api/coins/razorpay/live-test-webhook', privateResponse, globalApiLimiter,
+app.post('/api/coins/razorpay/live-test-webhook', privateResponse, globalApiLimiter, priorityTrafficMiddleware,
   express.raw({ type: 'application/json', limit: '256kb' }),
   require('./utils/liveGoldCheckout').webhook
 );
@@ -215,6 +215,8 @@ app.get('/api/order-status/:order_id', coinApiLimiter, privateResponse, coinRout
 // Comments API (public read, authenticated write with ownership enforcement)
 app.use('/api/comments', commentRoutes);
 
+// Isolate staff promotions from the legacy admin router.
+app.use('/api/admin/staff/promotion', require('./routes/staffPromotionRoutes'));
 // Protected Admin-only APIs
 app.use('/api/admin', adminRoutes);
 

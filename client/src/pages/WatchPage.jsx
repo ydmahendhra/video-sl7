@@ -22,6 +22,7 @@ import { AdsterraUnit, ResponsiveAdBanner } from '../components/AdsterraSlot';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
+import { playbackSyncInterval, playbackSyncAction, storePlaybackProgress, readPlaybackProgress } from '../utils/playbackLoad';
 
 export default function WatchPage({ isMovieMode = false }) {
   const { donghuaId, episodeNumber, movieId, partNumber } = useParams();
@@ -45,6 +46,10 @@ export default function WatchPage({ isMovieMode = false }) {
   const [likesCount, setLikesCount] = useState(0);
 
   const lastSavedRef = useRef(0);
+  const lastLocalSavedRef = useRef(0);
+  const historyStartedRef = useRef('');
+  const historyCompletedRef = useRef(false);
+  const trackCompletedRef = useRef(false);
   const lastTrackPingRef = useRef(0);
   const trackStartedRef = useRef('');
   const playbackSessionIdRef = useRef('');
@@ -66,7 +71,12 @@ export default function WatchPage({ isMovieMode = false }) {
     playbackSessionIdRef.current = `ps_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
     trackStartedRef.current = '';
     lastTrackPingRef.current = 0;
-  }, [isMovieMode, donghuaId, movieId, episodeNumber, partNumber]);
+    lastSavedRef.current = 0;
+    lastLocalSavedRef.current = 0;
+    historyStartedRef.current = '';
+    trackCompletedRef.current = false;
+    historyCompletedRef.current = false;
+  }, [isMovieMode, donghuaId, movieId, episodeNumber, partNumber, account?.id]);
 
   const movieParts = useMemo(
     () => (isMovieMode && Array.isArray(item?.parts) ? item.parts : []),
@@ -239,11 +249,20 @@ export default function WatchPage({ isMovieMode = false }) {
   useEffect(() => {
     verifyPlaybackAccess();
     return () => { accessRequestRef.current += 1; };
-  }, [verifyPlaybackAccess, account?.id, account?.coinBalance, account?.silverBalance, account?.goldBalance]);
+  }, [verifyPlaybackAccess, account?.id, account?.role]);
+
+  const playbackProvider = isMovieMode ? playablePayload?.videoProvider : playablePayload?.episode?.videoProvider;
+  const syncIntervalMs = useMemo(() => playbackSyncInterval(playbackProvider), [playbackProvider, item?.slug, currentEpNum]);
+  const historyIntervalMs = useMemo(() => playbackSyncInterval('rumble'), [item?.slug, currentEpNum]);
 
   useEffect(() => {
-    if (!account?.id || !item?.slug || !playablePayload || playablePayload.playbackError) return;
+    if (!account?.id || account?.isAdmin || !item?.slug || !playablePayload || playablePayload.playbackError || playablePayload.episode?.playbackError) return;
+    const key = account.id + ':' + playbackSessionIdRef.current;
+    if (historyStartedRef.current === key) return;
+    historyStartedRef.current = key;
+    lastSavedRef.current = Date.now();
     const ep = playablePayload.episode;
+    const localProgress = readPlaybackProgress(account.id, isMovieMode ? 'movie' : 'donghua', item.slug, currentEpNum);
     api
       .saveWatchHistory({
         contentId: item.slug,
@@ -252,11 +271,11 @@ export default function WatchPage({ isMovieMode = false }) {
         contentType: isMovieMode ? 'movie' : 'donghua',
         episodeNumber: isMovieMode ? currentEpNum : ep?.episodeNumber || currentEpNum,
         episodeTitle: isMovieMode ? activeMoviePart?.title || `Part ${currentEpNum}` : ep?.title || `Episode ${currentEpNum}`,
-        currentTime: 0,
-        duration: 0,
+        currentTime: localProgress?.currentTime || 0,
+        duration: localProgress?.duration || 0,
       })
       .catch(() => {});
-  }, [account?.id, item?.slug, item?.title, item?.poster, playablePayload, isMovieMode, currentEpNum]);
+  }, [account?.id, account?.isAdmin, item?.slug, item?.title, item?.poster, playablePayload, isMovieMode, currentEpNum, activeMoviePart?.title]);
 
   useEffect(() => {
     if (!item?.slug) return;
@@ -275,7 +294,7 @@ export default function WatchPage({ isMovieMode = false }) {
   }, [account?.id, item?.slug, item?.likesCount, isMovieMode]);
 
   useEffect(() => {
-    if (!item?.slug || !playablePayload || playablePayload.playbackError) return;
+    if (!item?.slug || !playablePayload || playablePayload.playbackError || playablePayload.episode?.playbackError) return;
     const sessionId = playbackSessionIdRef.current;
     if (!sessionId || trackStartedRef.current === sessionId) return;
     trackStartedRef.current = sessionId;
@@ -309,50 +328,48 @@ export default function WatchPage({ isMovieMode = false }) {
     (currentTime, duration) => {
       const now = Date.now();
       const pct = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
-      const isCompleted = pct >= 80;
-
-      // 1. Lightweight local progress update every 5s (zero DB writes)
-      if (item?.slug) {
-        try {
-          localStorage.setItem(
-            `donghua_progress_${item.slug}_${isMovieMode ? `m-${currentEpNum}` : currentEpNum}`,
-            JSON.stringify({ currentTime, duration, updatedAt: now })
-          );
-        } catch {
-          // Ignore storage quota errors
-        }
+      // Browser-local progress is cheap and available even when noncritical
+      // analytics are delayed. Avoid repeated local writes on rapid callbacks.
+      if (item?.slug && now - lastLocalSavedRef.current >= 5000) {
+        lastLocalSavedRef.current = now;
+        storePlaybackProgress({ accountId: account?.id, type: isMovieMode ? 'movie' : 'donghua',
+          contentId: item.slug, episodeNumber: currentEpNum, currentTime, duration, updatedAt: now });
       }
 
-      // 2. Randomized 120-180s interval for analytics tracking (or immediate on >=80% completion)
-      const trackIntervalMs = 120000 + Math.floor(Math.random() * 60000);
-      if (item?.slug && playbackSessionIdRef.current) {
-        const elapsedMs = lastTrackPingRef.current ? now - lastTrackPingRef.current : 0;
-        if (elapsedMs >= trackIntervalMs || (isCompleted && elapsedMs >= 15000)) {
-          lastTrackPingRef.current = now;
-          api
-            .trackWatchSession({
-              playbackSessionId: playbackSessionIdRef.current,
-              guestId: getGuestId(),
-              eventType: isCompleted ? 'complete' : 'progress',
-              contentType: isMovieMode ? 'movie' : 'donghua',
-              contentId: item.id || item.slug,
-              episodeId: isMovieMode ? '' : activeEpisodeMeta?.id || '',
-              episodeNumber: isMovieMode ? 1 : currentEpNum,
-              currentTime,
-              duration,
-              deltaSeconds: Math.min(180, Math.round(elapsedMs / 1000)),
-            })
-            .catch(() => {});
-        }
+      // Rumble: 120–180s; less-used providers: 240–360s.
+      // Send completion once, not every 15s after the 80% threshold.
+      const trackAction = playbackSyncAction({
+        now, lastAt: lastTrackPingRef.current, intervalMs: syncIntervalMs,
+        progressPercent: pct, completionSent: trackCompletedRef.current,
+      });
+      if (item?.slug && playbackSessionIdRef.current && trackStartedRef.current && trackAction) {
+        const elapsedMs = now - lastTrackPingRef.current;
+        const sessionId = playbackSessionIdRef.current;
+        lastTrackPingRef.current = now;
+        if (trackAction === 'complete') trackCompletedRef.current = true;
+        api.trackWatchSession({
+          playbackSessionId: sessionId,
+          guestId: getGuestId(),
+          eventType: trackAction,
+          contentType: isMovieMode ? 'movie' : 'donghua',
+          contentId: item.id || item.slug,
+          episodeId: isMovieMode ? '' : activeEpisodeMeta?.id || '',
+          episodeNumber: isMovieMode ? 1 : currentEpNum,
+          currentTime, duration,
+          deltaSeconds: Math.min(360, Math.round(elapsedMs / 1000)),
+        }).catch(() => {
+          if (trackAction === 'complete' && sessionId === playbackSessionIdRef.current) trackCompletedRef.current = false;
+        });
       }
 
-      // 3. Continue Watching DB sync every 120-180s (or on completion)
-      if (!account?.id || !item?.slug) return;
-      const syncIntervalMs = 120000 + Math.floor(Math.random() * 60000);
-      if (now - lastSavedRef.current < syncIntervalMs && !(isCompleted && now - lastSavedRef.current >= 15000)) {
-        return;
-      }
+      if (!account?.id || account?.isAdmin || !item?.slug || !lastSavedRef.current) return;
+      const historyAction = playbackSyncAction({
+        now, lastAt: lastSavedRef.current, intervalMs: historyIntervalMs,
+        progressPercent: pct, completionSent: historyCompletedRef.current,
+      });
+      if (!historyAction) return;
       lastSavedRef.current = now;
+      if (historyAction === 'complete') historyCompletedRef.current = true;
 
       api
         .saveWatchHistory({
@@ -367,9 +384,11 @@ export default function WatchPage({ isMovieMode = false }) {
           currentTime,
           duration,
         })
-        .catch(() => {});
+        .catch(() => {
+          if (historyAction === 'complete') historyCompletedRef.current = false;
+        });
     },
-    [account?.id, item?.slug, item?.id, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.id, activeEpisodeMeta?.title, getGuestId]
+    [account?.id, account?.isAdmin, item?.slug, item?.id, item?.title, item?.poster, isMovieMode, currentEpNum, activeEpisodeMeta?.id, activeEpisodeMeta?.title, activeMoviePart?.title, getGuestId, syncIntervalMs, historyIntervalMs]
   );
 
   async function handleUnlockWithCoins() {

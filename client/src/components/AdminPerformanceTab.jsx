@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, Cpu, Database, RefreshCw, Server, Zap } from 'lucide-react';
 import { api } from '../api/client';
 
@@ -6,8 +6,11 @@ export default function AdminPerformanceTab() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const inFlight = useRef(false);
 
   const loadMetrics = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     try {
       const res = await api.getAdminPerformance();
       setData(res);
@@ -15,14 +18,20 @@ export default function AdminPerformanceTab() {
     } catch (err) {
       setError(err.message || 'Failed to load server performance metrics');
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadMetrics();
-    const timer = setInterval(loadMetrics, 5000);
-    return () => clearInterval(timer);
+    const refreshVisible = () => { if (!document.hidden) loadMetrics(); };
+    const timer = setInterval(refreshVisible, 15000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisible);
+    };
   }, [loadMetrics]);
 
   if (loading && !data) {
@@ -37,7 +46,7 @@ export default function AdminPerformanceTab() {
     {
       label: 'Active Users (5m)',
       value: data?.activeUsers ?? 0,
-      sub: `Concurrent Viewers: ${data?.concurrentViewers ?? 0}`,
+      sub: `Recent viewers (7m): ${data?.concurrentViewers ?? 0}`,
       icon: Activity,
     },
     {
@@ -80,7 +89,7 @@ export default function AdminPerformanceTab() {
             Real-Time Server &amp; Load Monitoring
           </h2>
           <p className="text-xs text-[#8496B8]">
-            Live instance telemetry (auto-refreshes every 5s). Uptime: {data?.uptimeSec ?? 0}s
+            Live instance telemetry (auto-refreshes every 15s while visible; not cluster-wide). Uptime: {data?.uptimeSec ?? 0}s
           </p>
         </div>
         <button

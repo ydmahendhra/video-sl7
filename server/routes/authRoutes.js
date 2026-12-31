@@ -15,6 +15,7 @@ const {
   signAuthToken,
 } = require('../middleware/auth');
 const { csrfOriginGuard, logAdminAudit } = require('../middleware/security');
+const { passwordLoginAccount, googleLoginAccount, isEligibleUser } = require('../utils/staffPromotion');
 
 const router = express.Router();
 
@@ -70,21 +71,26 @@ router.post('/login', csrfOriginGuard, loginLimiter, async (req, res) => {
     const { Admin } = getAdminModels();
     const { User, LoginAttempt } = getUserModels();
 
+    // Resolve identity before lockout so mobile, username and email share
+    // the same failed-attempt counter, including promoted staff.
+    const rawIdentifier = String(req.body?.mobileNumber || '').trim().toLowerCase();
+    const account = await passwordLoginAccount({ Admin, User, mobileNumber, rawIdentifier });
+    const isAdminAccount = Boolean(account && isAdminRole(account.role));
+    const loginKey = account?.mobileNumber || mobileNumber;
     const now = new Date();
-    const attemptDoc = await LoginAttempt.findOne({ mobileNumber }).lean();
+    const attemptDoc = await LoginAttempt.findOne({ mobileNumber: loginKey }).lean();
     if (attemptDoc?.lockedUntil && new Date(attemptDoc.lockedUntil).getTime() > now.getTime()) {
       const remainingMin = Math.max(
         1,
         Math.ceil((new Date(attemptDoc.lockedUntil).getTime() - now.getTime()) / 60000)
       );
-      const isAdminTarget = Boolean(await Admin.exists({ mobileNumber }));
-      if (isAdminTarget) {
+      if (isAdminAccount) {
         await logAdminAudit({
           action: 'admin_login_locked',
           status: 'blocked',
           req,
           targetType: 'admin',
-          targetId: mobileNumber,
+          targetId: String(account._id),
           details: `Blocked login attempt during ${remainingMin}m lockout`,
         });
       }
@@ -93,22 +99,9 @@ router.post('/login', csrfOriginGuard, loginLimiter, async (req, res) => {
       });
     }
 
-    // Check Admin database first, then User/Artist database (mobileNumber, username, or email)
-    let account = await Admin.findOne({ mobileNumber });
-    const isAdminAccount = Boolean(account);
-    if (!account) {
-      const rawIdentifier = String(req.body?.mobileNumber || '').trim().toLowerCase();
-      account = await User.findOne({
-        $or: [
-          { mobileNumber },
-          ...(rawIdentifier ? [{ username: rawIdentifier }, { email: rawIdentifier }] : []),
-        ],
-      });
-    }
-
     if (!account) {
       await LoginAttempt.findOneAndUpdate(
-        { mobileNumber },
+        { mobileNumber: loginKey },
         {
           $inc: { failedCount: 1 },
           $set: { lastFailedAt: now },
@@ -122,10 +115,16 @@ router.post('/login', csrfOriginGuard, loginLimiter, async (req, res) => {
       return res.status(403).json({ error: 'This staff/admin account has been deactivated.' });
     }
 
+    if (isAdminAccount && account.linkedUserId) {
+      const linked = await User.findById(account.linkedUserId).select('role blocked artistSuspended').lean();
+      if (!isEligibleUser(linked)) return res.status(403).json({ error: 'This linked account is unavailable.' });
+    }
+    if (!isAdminAccount && account.blocked) return res.status(403).json({ error: 'This account has been suspended.' });
+
     const passwordMatches = await bcrypt.compare(password, account.passwordHash);
     if (!passwordMatches) {
       const updatedAttempt = await LoginAttempt.findOneAndUpdate(
-        { mobileNumber },
+        { mobileNumber: loginKey },
         {
           $inc: { failedCount: 1 },
           $set: { lastFailedAt: now },
@@ -152,7 +151,7 @@ router.post('/login', csrfOriginGuard, loginLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid mobile number or password.' });
     }
 
-    await LoginAttempt.deleteOne({ mobileNumber }).catch(() => {});
+    await LoginAttempt.deleteOne({ mobileNumber: loginKey }).catch(() => {});
 
     const token = signAuthToken(account);
     setAuthCookie(res, token, req);
@@ -561,6 +560,7 @@ router.post('/google', csrfOriginGuard, authLimiter, async (req, res) => {
 
     const { User } = getUserModels();
     let user = await User.findOne({ googleSub: verified.sub });
+    const existingGoogleUser = Boolean(user);
 
     if (!user) {
       // Do NOT auto-merge existing mobile/password accounts based solely on email
@@ -595,9 +595,18 @@ router.post('/google', csrfOriginGuard, authLimiter, async (req, res) => {
       return res.status(403).json({ error: 'This account has been suspended.' });
     }
 
-    const token = signAuthToken(user);
+    const { Admin } = getAdminModels();
+    const account = existingGoogleUser ? await googleLoginAccount(Admin, user, verified.sub) : user;
+    const token = signAuthToken(account);
     setAuthCookie(res, token, req);
-    res.json({ user: sanitizeAccount(user) });
+    const sanitized = sanitizeAccount(account);
+    if (isAdminRole(account.role)) {
+      await logAdminAudit({
+        action: 'admin_login_success', status: 'success', req, account: sanitized,
+        targetType: 'admin', targetId: sanitized.id, details: 'Linked staff signed in with verified Google account',
+      });
+    }
+    res.json({ user: sanitized });
   } catch (err) {
     console.error('Google auth error:', err);
     res.status(500).json({ error: 'Unable to complete Google sign-in right now.' });

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
-const { optionalAuth } = require('../middleware/auth');
+const { optionalAuth, resolveAccountFromReq } = require('../middleware/auth');
 const { serializeDonghua, serializeMovie } = require('./publicRoutes');
 const { resolveItemCoinRequirement, extractUserCoinBalances } = require('../utils/coinService');
 const {
@@ -13,6 +13,31 @@ const {
 } = require('../utils/videoProviders');
 
 const router = express.Router();
+const { TtlCache } = require('../utils/cache');
+const rumbleBackfillCache = new TtlCache(500);
+const pendingBackfills = new Map();
+
+async function getPlaybackAccount(req, doc) {
+  const { accessType, coinPrice } = resolveItemCoinRequirement(doc);
+  // Free playback never needs a user DB lookup. Premium access still resolves
+  // the actual account and unlock record server-side on every authorization.
+  return accessType === 'premium' && coinPrice > 0 ? resolveAccountFromReq(req) : null;
+}
+
+async function rememberRumbleEmbed(Model, doc, embedUrl) {
+  if (!Model || !doc?._id || doc.embedUrl || !embedUrl) return;
+  const key = String(Model.modelName || 'content') + ':' + doc._id + ':' + doc.videoUrl;
+  if (rumbleBackfillCache.get(key)) return;
+  if (!pendingBackfills.has(key)) {
+    const pending = Promise.resolve().then(() =>
+      Model.updateOne({ _id: doc._id, videoUrl: doc.videoUrl, embedUrl: { $in: [null, ''] } },
+        { $set: { embedUrl } })
+    ).then(() => rumbleBackfillCache.set(key, true, 3600000))
+      .catch(() => {}).finally(() => pendingBackfills.delete(key));
+    pendingBackfills.set(key, pending);
+  }
+  await pendingBackfills.get(key);
+}
 
 function isValidObjectId(value) {
   return mongoose.Types.ObjectId.isValid(String(value || ''));
@@ -85,7 +110,7 @@ async function buildPlaybackPayload(doc, ModelToBackfill = null) {
     const resolved = await resolveYouTubeEmbed(
       doc.videoUrl || doc.videoId,
       doc.embedUrl || '',
-      Boolean(doc.embedUrl || doc.videoId)
+      true // Validated YouTube IDs are resolved locally; the official iframe handles playback errors.
     );
     if (!resolved.ok) {
       return {
@@ -97,15 +122,10 @@ async function buildPlaybackPayload(doc, ModelToBackfill = null) {
         playbackError: resolved.error || 'This YouTube video cannot be embedded.',
       };
     }
-    if (ModelToBackfill && doc._id && !doc.embedUrl && resolved.embedUrl) {
-      ModelToBackfill.updateOne({ _id: doc._id }, { $set: { embedUrl: resolved.embedUrl } }).catch(
-        () => {}
-      );
-    }
     return {
       videoProvider: 'youtube',
       videoId: resolved.videoId,
-      videoUrl: resolved.videoUrl,
+      videoUrl: resolved.originalUrl || doc.videoUrl || '',
       embedUrl: resolved.embedUrl,
       sources: [],
       playbackError: null,
@@ -126,11 +146,7 @@ async function buildPlaybackPayload(doc, ModelToBackfill = null) {
           'This Rumble video is unavailable or does not permit embedding.',
       };
     }
-    if (ModelToBackfill && doc._id && !doc.embedUrl && resolved.embedUrl) {
-      ModelToBackfill.updateOne({ _id: doc._id }, { $set: { embedUrl: resolved.embedUrl } }).catch(
-        () => {}
-      );
-    }
+    await rememberRumbleEmbed(ModelToBackfill, doc, resolved.embedUrl);
     return {
       videoProvider: 'rumble',
       videoId: resolved.videoId || doc.videoId || '',
@@ -190,7 +206,7 @@ async function buildPlaybackPayload(doc, ModelToBackfill = null) {
  * GET /api/watch/movie/:movieId
  * Protected playback endpoint for Donghua Movies.
  */
-router.get('/movie/:movieId', optionalAuth, async (req, res) => {
+router.get('/movie/:movieId', async (req, res) => {
   try {
     const { DonghuaMovie, MoviePart } = getAdminModels();
     const movieId = req.params.movieId;
@@ -221,6 +237,7 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
       targetTypeForAccess = 'movie';
     }
 
+    req.account = await getPlaybackAccount(req, targetDoc);
     const accessCheck = await checkAccess(targetDoc, targetTypeForAccess, req.account);
     if (!accessCheck.allowed) {
       return res.status(accessCheck.status).json({
@@ -282,7 +299,7 @@ router.get('/movie/:movieId', optionalAuth, async (req, res) => {
  * GET /api/watch/:episodeId
  * Protected playback endpoint for Donghua episodes.
  */
-router.get('/:episodeId', optionalAuth, async (req, res) => {
+router.get('/:episodeId', async (req, res) => {
   try {
     const { Donghua, Episode } = getAdminModels();
     const { episodeId } = req.params;
@@ -303,6 +320,7 @@ router.get('/:episodeId', optionalAuth, async (req, res) => {
 
     res.set('Cache-Control', 'private, no-store');
 
+    req.account = await getPlaybackAccount(req, episode);
     const accessCheck = await checkAccess(episode, 'episode', req.account);
     if (!accessCheck.allowed) {
       return res.status(accessCheck.status).json({
@@ -431,13 +449,18 @@ router.post('/track', optionalAuth, async (req, res) => {
 
     const safeDuration = Math.max(0, Number(duration) || 0);
     const safeCurrentTime = Math.max(0, Number(currentTime) || 0);
-    const safeDelta = Math.min(60, Math.max(0, Math.round(Number(deltaSeconds) || 0)));
+    const requestedDelta = Math.min(360, Math.max(0, Math.round(Number(deltaSeconds) || 0)));
     const pct =
       safeDuration > 0
         ? Math.min(100, Math.round((safeCurrentTime / safeDuration) * 100))
         : 0;
 
     let session = await WatchAnalyticsSession.findOne({ playbackSessionId: safeSessionId });
+    if (session && (session.viewerKey !== viewerKey || session.contentId !== resolvedContentId || session.episodeId !== resolvedEpisodeId)) {
+      return res.status(409).json({ error: 'Playback session does not match this viewer or content.' });
+    }
+    const elapsedSincePing = session ? Math.max(0, Math.floor((Date.now() - new Date(session.lastPingAt || session.startedAt).getTime()) / 1000)) : 0;
+    const safeDelta = Math.min(requestedDelta, Number.isFinite(elapsedSincePing) ? elapsedSincePing : 0);
     const ParentModel = normalizedType === 'movie' ? DonghuaMovie : Donghua;
 
     if (!session) {

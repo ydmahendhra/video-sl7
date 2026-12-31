@@ -911,6 +911,14 @@ export const api = {
     return request('/admin/staff');
   },
 
+  findStaffPromotionCandidate(identifier) {
+    return request('/admin/staff/promotion/candidate', { method: 'POST', body: JSON.stringify({ identifier }) });
+  },
+
+  promoteExistingUser(payload) {
+    return request('/admin/staff/promotion/grant', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
   createAdminStaff(payload) {
     return request('/admin/staff', {
       method: 'POST',

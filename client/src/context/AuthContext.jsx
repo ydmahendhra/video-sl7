@@ -108,10 +108,17 @@ export function AuthProvider({ children }) {
   // during an open session. The expiry timer also restores ads on time.
   useEffect(() => {
     if (!account?.id && adAccountReady) return;
-    const refresh = () => { if (!document.hidden) void refreshAuth(); };
+    let busy = false;
+    let lastBackgroundRefresh = 0;
+    const refresh = async () => {
+      if (document.hidden || busy || Date.now() - lastBackgroundRefresh < 2000) return;
+      lastBackgroundRefresh = Date.now();
+      busy = true;
+      try { await refreshAuth(); } finally { busy = false; }
+    };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const poll = setInterval(refresh, 30000);
+    const poll = setInterval(refresh, 60000);
     const expires = new Date(account?.adFreeSubscription?.expiresAt || 0).getTime();
     const remaining = expires - Date.now();
     const expiryTimer = remaining > 0 && remaining < 2147483647

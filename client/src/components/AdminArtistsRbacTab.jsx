@@ -12,8 +12,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 export default function AdminArtistsRbacTab({ mode = 'artists' }) {
+  const { account } = useAuth();
+  const canPromote = account?.role === 'super_admin' || (account?.role === 'admin' && !account.permissions?.length);
   const [artistsData, setArtistsData] = useState({
     applications: [],
     artists: [],
@@ -26,6 +29,12 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
   });
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
+  const [promotionIdentifier, setPromotionIdentifier] = useState('');
+  const [promotionCandidate, setPromotionCandidate] = useState(null);
+  const [promotionRole, setPromotionRole] = useState('admin');
+  const [promotionPermissions, setPromotionPermissions] = useState(['dashboard', 'donghua', 'episodes', 'analytics']);
+  const [promotionBusy, setPromotionBusy] = useState(false);
+  const [promotionError, setPromotionError] = useState('');
 
   const [newStaff, setNewStaff] = useState({
     mobileNumber: '',
@@ -146,6 +155,43 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
     }
   }
 
+  async function handleLookupPromotion(e) {
+    e.preventDefault();
+    if (!promotionIdentifier.trim() || promotionBusy) return;
+    setPromotionBusy(true);
+    setPromotionCandidate(null);
+    setPromotionError('');
+    try {
+      setPromotionCandidate(await api.findStaffPromotionCandidate(promotionIdentifier.trim()));
+    } catch (err) {
+      setPromotionError(err.message || 'Existing user not found.');
+    } finally {
+      setPromotionBusy(false);
+    }
+  }
+
+  async function handlePromoteExisting() {
+    const candidate = promotionCandidate?.candidate;
+    if (promotionBusy || !promotionCandidate?.eligible || !candidate?.id) return;
+    if (!window.confirm('Grant ' + promotionRole + ' access to ' + candidate.displayName + ' (' + candidate.mobileNumber + ')? They can sign in with their existing credentials.')) return;
+    setPromotionBusy(true);
+    setPromotionError('');
+    try {
+      await api.promoteExistingUser({
+        userId: candidate.id, role: promotionRole,
+        permissions: promotionRole === 'admin' ? [] : promotionPermissions,
+      });
+      setPromotionCandidate(null);
+      setPromotionIdentifier('');
+      setFeedback('Existing user promoted successfully. Ask them to sign out and sign in again.');
+      await loadData();
+    } catch (err) {
+      setPromotionError(err.message || 'Unable to promote existing user.');
+    } finally {
+      setPromotionBusy(false);
+    }
+  }
+
   async function handleToggleStaffActive(staffMember) {
     try {
       await api.updateAdminStaff(staffMember.id, { active: !staffMember.active });
@@ -155,8 +201,9 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
     }
   }
 
-  async function handleDeleteStaff(id) {
-    if (!window.confirm('Delete this staff account?')) return;
+  async function handleDeleteStaff(member) {
+    if (!window.confirm(member.linkedUser ? 'Remove staff access? The original user account and data will be retained.' : 'Delete this staff account?')) return;
+    const id = member.id;
     try {
       await api.deleteAdminStaff(id);
       await loadData();
@@ -649,6 +696,61 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
         </div>
       )}
 
+      {canPromote && (
+        <section className="space-y-4 rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
+          <h2 className="flex items-center gap-2 font-display text-base font-bold text-white">
+            <UserCheck className="h-4 w-4 text-[#D4FF24]" /> Promote Existing User to Admin / Staff
+          </h2>
+          <p className="text-xs text-[#8496B8]">Find an existing account by its mobile number, email or username. Its wallet, purchases and watch history are preserved.</p>
+          <form onSubmit={handleLookupPromotion} className="flex flex-wrap gap-2">
+            <input required type="text" maxLength={254} aria-label="Existing user mobile, email or username"
+              placeholder="Mobile / Email / Username" value={promotionIdentifier} disabled={promotionBusy}
+              onChange={e => { setPromotionIdentifier(e.target.value); setPromotionCandidate(null); setPromotionError(''); }}
+              className="min-w-[180px] flex-1 rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white" />
+            <button type="submit" disabled={promotionBusy || !promotionIdentifier.trim()}
+              className="rounded-xl bg-[#1558C9] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+              {promotionBusy ? 'Working…' : 'Find Existing User'}
+            </button>
+          </form>
+          {promotionError && <p role="alert" className="text-xs text-rose-300">{promotionError}</p>}
+          {promotionCandidate?.candidate && (
+            <div className="space-y-3 rounded-xl border border-[#1C2640] bg-[#030407] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-white">{promotionCandidate.candidate.displayName}</p>
+                  <p className="text-xs text-[#8496B8]">{promotionCandidate.candidate.mobileNumber}{promotionCandidate.candidate.email ? ' • ' + promotionCandidate.candidate.email : ''}</p>
+                </div>
+                <span className="rounded bg-[#1558C9]/25 px-2 py-1 text-[10px] font-bold uppercase text-[#6DA2FF]">{promotionCandidate.candidate.role}</span>
+              </div>
+              {!promotionCandidate.eligible ? <p className="text-xs text-amber-300">{promotionCandidate.reason}</p> : (
+                <>
+                  <label className="block text-xs font-semibold text-[#8496B8]">New staff role
+                    <select value={promotionRole} disabled={promotionBusy} onChange={e => setPromotionRole(e.target.value)}
+                      className="mt-1 block w-full rounded-xl border border-[#1C2640] bg-[#0B0E17] px-3 py-2 text-xs text-white sm:w-auto">
+                      {staffData.roles.filter(role => role !== 'super_admin').map(role => <option key={role} value={role}>{role === 'admin' ? 'Admin (Full Access)' : role.replaceAll('_', ' ')}</option>)}
+                    </select>
+                  </label>
+                  {promotionRole !== 'admin' && <div className="flex flex-wrap gap-2">
+                    {staffData.allPermissions.map(perm => (
+                      <button key={perm} type="button" disabled={promotionBusy} aria-pressed={promotionPermissions.includes(perm)}
+                        onClick={() => setPromotionPermissions(prev => prev.includes(perm) ? prev.filter(p => p !== perm) : [...prev, perm])}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${promotionPermissions.includes(perm) ? 'border-[#D4FF24] bg-[#D4FF24]/15 text-[#D4FF24]' : 'border-[#1C2640] text-[#8496B8]'}`}>
+                        {perm}
+                      </button>
+                    ))}
+                  </div>}
+                  <p className="text-xs text-[#8496B8]">After promotion, sign out and sign in again. Staff credentials are initially the same; future public user password resets do not reset admin credentials.</p>
+                  <button type="button" onClick={handlePromoteExisting} disabled={promotionBusy}
+                    className="rounded-xl bg-[#D4FF24] px-4 py-2 text-xs font-extrabold text-[#030407] disabled:opacity-50">
+                    Promote Existing User
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Create Sub-Admin / Staff */}
       <form
         onSubmit={handleCreateStaff}
@@ -749,6 +851,7 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
                   <span className="rounded bg-[#1558C9]/25 px-2 py-0.5 text-[10px] font-bold uppercase text-[#6DA2FF]">
                     {member.role}
                   </span>
+                  {member.linkedUser && <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">Linked User</span>}
                   <span
                     className={`rounded px-2 py-0.5 text-[10px] font-bold ${
                       member.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
@@ -776,10 +879,10 @@ export default function AdminArtistsRbacTab({ mode = 'artists' }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteStaff(member.id)}
+                    onClick={() => handleDeleteStaff(member)}
                     className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
                   >
-                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                    <Trash2 className="h-3.5 w-3.5" /> {member.linkedUser ? 'Remove Staff Access' : 'Remove'}
                   </button>
                 </div>
               )}

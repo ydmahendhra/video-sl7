@@ -380,22 +380,19 @@ subscriptionSchema.index({ userId: 1, expiresAt: -1 });
 function getUserModels() {
   const db = getUserDb();
   return {
-    User: db.models.User || db.model('User', userSchema),
-    WatchHistory: db.models.WatchHistory || db.model('WatchHistory', watchHistorySchema),
-    EpisodeUnlock: db.models.EpisodeUnlock || db.model('EpisodeUnlock', episodeUnlockSchema),
-    CoinPurchase: db.models.CoinPurchase || db.model('CoinPurchase', coinPurchaseSchema),
-    CoinTransaction: db.models.CoinTransaction || db.model('CoinTransaction', coinTransactionSchema),
-    AdRewardSession: db.models.AdRewardSession || db.model('AdRewardSession', adRewardSessionSchema),
-    AdLinkCooldown: db.models.AdLinkCooldown || db.model('AdLinkCooldown', adLinkCooldownSchema),
-    LoginAttempt: db.models.LoginAttempt || db.model('LoginAttempt', loginAttemptSchema),
-    Comment: db.models.Comment || db.model('Comment', commentSchema),
-    ArtistApplication:
-      db.models.ArtistApplication || db.model('ArtistApplication', artistApplicationSchema),
-    WatchAnalyticsSession:
-      db.models.WatchAnalyticsSession ||
-      db.model('WatchAnalyticsSession', watchAnalyticsSessionSchema),
-    ContentLike: db.models.ContentLike || db.model('ContentLike', contentLikeSchema),
-    Subscription: db.models.Subscription || db.model('Subscription', subscriptionSchema),
+    get User() { return db.models.User || db.model('User', userSchema); },
+    get WatchHistory() { return db.models.WatchHistory || db.model('WatchHistory', watchHistorySchema); },
+    get EpisodeUnlock() { return db.models.EpisodeUnlock || db.model('EpisodeUnlock', episodeUnlockSchema); },
+    get CoinPurchase() { return db.models.CoinPurchase || db.model('CoinPurchase', coinPurchaseSchema); },
+    get CoinTransaction() { return db.models.CoinTransaction || db.model('CoinTransaction', coinTransactionSchema); },
+    get AdRewardSession() { return db.models.AdRewardSession || db.model('AdRewardSession', adRewardSessionSchema); },
+    get AdLinkCooldown() { return db.models.AdLinkCooldown || db.model('AdLinkCooldown', adLinkCooldownSchema); },
+    get LoginAttempt() { return db.models.LoginAttempt || db.model('LoginAttempt', loginAttemptSchema); },
+    get Comment() { return db.models.Comment || db.model('Comment', commentSchema); },
+    get ArtistApplication() { return db.models.ArtistApplication || db.model('ArtistApplication', artistApplicationSchema); },
+    get WatchAnalyticsSession() { return db.models.WatchAnalyticsSession || db.model('WatchAnalyticsSession', watchAnalyticsSessionSchema); },
+    get ContentLike() { return db.models.ContentLike || db.model('ContentLike', contentLikeSchema); },
+    get Subscription() { return db.models.Subscription || db.model('Subscription', subscriptionSchema); },
   };
 }
 

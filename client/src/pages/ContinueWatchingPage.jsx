@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Play, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { mergeVerifiedHistoryProgress, clearLocalPlaybackProgress } from '../utils/playbackLoad';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 
 export default function ContinueWatchingPage() {
+  const { account } = useAuth();
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -17,7 +20,7 @@ export default function ContinueWatchingPage() {
       try {
         const res = await api.getWatchHistory();
         if (!ignore) {
-          setHistory(Array.isArray(res) ? res : []);
+          setHistory(mergeVerifiedHistoryProgress(res, account?.id));
         }
       } catch (err) {
         if (!ignore) {
@@ -31,12 +34,13 @@ export default function ContinueWatchingPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [account?.id]);
 
   async function handleRemoveHistory(contentId) {
     try {
       const updated = await api.removeWatchHistory(contentId);
-      setHistory(Array.isArray(updated) ? updated : []);
+      clearLocalPlaybackProgress(account?.id, contentId);
+      setHistory(mergeVerifiedHistoryProgress(updated, account?.id));
     } catch (err) {
       setError(err.message || 'Unable to update watch history. Please retry.');
     }
@@ -45,6 +49,7 @@ export default function ContinueWatchingPage() {
   async function handleClearHistory() {
     try {
       await api.clearWatchHistory();
+      clearLocalPlaybackProgress(account?.id);
       setHistory([]);
     } catch (err) {
       setError(err.message || 'Unable to update watch history. Please retry.');

@@ -63,11 +63,11 @@ const inflightFetches = new Map();
 let localCatalogVersion = 1;
 let lastVersionSyncAt = 0;
 let inflightVersionSync = null;
-const VERSION_SYNC_INTERVAL_MS = 2000;
+const VERSION_SYNC_INTERVAL_MS = 10000;
 
 /**
  * Syncs local in-memory catalog version with MongoDB CatalogMeta across all
- * Vercel serverless instances at most once every 2 seconds per instance.
+ * Vercel serverless instances at most once every 10 seconds per instance.
  */
 async function syncCatalogVersion() {
   const now = Date.now();
@@ -78,6 +78,8 @@ async function syncCatalogVersion() {
     return inflightVersionSync;
   }
 
+  // Also throttle failed version checks to avoid hammering an unhealthy DB.
+  lastVersionSyncAt = now;
   inflightVersionSync = (async () => {
     try {
       const { getAdminModels } = require('../models/adminModels');
