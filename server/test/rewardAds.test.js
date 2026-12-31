@@ -123,3 +123,32 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
   assert.equal(verified.data.rewardCoins, 3);
   assert.equal(verified.data.activeStepUrl, '');
 });
+
+
+test('destination initialization is stable across concurrent reads and settings saves; legacy URL validation is strict', async () => {
+  const {ensureRewardDestination, parseLegacyReturnUrl, isKnownDestinationKey, destinationKeysEqual} = require('../utils/rewardAds');
+  let doc = {key:'default',watchAdDestinationKey:''};
+  const clone = () => structuredClone(doc);
+  const model = {
+    findOne: () => ({lean:async()=>clone()}),
+    findOneAndUpdate: (filter,update,opts) => ({lean:async()=>{
+      // Simulated atomic compare-and-set. Concurrent callers read stale empty
+      // values, but only one can install the new key.
+      if (filter.$or && doc.watchAdDestinationKey) return null;
+      if (update.$set?.watchAdDestinationKey) doc.watchAdDestinationKey=update.$set.watchAdDestinationKey;
+      return clone();
+    }}),
+  };
+  const snapshots = Array.from({length:8},clone);
+  const results = await Promise.all(snapshots.map(snapshot=>ensureRewardDestination(model,snapshot)));
+  assert.match(doc.watchAdDestinationKey,/^[0-9a-f]{32}$/);
+  assert.ok(results.every(result=>result.watchAdDestinationKey===doc.watchAdDestinationKey));
+  const old = 'A'.repeat(32);
+  assert.equal(parseLegacyReturnUrl('https://www.donghuatamil.site/watch-ad-complete/'+old),'a'.repeat(32));
+  assert.equal(parseLegacyReturnUrl('https://nowshort.com/jbEY'),'');
+  assert.equal(parseLegacyReturnUrl('https://www.donghuatamil.site.evil.test/watch-ad-complete/'+old),'');
+  assert.equal(parseLegacyReturnUrl('https://www.donghuatamil.site/watch-ad-complete/any-string'),'');
+  assert.equal(destinationKeysEqual(old,old.toLowerCase()),true);
+  assert.equal(isKnownDestinationKey(old,{watchAdDestinationKey:doc.watchAdDestinationKey,watchAdPreviousDestinationKeys:[old.toLowerCase()]}),true);
+  assert.equal(isKnownDestinationKey('z'.repeat(32),{watchAdDestinationKey:doc.watchAdDestinationKey,watchAdPreviousDestinationKeys:[old]}),false);
+});

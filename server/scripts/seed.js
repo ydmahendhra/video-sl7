@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProviders');
+const { ensureRewardDestination } = require('../utils/rewardAds');
 
 /**
  * Ensures the Admin account exists in the Admin database, migrates any legacy
@@ -290,7 +291,7 @@ async function ensureSeedData() {
   } else {
     const patch = {};
     if (!existingCfg.watchAdDestinationKey) {
-      patch.watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
+      await ensureRewardDestination(PaymentConfig, existingCfg);
     }
     if ((existingCfg.adConfigVersion || 1) < 2) {
       patch.watchAdShortUrl = '';

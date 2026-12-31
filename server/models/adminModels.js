@@ -250,6 +250,7 @@ const rewardProviderSchema = new mongoose.Schema(
     apiKey: { type: String, default: '', trim: true },
     secretKey: { type: String, default: '', trim: true },
     callbackUrl: { type: String, default: '', trim: true },
+    legacyReturnKey: { type: String, default: '', trim: true },
     silverReward: { type: Number, required: true, min: 0.01, max: 1000, default: 5 },
     verificationMethod: {
       type: String,
@@ -296,6 +297,7 @@ const paymentConfigSchema = new mongoose.Schema(
     adCooldownMinutes2: { type: Number, default: 60, min: 0, max: 10080 },
     adCooldownMinutes3: { type: Number, default: 60, min: 0, max: 10080 },
     watchAdDestinationKey: { type: String, default: '', trim: true },
+    watchAdPreviousDestinationKeys: { type: [String], default: [] },
     silverRewardPerAd: { type: Number, default: 5, min: 1, max: 1000 },
     adReward1: { type: Number, default: 0, min: 0, max: 1000 },
     adReward2: { type: Number, default: 0, min: 0, max: 1000 },

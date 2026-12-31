@@ -420,7 +420,9 @@ export default function AdminPaymentsTab({ onNotice }) {
                     <button
                       type="button"
                       onClick={() => {
-                        const destUrl = `${window.location.origin}/watch-ad-complete/${config.watchAdDestinationKey}`;
+                        const origin = ['donghuatamil.site', 'www.donghuatamil.site'].includes(window.location.hostname)
+                          ? 'https://www.donghuatamil.site' : window.location.origin;
+                        const destUrl = `${origin}/watch-ad-complete/${config.watchAdDestinationKey}`;
                         navigator.clipboard?.writeText(destUrl);
                         onNotice?.('success', 'Copied Watch Ad Destination URL to clipboard.');
                       }}
@@ -431,6 +433,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                     <button
                       type="button"
                       onClick={async () => {
+                        if (!window.confirm('Generate a new destination URL? Previously generated URLs will remain accepted to avoid breaking existing ad links.')) return;
                         try {
                           const updated = await api.updateAdminPaymentConfig({
                             ...config,
@@ -440,14 +443,14 @@ export default function AdminPaymentsTab({ onNotice }) {
                             ...c,
                             watchAdDestinationKey: updated.watchAdDestinationKey || '',
                           }));
-                          onNotice?.('success', 'Generated a new Watch Ad Destination URL.');
+                          onNotice?.('success', 'Generated a new destination. Previously generated URLs remain valid.');
                         } catch (err) {
                           onNotice?.('error', err.message || 'Failed to regenerate URL');
                         }
                       }}
                       className="rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-bold text-slate-200 hover:bg-white/10"
                     >
-                      Regenerate URL
+                      Generate New URL
                     </button>
                   </div>
                 </div>
@@ -456,7 +459,7 @@ export default function AdminPaymentsTab({ onNotice }) {
                   readOnly
                   value={
                     config.watchAdDestinationKey
-                      ? `${typeof window !== 'undefined' ? window.location.origin : ''}/watch-ad-complete/${config.watchAdDestinationKey}`
+                      ? `${typeof window !== 'undefined' ? (['donghuatamil.site','www.donghuatamil.site'].includes(window.location.hostname) ? 'https://www.donghuatamil.site' : window.location.origin) : ''}/watch-ad-complete/${config.watchAdDestinationKey}`
                       : 'Loading...'
                   }
                   className="w-full rounded-lg border border-white/10 bg-[#030407] px-3 py-2 font-mono text-[11px] text-emerald-300 focus:outline-none"

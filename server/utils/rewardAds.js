@@ -50,5 +50,75 @@ function sessionMatchesProvider(session, provider) {
   return provider.launchMode === 'direct' && session.steps?.[0]?.shortUrl === provider.shortUrl;
 }
 
+// Destination keys are generated as 32 hexadecimal characters. Normalize only
+// that representation; never turn an unknown/empty key into an accepted key.
+function destinationKeysEqual(candidate, stored) {
+  const left = String(candidate || '').trim();
+  const right = String(stored || '').trim();
+  if (!left || !right) return false;
+  if (/^[0-9a-f]{32}$/i.test(left) && /^[0-9a-f]{32}$/i.test(right)) {
+    return left.toLowerCase() === right.toLowerCase();
+  }
+  return left === right;
+}
+
+function parseLegacyReturnUrl(raw, env = process.env) {
+  try {
+    const url = new URL(String(raw || '').trim());
+    const configuredOrigins = String(env.CLIENT_ORIGIN || '').split(',')
+      .map(value => { try { return new URL(value.trim()).origin; } catch { return ''; } });
+    const allowed = ['https://donghuatamil.site', 'https://www.donghuatamil.site', ...configuredOrigins];
+    if (url.protocol !== 'https:' || url.username || url.password || !allowed.includes(url.origin)) return '';
+    const match = url.pathname.match(/^\/watch-ad-complete\/([0-9a-f]{32})\/?$/i);
+    return match ? match[1].toLowerCase() : '';
+  } catch { return ''; }
+}
+
+function isKnownDestinationKey(key, config) {
+  return destinationKeysEqual(key, config.watchAdDestinationKey) ||
+    (config.watchAdPreviousDestinationKeys || []).some(previous => destinationKeysEqual(key, previous));
+}
+
+function matchesApprovedProviderReturn(key, session, provider) {
+  return Boolean(provider?.id && session?.providerId &&
+    String(session.providerId) === String(provider.id) &&
+    Number(session.providerIndex) === Number(provider.providerIndex) &&
+    provider.enabled && provider.launchMode === 'direct' &&
+    destinationKeysEqual(key, provider.legacyReturnKey) &&
+    sessionMatchesProvider(session, provider));
+}
+
+// Compare-and-set on the database: concurrent cold starts, admin reads and
+// seeding cannot publish different keys or overwrite the persisted winner.
+async function ensureRewardDestination(PaymentConfig, doc) {
+  if (String(doc?.watchAdDestinationKey || '').trim()) return doc;
+  const candidate = crypto.randomBytes(16).toString('hex');
+  if (!doc) {
+    try {
+      doc = await PaymentConfig.findOneAndUpdate(
+        { key: 'default' }, { $setOnInsert: { key: 'default', watchAdDestinationKey: candidate } },
+        { upsert: true, new: true }
+      ).lean();
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      doc = await PaymentConfig.findOne({ key: 'default' }).lean();
+    }
+    if (String(doc?.watchAdDestinationKey || '').trim()) return doc;
+  }
+  const updated = await PaymentConfig.findOneAndUpdate(
+    { key: 'default', $or: [
+      { watchAdDestinationKey: { $exists: false } },
+      { watchAdDestinationKey: null },
+      { watchAdDestinationKey: '' },
+    ] },
+    { $set: { watchAdDestinationKey: candidate } },
+    { new: true }
+  ).lean();
+  const saved = updated || await PaymentConfig.findOne({ key: 'default' }).lean();
+  if (!String(saved?.watchAdDestinationKey || '').trim()) throw new Error('Unable to persist reward destination key');
+  return saved;
+}
+
 module.exports = { validAdUrl, providerEnvName, resolveProviderKey, resolveLaunchMode,
-  hasLaunchTarget, launchVersion, sessionMatchesProvider };
+  hasLaunchTarget, launchVersion, sessionMatchesProvider, destinationKeysEqual, parseLegacyReturnUrl,
+  isKnownDestinationKey, matchesApprovedProviderReturn, ensureRewardDestination };

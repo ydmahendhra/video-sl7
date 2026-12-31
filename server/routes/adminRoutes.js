@@ -2753,7 +2753,7 @@ router.delete('/plans/:id', requirePermission('payments'), async (req, res) => {
  * MONETIZATION: DYNAMIC SILVER COIN REWARD PROVIDERS
  * =========================
  */
-const { validAdUrl, providerEnvName, resolveProviderKey, resolveLaunchMode } = require('../utils/rewardAds');
+const { validAdUrl, providerEnvName, resolveProviderKey, resolveLaunchMode, parseLegacyReturnUrl, ensureRewardDestination } = require('../utils/rewardAds');
 
 function invalidRewardUrls(body) {
   for (const [field, label] of [['shortUrl', 'Advertisement redirect URL'], ['apiEndpoint', 'API endpoint']]) {
@@ -2762,6 +2762,9 @@ function invalidRewardUrls(body) {
     }
   }
   if (body.launchMode !== undefined && !['direct', 'api'].includes(body.launchMode)) return 'Invalid redirect mode.';
+  if (body.legacyReturnUrl !== undefined && String(body.legacyReturnUrl).trim() && !parseLegacyReturnUrl(body.legacyReturnUrl)) {
+    return 'Enter the actual Donghua Tamil /watch-ad-complete/ destination URL, not the shortened advertisement URL.';
+  }
   return '';
 }
 
@@ -2784,6 +2787,7 @@ router.get('/reward-providers', requirePermission('payments'), async (req, res) 
           slot: idx + 1,
           launchMode,
           apiEndpoint: p.apiEndpoint || '',
+          legacyReturnUrl: p.legacyReturnKey ? `https://www.donghuatamil.site/watch-ad-complete/${p.legacyReturnKey}` : '',
           apiKeyConfigured: Boolean(apiKey),
           silverReward: Math.round((Number(p.silverReward) || 0) * 100) / 100,
           active: Boolean(p.active),
@@ -2820,6 +2824,7 @@ router.post('/reward-providers', requirePermission('payments'), async (req, res)
       apiKey: String(body.apiKey || '').trim(),
       secretKey: String(body.secretKey || '').trim(),
       callbackUrl: String(body.callbackUrl || '').trim(),
+      legacyReturnKey: parseLegacyReturnUrl(body.legacyReturnUrl),
       silverReward,
       verificationMethod: ['redirect_return', 'api_callback', 'postback'].includes(body.verificationMethod)
         ? body.verificationMethod
@@ -2850,7 +2855,14 @@ router.put('/reward-providers/:id', requirePermission('payments'), async (req, r
     if (invalid) return res.status(400).json({ error: invalid });
     if (body.name !== undefined) doc.name = String(body.name).trim() || doc.name;
     if (body.launchMode !== undefined) doc.launchMode = body.launchMode;
-    if (body.shortUrl !== undefined) doc.shortUrl = String(body.shortUrl).trim();
+    if (body.shortUrl !== undefined) {
+      const nextShortUrl = String(body.shortUrl).trim();
+      // A different short link must not inherit a legacy callback configured
+      // for the previous link unless the admin explicitly supplies it again.
+      if (nextShortUrl !== String(doc.shortUrl || '') && body.legacyReturnUrl === undefined) doc.legacyReturnKey = '';
+      doc.shortUrl = nextShortUrl;
+    }
+    if (body.legacyReturnUrl !== undefined) doc.legacyReturnKey = parseLegacyReturnUrl(body.legacyReturnUrl);
     if (body.apiEndpoint !== undefined) doc.apiEndpoint = String(body.apiEndpoint).trim();
     if (body.apiKey !== undefined && String(body.apiKey).trim()) {
       doc.apiKey = String(body.apiKey).trim();
@@ -2931,16 +2943,8 @@ router.post('/reward-providers/:id/test', requirePermission('payments'), async (
 router.get('/payment-config', async (req, res) => {
   try {
     const { PaymentConfig } = getAdminModels();
-    let doc = await PaymentConfig.findOne({ key: 'default' }).lean();
-    let watchAdDestinationKey = String(doc?.watchAdDestinationKey || '').trim();
-    if (!watchAdDestinationKey) {
-      watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
-      doc = await PaymentConfig.findOneAndUpdate(
-        { key: 'default' },
-        { $setOnInsert: { key: 'default' }, $set: { watchAdDestinationKey } },
-        { upsert: true, new: true }
-      ).lean();
-    }
+    const doc = await ensureRewardDestination(PaymentConfig, await PaymentConfig.findOne({ key: 'default' }).lean());
+    const watchAdDestinationKey = String(doc.watchAdDestinationKey).trim();
     res.json({
       gateway: 'razorpay',
       cashfreeMode: doc?.cashfreeMode === 'sandbox' ? 'sandbox' : 'production',
@@ -3030,7 +3034,7 @@ router.put('/payment-config', async (req, res) => {
         return res.status(400).json({ error: `${label} must start with http:// or https://` });
       }
     }
-    const regenerateWatchAdKey = Boolean(req.body?.regenerateWatchAdKey);
+    const regenerateWatchAdKey = req.body?.regenerateWatchAdKey === true;
     const silverRewardPerAd = Math.min(
       1000,
       Math.max(1, Math.floor(Number(req.body?.silverRewardPerAd) || 5))
@@ -3069,15 +3073,14 @@ router.put('/payment-config', async (req, res) => {
     );
 
     const { PaymentConfig } = getAdminModels();
-    const existingCfg = await PaymentConfig.findOne({ key: 'default' }).lean();
-    const watchAdDestinationKey =
-      regenerateWatchAdKey || !existingCfg?.watchAdDestinationKey
-        ? crypto.randomBytes(16).toString('hex')
-        : existingCfg.watchAdDestinationKey;
-
+    const existingCfg = await ensureRewardDestination(PaymentConfig, await PaymentConfig.findOne({ key: 'default' }).lean());
+    const existingKey = String(existingCfg.watchAdDestinationKey).trim();
+    // Ordinary settings edits never write the destination key. Explicit
+    // rotation atomically keeps only the real previous generated key.
     const updated = await PaymentConfig.findOneAndUpdate(
-      { key: 'default' },
+      regenerateWatchAdKey ? { key: 'default', watchAdDestinationKey: existingKey } : { key: 'default' },
       {
+        ...(regenerateWatchAdKey ? { $addToSet: { watchAdPreviousDestinationKeys: existingKey } } : {}),
         $set: {
           gateway: 'razorpay',
           cashfreeMode,
@@ -3103,7 +3106,7 @@ router.put('/payment-config', async (req, res) => {
           ...(req.body?.watchAdApiKey2 !== undefined && String(req.body.watchAdApiKey2).trim()
             ? { watchAdApiKey2: String(req.body.watchAdApiKey2).trim() }
             : {}),
-          watchAdDestinationKey,
+          ...(regenerateWatchAdKey ? { watchAdDestinationKey: crypto.randomBytes(16).toString('hex') } : {}),
           silverRewardPerAd,
           adReward1,
           adReward2,
@@ -3118,8 +3121,9 @@ router.put('/payment-config', async (req, res) => {
           adConfigVersion: 3,
         },
       },
-      { upsert: true, new: true }
+      { new: true }
     ).lean();
+    if (!updated) return res.status(409).json({ error: 'Destination settings changed concurrently. Refresh and retry.' });
     publicApiCache.delete('effective_payment_config');
 
     res.json({

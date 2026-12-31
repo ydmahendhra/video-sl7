@@ -1,7 +1,7 @@
 const paymentLinks = require('../utils/paymentLinks');
 const liveGoldTest = require('../utils/liveGoldCheckout');
 const { csrfOriginGuard } = require('../middleware/security');
-const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider } = require('../utils/rewardAds');
+const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider, destinationKeysEqual, isKnownDestinationKey, matchesApprovedProviderReturn, ensureRewardDestination } = require('../utils/rewardAds');
 const { connectDatabases } = require('../config/db');
 const crypto = require('crypto');
 const express = require('express');
@@ -50,10 +50,11 @@ async function getEffectivePaymentConfig({ fresh = false } = {}) {
   if (cached) return cached;
 
   const { PaymentConfig, RewardProvider } = getAdminModels();
-  const [doc, dbProviders] = await Promise.all([
+  let [doc, dbProviders] = await Promise.all([
     PaymentConfig.findOne({ key: 'default' }).lean(),
     RewardProvider.find({}).sort({ displayOrder: 1, createdAt: 1, _id: 1 }).lean(),
   ]);
+  doc = await ensureRewardDestination(PaymentConfig, doc);
   const rzpEnv = getRazorpayEnvStatus();
   const envOverride =
     process.env.CASHFREE_ENV === 'sandbox'
@@ -92,15 +93,9 @@ async function getEffectivePaymentConfig({ fresh = false } = {}) {
       : null,
     watchAdEnabled3 && watchAdShortUrl3 ? { providerIndex: 3, shortUrl: watchAdShortUrl3 } : null,
   ].filter(Boolean);
-  let watchAdDestinationKey = String(doc?.watchAdDestinationKey || '').trim();
-  if (!watchAdDestinationKey) {
-    watchAdDestinationKey = crypto.randomBytes(16).toString('hex');
-    await PaymentConfig.updateOne(
-      { key: 'default' },
-      { $setOnInsert: { key: 'default' }, $set: { watchAdDestinationKey } },
-      { upsert: true }
-    ).catch(() => {});
-  }
+  const watchAdDestinationKey = String(doc.watchAdDestinationKey).trim();
+  const watchAdPreviousDestinationKeys = Array.isArray(doc.watchAdPreviousDestinationKeys)
+    ? doc.watchAdPreviousDestinationKeys : [];
   const silverRewardPerAd = Math.min(1000, Math.max(0.01, roundCoins(doc?.silverRewardPerAd ?? 5) || 5));
   const adMinWatchSeconds = Math.min(180, Math.max(5, Math.floor(Number(doc?.adMinWatchSeconds) || 15)));
   const adCooldownSeconds = Math.min(3600, Math.max(0, Math.floor(Number(doc?.adCooldownSeconds ?? 0))));
@@ -144,6 +139,7 @@ async function getEffectivePaymentConfig({ fresh = false } = {}) {
         verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(prov.verificationDurationSec ?? 15)))),
         apiKey: slotApiKey,
         apiEndpoint: String(prov.apiEndpoint || '').trim(),
+        legacyReturnKey: String(prov.legacyReturnKey || '').trim(),
       };
     });
   } else {
@@ -220,6 +216,7 @@ async function getEffectivePaymentConfig({ fresh = false } = {}) {
     popunderIntervalHours,
     nativeBannerBelowPlayer,
     watchAdDestinationKey,
+    watchAdPreviousDestinationKeys,
     silverRewardPerAd,
     adReward1,
     adReward2,
@@ -1018,7 +1015,7 @@ async function verifyAdReturn(req, res) {
   };
 
   const respondStatus = (status, extra = {}) => {
-    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 3, ...extra });
+    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 4, ...extra });
     const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
     const providerParam = extra.providerIndex ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}` : '';
     return res.redirect(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''}${stepParam}${providerParam}`);
@@ -1026,7 +1023,24 @@ async function verifyAdReturn(req, res) {
 
   try {
     const config = await getEffectivePaymentConfig({ fresh: true });
-    if (!providedKey || providedKey !== config.watchAdDestinationKey) return respondStatus('invalid_destination');
+    const knownDestination = isKnownDestinationKey(providedKey, config);
+    const isApprovedLegacyKey = config.adProviders.some(provider =>
+      provider.enabled && provider.launchMode === 'direct' && destinationKeysEqual(providedKey, provider.legacyReturnKey));
+    if (!knownDestination && !isApprovedLegacyKey) {
+      // Diagnostic only, for the admin history. Never learn/approve a key or
+      // mark an ad verified from a rejected request.
+      if (autoClaim && sessionId && /^[0-9a-f]{32}$/i.test(providedKey)) {
+        const owner = await resolveAccountFromReq(req);
+        if (owner && ['user','artist'].includes(owner.role)) {
+          const { AdRewardSession } = getUserModels();
+          await AdRewardSession.updateOne(
+            { sessionId, userId: owner.id, status: 'started', expiresAt: { $gt: new Date() } },
+            { $set: { rejectionReason: `Unrecognized destination (not verified): ${providedKey.toLowerCase()}` } }
+          ).catch(() => {});
+        }
+      }
+      return respondStatus('invalid_destination');
+    }
     const { AdRewardSession } = getUserModels();
     // Automatic credit is a wallet write, so additionally require the current
     // authenticated account even if the original signed return token exists.
@@ -1062,6 +1076,16 @@ async function verifyAdReturn(req, res) {
     }
 
     if (autoClaim && String(session.userId) !== String(autoAccount.id)) return respondStatus('no_session');
+    // An admin-approved old direct URL belongs to one provider only, never
+    // an arbitrary callback key or an unrelated user's active session.
+    if (!knownDestination) {
+      const owner = autoAccount || await resolveAccountFromReq(req);
+      if (!owner || !['user','artist'].includes(owner.role) || String(owner.id) !== String(session.userId)) {
+        return respondStatus('no_session');
+      }
+      const provider = config.adProviders.find(p => String(p.id) === String(session.providerId));
+      if (!matchesApprovedProviderReturn(providedKey, session, provider)) return respondStatus('invalid_destination');
+    }
     const details = { providerIndex: Number(session.providerIndex) || 1 };
     const alreadyClaimed = () => {
       clearMatchingCookie();
@@ -1125,7 +1149,7 @@ async function verifyAdReturn(req, res) {
     const updated = await AdRewardSession.findOneAndUpdate(
       { _id: session._id, status: 'started', expiresAt: { $gt: now } },
       { $set: {
-        status: 'verified', verifiedAt: now, verificationMethod: method,
+        status: 'verified', verifiedAt: now, verificationMethod: method, rejectionReason: '',
         ...(activeIdx >= 0 ? {
           [`steps.${activeIdx}.status`]: 'verified',
           [`steps.${activeIdx}.verifiedAt`]: now,

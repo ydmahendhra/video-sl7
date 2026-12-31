@@ -7,6 +7,7 @@ const EMPTY_PROVIDER = {
   shortUrl: '',
   apiKey: '',
   apiEndpoint: '',
+  legacyReturnUrl: '',
   launchMode: 'direct',
   silverReward: 5,
   active: true,
@@ -52,6 +53,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
         active: Boolean(form.active),
         launchMode: form.launchMode,
         apiEndpoint: String(form.apiEndpoint || '').trim(),
+        ...(form.launchMode === 'direct' ? { legacyReturnUrl: String(form.legacyReturnUrl || '').trim() } : {}),
         ...(String(form.apiKey || '').trim() ? { apiKey: String(form.apiKey).trim() } : {}),
       };
       if (editingId) {
@@ -125,7 +127,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                 type="url"
                 placeholder="https://..."
                 value={form.shortUrl}
-                onChange={(e) => setForm({ ...form, shortUrl: e.target.value })}
+                onChange={(e) => setForm({ ...form, shortUrl: e.target.value, legacyReturnUrl: '' })}
                 className="w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white focus:border-[#1558C9] focus:outline-none"
               />
             </div>
@@ -178,6 +180,21 @@ export default function AdminRewardProvidersTab({ showNotice }) {
               </label>
             )}
           </div>
+
+          {form.launchMode === 'direct' && editingId && (
+            <label className="block text-xs font-bold text-slate-300">
+              Existing completion URL (optional legacy link recovery)
+              <input
+                type="url" value={form.legacyReturnUrl || ''}
+                onChange={e => setForm({ ...form, legacyReturnUrl: e.target.value })}
+                placeholder="https://www.donghuatamil.site/watch-ad-complete/..."
+                className="mt-1 w-full rounded-xl border border-[#1C2640] bg-[#030407] px-3 py-2 text-xs text-white"
+              />
+              <span className="mt-1 block text-[11px] font-normal text-slate-400">
+                Paste only the actual full Donghua Tamil completion URL already assigned to this provider. This approves that exact old destination for this ad only. Leave blank to use the current destination.
+              </span>
+            </label>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1C2640] bg-[#030407]/70 px-3.5 py-2.5">
             <p className="text-xs text-[#CBD5E8]">
@@ -294,6 +311,7 @@ export default function AdminRewardProvidersTab({ showNotice }) {
                         shortUrl: p.shortUrl || '',
                         apiKey: '',
                         apiEndpoint: p.apiEndpoint || '',
+                        legacyReturnUrl: p.legacyReturnUrl || '',
                         launchMode: p.launchMode || 'direct',
                         silverReward: p.silverReward,
                         active: p.active,

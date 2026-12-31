@@ -80,9 +80,11 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
     },
   };
   t.mock.method(require('../models/userModels'),'getUserModels',()=>models);
+  const configDoc = {watchAdDestinationKey:'test-destination',adDailyLimit:6,watchAdShortUrl1:'https://example.test/a',watchAdShortUrl2:'https://example.test/b',watchAdPreviousDestinationKeys:[]};
+  const providers = [];
   t.mock.method(require('../models/adminModels'),'getAdminModels',()=>({
-    PaymentConfig:{findOne:()=>query({watchAdDestinationKey:'test-destination',adDailyLimit:6,watchAdShortUrl1:'https://example.test/a',watchAdShortUrl2:'https://example.test/b'})},
-    RewardProvider:{find:()=>query([])},
+    PaymentConfig:{findOne:()=>query(configDoc)},
+    RewardProvider:{find:()=>query(providers)},
   }));
   t.mock.method(require('../middleware/auth'), 'resolveAccountFromReq', async req => req.account || null);
   const coinService = require('../utils/coinService');
@@ -142,7 +144,7 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
   const foreignCookie = {donghua_ad_session:wrongAd.sessionId+'.'+wrongAd.token};
   const badKey = await call('post','/ads/verify-return',{account:mobile,body:{sessionId:mobileAd.sessionId},query:{key:'obsolete-key'},cookies:foreignCookie});
   assert.equal(badKey.data.status,'invalid_destination');
-  assert.equal(badKey.data.returnProtocol,3);
+  assert.equal(badKey.data.returnProtocol,4);
   assert.equal(sessions.find(s=>s.sessionId===mobileAd.sessionId).status,'started');
   const foreign = await call('post','/ads/verify-return',{account:{id:'other',role:'user'},body:{sessionId:mobileAd.sessionId},query:{key:'test-destination'}});
   assert.equal(foreign.data.status,'no_session');
@@ -212,4 +214,44 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
     assert.equal(wallet.get(account.id).silverBalance,1.5);
   }
   assert.equal(ledger.length,5);
+
+  // A legacy URL is accepted only after the administrator approves that
+  // exact destination for the existing direct provider. Unknown URLs cannot
+  // auto-claim, even when the browser has a valid session.
+  const oldKey = 'a'.repeat(32);
+  const unknownKey = 'b'.repeat(32);
+  providers.push(
+    {_id:'provider-one',name:'NowShort',slug:'one',shortUrl:'https://example.test/nowshort',active:true,launchMode:'direct',legacyReturnKey:oldKey,silverReward:1.5},
+    {_id:'provider-two',name:'Other',slug:'two',shortUrl:'https://example.test/other',active:true,launchMode:'direct',silverReward:3}
+  );
+  const {launchVersion} = require('../utils/rewardAds');
+  const owner = {id:'legacy-owner',role:'user'};
+  const intended = seed(owner.id,1);
+  const unrelated = seed(owner.id,2);
+  const ownSession = sessions.find(s=>s.sessionId===intended.sessionId);
+  const otherSession = sessions.find(s=>s.sessionId===unrelated.sessionId);
+  Object.assign(ownSession,{providerId:'provider-one',rewardCoins:1.5,launchVersion:launchVersion({id:'provider-one',shortUrl:providers[0].shortUrl,launchMode:'direct'})});
+  Object.assign(otherSession,{providerId:'provider-two',rewardCoins:3,launchVersion:launchVersion({id:'provider-two',shortUrl:providers[1].shortUrl,launchMode:'direct'})});
+  const cb = (item,key,account=owner)=>call('post','/ads/verify-return',{account,body:{sessionId:item.sessionId,autoClaim:true},query:{key,mode:'json'}});
+  assert.equal((await cb(intended,unknownKey)).data.status,'invalid_destination');
+  assert.equal(ownSession.status,'started');
+  assert.match(ownSession.rejectionReason,/Unrecognized destination \(not verified\)/);
+  assert.equal((await cb(unrelated,oldKey)).data.status,'invalid_destination');
+  assert.equal(otherSession.status,'started');
+  assert.equal(wallet.has(owner.id),false);
+  const recovery = await cb(intended,oldKey.toUpperCase());
+  assert.equal(recovery.data.status,'claimed');
+  assert.equal(recovery.data.coinsEarned,1.5);
+  assert.equal(wallet.get(owner.id).silverBalance,1.5);
+  assert.equal(otherSession.status,'started');
+  assert.equal(ownSession.rejectionReason,'');
+  assert.equal((await cb(intended,oldKey)).data.alreadyClaimed,true);
+  assert.equal(wallet.get(owner.id).silverBalance,1.5);
+  // A deliberately regenerated destination retains only its actual
+  // previously issued keys, while an arbitrary new key stays rejected.
+  configDoc.watchAdPreviousDestinationKeys=['c'.repeat(32)];
+  const previous = await cb(unrelated,'c'.repeat(32));
+  assert.equal(previous.data.status,'claimed');
+  assert.equal(previous.data.coinsEarned,3);
+  assert.equal(wallet.get(owner.id).silverBalance,4.5);
 });
