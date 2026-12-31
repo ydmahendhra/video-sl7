@@ -2,7 +2,11 @@ const crypto = require('crypto');
 const { getUserModels } = require('../models/userModels');
 
 function getAdSigningSecret() {
-  return process.env.AD_REWARD_SECRET || process.env.JWT_SECRET || 'donghua-tamil-ad-secret';
+  // Signed reward tokens must never fall back to a publicly known key.
+  // Production already requires JWT_SECRET for authentication.
+  const secret = process.env.AD_REWARD_SECRET || process.env.JWT_SECRET;
+  if (!secret?.trim()) throw new Error('AD_REWARD_SECRET or JWT_SECRET is required for signed reward claims');
+  return secret;
 }
 
 function hashValue(val) {
@@ -270,6 +274,7 @@ async function activateAdFreeSubscription({
   bonusSilver = 0,
   adFreeDays = 30,
   purchaseId = null,
+  paymentStatus = 'verified',
 }) {
   const days = Math.max(1, Math.floor(Number(adFreeDays) || 30));
   const { User, Subscription } = getUserModels();
@@ -320,7 +325,7 @@ async function activateAdFreeSubscription({
     adFreeDays: days,
     activatedAt: now,
     expiresAt,
-    paymentStatus: 'verified',
+    paymentStatus,
     purchaseId,
   }], { session });
 

@@ -130,6 +130,15 @@ export function AdsterraUnit({
   const [visible, setVisible] = useState(immediate);
   const [status, setStatus] = useState('pending');
   const [closed, setClosed] = useState(false);
+  // Re-arm a previously failed or dismissed slot when an Ad-Free period
+  // expires. While entitled, no iframe or provider code is mounted.
+  useEffect(() => {
+    if (!isAllowed) {
+      setStatus('pending');
+      setClosed(false);
+      setVisible(immediate);
+    }
+  }, [isAllowed, immediate]);
   const onLoadRef = useRef(onLoad);
   const onUnavailableRef = useRef(onUnavailable);
   onLoadRef.current = onLoad;

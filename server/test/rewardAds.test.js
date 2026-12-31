@@ -21,6 +21,10 @@ test('same provider name has independent direct URLs and slot API credentials', 
 });
 
 test('admin updates Ad 3 by ID and the next start reads new Mongo configuration despite warm cache', async t => {
+  // Use an ephemeral test signing secret; production requires a configured key.
+  const prior = process.env.AD_REWARD_SECRET;
+  process.env.AD_REWARD_SECRET = require('node:crypto').randomBytes(32).toString('hex');
+  t.after(() => { if (prior === undefined) delete process.env.AD_REWARD_SECRET; else process.env.AD_REWARD_SECRET = prior; });
   t.mock.method(require('../utils/cache'), 'invalidateCatalogCache', async () => {});
   const providers = [1,2,3].map(i => ({
     _id: String(i).padStart(24, '0'), name: i === 3 ? 'GPLinks' : 'AroLinks', slug: 'slot-'+i,

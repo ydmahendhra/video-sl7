@@ -15,6 +15,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
+import { orderPlans, planCardClass, planIncludesAdFree } from '../utils/planPresentation';
 
 function detectDefaultCountry() {
   try {
@@ -54,8 +55,9 @@ export default function CoinPurchasePage() {
       .then(([list, cfg]) => {
         if (ignore) return;
         if (Array.isArray(list)) {
-          setPackages(list);
-          setSelectedPkg((prev) => prev || list[2] || list[0] || null);
+          const ordered = orderPlans(list);
+          setPackages(ordered);
+          setSelectedPkg((prev) => prev || ordered[0] || null);
         }
         if (cfg) {
           setPaymentConfig(cfg);
@@ -263,13 +265,13 @@ export default function CoinPurchasePage() {
               const isTopPick =
                 String(pkg.badge || '').toUpperCase().includes('TOP PICK') ||
                 Number(pkg.priceInr) === 69;
-              const hasAdFree = Boolean(pkg.adFree || pkg.adFreeEnabled || Number(pkg.adFreeDays) > 0);
+              const hasAdFree = planIncludesAdFree(pkg);
               const adFreeDays = Number(pkg.adFreeDays) > 0 ? Number(pkg.adFreeDays) : 30;
               return (
                 <div
                   key={pkg.id}
                   onClick={() => setSelectedPkg(pkg)}
-                  className={`relative flex cursor-pointer flex-col justify-between rounded-2xl border p-6 transition ${
+                  className={`dt-plan-card ${planCardClass(pkg)} relative flex cursor-pointer flex-col justify-between rounded-2xl border p-6 transition ${
                     isLight
                       ? isSelected
                         ? 'border-[#F59E0B] bg-[#FFFBEB] ring-2 ring-[#F59E0B]/40 shadow-sm'
@@ -491,52 +493,12 @@ export default function CoinPurchasePage() {
                       )}
                     </div>
 
-                    {/* Dedicated Ad Blocker Benefit Row */}
-                    <div
-                      className={`mt-3 flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs ${
-                        hasAdFree
-                          ? isLight
-                            ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
-                            : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
-                          : isLight
-                            ? 'border-[#E2E8F0] bg-[#F1F5F9] text-[#475569]'
-                            : 'border-white/10 bg-[#030407]/50 text-[#94A3C0]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1.5 font-bold">
-                        <ShieldCheck
-                          className={`h-4 w-4 shrink-0 ${
-                            hasAdFree
-                              ? isLight
-                                ? 'text-[#166534]'
-                                : 'text-emerald-400'
-                              : isLight
-                                ? 'text-[#475569]'
-                                : 'text-slate-500'
-                          }`}
-                        />
-                        Ad Blocker
-                      </span>
-                      {hasAdFree ? (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${
-                            isLight
-                              ? 'border-[#86EFAC] bg-white/80 text-[#166534]'
-                              : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
-                          }`}
-                        >
-                          ✅ {adFreeDays} Days Ad-Free
-                        </span>
-                      ) : (
-                        <span
-                          className={`font-semibold ${
-                            isLight ? 'text-[#B91C1C]' : 'text-[#64748B]'
-                          }`}
-                        >
-                          ❌ Not Included
-                        </span>
-                      )}
-                    </div>
+                    {hasAdFree && (
+                      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-300 dt-plan-benefit">
+                        <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 shrink-0" /> Ad Blocker</span>
+                        <span>{adFreeDays} Days Ad-Free</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-5">

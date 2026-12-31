@@ -694,6 +694,10 @@ export const api = {
     });
   },
 
+  grantAdminAdFree(userId) {
+    return request(`/admin/users/${encodeURIComponent(userId)}/ad-free`, { method: 'POST' });
+  },
+
   getAdminCoinActivity() {
     return request('/admin/coins/activity');
   },

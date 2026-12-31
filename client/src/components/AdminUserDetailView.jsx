@@ -33,6 +33,7 @@ export default function AdminUserDetailView({
   loading = false,
   onBack,
   onApplyCoinAdjustment,
+  onGrantAdFree,
   onUploadUserAvatar,
 }) {
   const avatarInputRef = useRef(null);
@@ -44,6 +45,7 @@ export default function AdminUserDetailView({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [grantBusy, setGrantBusy] = useState(false);
 
   if (loading) {
     return (
@@ -233,6 +235,23 @@ export default function AdminUserDetailView({
             </p>
           </div>
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5">
+        <h3 className="flex items-center gap-2 font-bold text-white"><ShieldCheck className="h-5 w-5 text-emerald-400" /> Ad-Free access</h3>
+        <p className="mt-2 text-sm text-[#CBD5E8]">
+          {user.hasAdFreeAccess ? `Active until ${formatDateTime(user.adFreeSubscription?.expiresAt)}` : 'No active Ad-Free subscription'}
+        </p>
+        {onGrantAdFree && <button type="button" disabled={grantBusy} className="mt-3 rounded-xl bg-[#1558C9] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+          onClick={async () => {
+            if (!window.confirm(`Grant or extend Ad-Free access for ${user.displayName} by 30 days? No payment or coin balances will be changed.`)) return;
+            setGrantBusy(true);
+            setLocalError('');
+            try { await onGrantAdFree(user.id); }
+            catch (err) { setLocalError(err.message || 'Unable to grant Ad-Free access.'); }
+            finally { setGrantBusy(false); }
+          }}>{grantBusy ? 'Granting…' : 'Grant 30 Days Ad-Free'}</button>}
+        {localError && <p role="alert" className="mt-2 text-xs text-rose-300">{localError}</p>}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">

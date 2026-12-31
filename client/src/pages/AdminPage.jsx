@@ -1250,6 +1250,14 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
     setSelectedUserDetail(detail);
   }
 
+  async function handleGrantAdFree(userId) {
+    const result = await api.grantAdminAdFree(userId);
+    // Update the current detail only; do not refetch every admin dataset.
+    setSelectedUserDetail(prev => prev?.user?.id === userId ? { ...prev, user: result.user } : prev);
+    setUsersList(prev => prev.map(user => user.id === userId ? { ...user, ...result.user } : user));
+    showNotice('success', '30 days of Ad-Free access granted.');
+  }
+
   async function handleUploadUserAvatar(userId, file) {
     const uploaded = await api.uploadCloudImage(file, {
       kind: 'profile',
@@ -3072,6 +3080,7 @@ export default function AdminPage({ activeTab: initialTab = 'dashboard' }) {
               loading={loadingUserDetail}
               onBack={() => setSelectedUserDetail(null)}
               onApplyCoinAdjustment={handleApplyCoinAdjustment}
+              onGrantAdFree={account?.role === 'super_admin' || (account?.role === 'admin' && !account.permissions?.length) || account?.permissions?.includes('payments') ? handleGrantAdFree : undefined}
               onUploadUserAvatar={handleUploadUserAvatar}
             />
           ) : (

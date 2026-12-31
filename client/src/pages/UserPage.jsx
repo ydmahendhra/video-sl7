@@ -17,6 +17,7 @@ import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import { ResponsiveAdBanner } from '../components/AdsterraSlot';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
+import { orderPlans, planCardClass, planIncludesAdFree } from '../utils/planPresentation';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -89,7 +90,7 @@ export default function UserPage() {
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
     refresh();
-    const poll = setInterval(() => { if (pending || activeCoinFocus === 'gold') refresh(); }, 5000);
+    const poll = setInterval(() => { if (pending) refresh(); }, 15000);
     const stop = setTimeout(() => clearInterval(poll), 180000);
     return () => {
       disposed = true;
@@ -152,7 +153,7 @@ export default function UserPage() {
         ]);
         if (!ignore) {
           setWallet(walletRes);
-          setPackages(Array.isArray(pkgRes) ? pkgRes : []);
+          setPackages(Array.isArray(pkgRes) ? orderPlans(pkgRes) : []);
         }
       } catch {
         // Non-critical user tab fetch failure handled smoothly
@@ -531,13 +532,13 @@ export default function UserPage() {
                   const silverTotal = Number(pkg.silverCoins) || 0;
                   const silverBase = Number(pkg.baseSilverCoins) > 0 ? Number(pkg.baseSilverCoins) : silverTotal;
                   const silverBonus = Number(pkg.bonusSilverCoins) || 0;
-                  const hasAdFree = Boolean(pkg.adFree || pkg.adFreeEnabled || Number(pkg.adFreeDays) > 0);
+                  const hasAdFree = planIncludesAdFree(pkg);
                   const adFreeDays = Number(pkg.adFreeDays) > 0 ? Number(pkg.adFreeDays) : 30;
                   const isBestValue = pkg.badge === 'Best Value' || pkg.badge === 'TOP PICK';
                   return (
                     <div
                       key={pkg.id}
-                      className={`relative flex flex-col justify-between rounded-2xl border p-5 transition ${
+                      className={`dt-plan-card ${planCardClass(pkg)} relative flex flex-col justify-between rounded-2xl border p-5 transition ${
                         isLight
                           ? isBestValue
                             ? 'border-[#F59E0B] bg-[#FFFBEB] shadow-sm'
@@ -669,52 +670,12 @@ export default function UserPage() {
                           )}
                         </div>
 
-                        {/* Dedicated Ad Blocker Benefit Row */}
-                        <div
-                          className={`mt-2.5 flex items-center justify-between rounded-xl border px-3 py-2 text-[11px] ${
-                            hasAdFree
-                              ? isLight
-                                ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
-                                : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
-                              : isLight
-                                ? 'border-[#E2E8F0] bg-[#F1F5F9] text-[#475569]'
-                                : 'border-white/10 bg-[#030407]/40 text-[#94A3C0]'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1.5 font-bold">
-                            <ShieldCheck
-                              className={`h-4 w-4 shrink-0 ${
-                                hasAdFree
-                                  ? isLight
-                                    ? 'text-[#166534]'
-                                    : 'text-emerald-400'
-                                  : isLight
-                                    ? 'text-[#475569]'
-                                    : 'text-slate-500'
-                              }`}
-                            />
-                            Ad Blocker
-                          </span>
-                          {hasAdFree ? (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
-                                isLight
-                                  ? 'border-[#86EFAC] bg-white/80 text-[#166534]'
-                                  : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
-                              }`}
-                            >
-                              ✅ {adFreeDays} Days Ad-Free
-                            </span>
-                          ) : (
-                            <span
-                              className={`font-semibold ${
-                                isLight ? 'text-[#B91C1C]' : 'text-[#64748B]'
-                              }`}
-                            >
-                              ❌ Not Included
-                            </span>
-                          )}
-                        </div>
+                        {hasAdFree && (
+                          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-300 dt-plan-benefit">
+                            <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 shrink-0" /> Ad Blocker</span>
+                            <span>{adFreeDays} Days Ad-Free</span>
+                          </div>
+                        )}
                       </div>
                       <div
                         className={`mt-4 border-t pt-3 ${

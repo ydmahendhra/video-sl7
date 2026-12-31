@@ -15,7 +15,7 @@ const {
   sanitizeAccount,
 } = require('../middleware/auth');
 const { csrfOriginGuard, escapeRegex, logAdminAudit } = require('../middleware/security');
-const { getDbHealthStats } = require('../config/db');
+const { getDbHealthStats, getUserDb } = require('../config/db');
 const { getPerformanceSnapshot } = require('../utils/metrics');
 const { getTrafficStats } = require('../middleware/priorityTraffic');
 const { getQueueStats } = require('../utils/jobQueue');
@@ -43,7 +43,7 @@ const {
 const { invalidateCatalogCache, publicApiCache } = require('../utils/cache');
 const { getCashfreeEnvStatus } = require('../utils/cashfree');
 const { getRazorpayEnvStatus } = require('../utils/razorpay');
-const { creditUserCoins, debitUserCoins } = require('../utils/coinService');
+const { creditUserCoins, debitUserCoins, activateAdFreeSubscription } = require('../utils/coinService');
 
 const router = express.Router();
 
@@ -71,6 +71,8 @@ router.use((req, res, next) => {
     let details = '';
     if (cleanPath === '/users/:id/coins' && req.body) {
       details = `${req.body.operation === 'deduct' ? 'Deduct' : 'Add'} ${req.body.coins || 0} ${req.body.coinType || 'gold'} coins`;
+    } else if (cleanPath === '/users/:id/ad-free') {
+      details = 'Grant 30 days of Ad-Free access (no payment or coin credit)';
     } else if (cleanPath === '/payment-config') {
       details = 'Updated Razorpay & Smart Link Ad configuration';
     } else if (req.body?.title) {
@@ -2201,6 +2203,28 @@ router.post('/users/:id/coins', async (req, res) => {
   } catch (err) {
     console.error('Admin coin adjustment error:', err);
     res.status(500).json({ error: 'Failed to update user coin balance' });
+  }
+});
+
+// Explicit manual entitlement, separate from coin balances and payment records.
+router.post('/users/:id/ad-free', requirePermission('payments'), async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid user ID' });
+    // 30 days, as for both combo packages. The transaction makes the user
+    // entitlement and the manual subscription history record atomic.
+    const result = await getUserDb().transaction(async (session) => activateAdFreeSubscription({
+      session,
+      userId: req.params.id,
+      planId: 'admin_grant',
+      planName: 'Admin-granted Ad-Free Access',
+      adFreeDays: 30,
+      paymentStatus: 'admin_granted',
+    }));
+    if (!result) return res.status(404).json({ error: 'User not found' });
+    res.json({ user: sanitizeAccount(result.user) });
+  } catch (err) {
+    console.error('Admin ad-free grant failed:', err?.name || 'Error');
+    res.status(500).json({ error: 'Failed to grant Ad-Free access.' });
   }
 });
 

@@ -3,7 +3,7 @@ export function computeHasAdFreeAccess(account) {
   const sub = account.adFreeSubscription;
   // The server stores the actual package ObjectId, not the UI plan key.
   // A stale true flag must never outlive the subscription expiry.
-  if (sub?.expiresAt) return sub.status === 'active' &&
+  if (sub) return sub.status === 'active' && Boolean(sub.expiresAt) &&
     new Date(sub.expiresAt).getTime() > Date.now();
   return account.hasAdFreeAccess === true;
 }

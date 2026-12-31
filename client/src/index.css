@@ -1181,7 +1181,27 @@ html.light .dt-site-shell .dt-featured-card .dt-featured-shade{background:linear
   .dt-site-shell .dt-featured-actions a{font-size:10px;letter-spacing:-.02em;}
 }
 
-/* Only the TAMIL portion of the existing shared logo wordmark. */
-.dt-site-shell [aria-label="Donghua Tamil home"] .font-display > span:is(.text-blue-700,.text-blue-300) {
-  color: #1d4ed8 !important;
+/* Keep the reference's royal-blue Tamil wordmark; contrast differs by theme. */
+.dt-brand-tamil { color: #4778df !important; }
+html.light .dt-brand-tamil { color: #1e40af !important; }
+
+/* Visual hierarchy on both profile and coin checkout pages only. */
+html.light .dt-site-shell .dt-plan-card--combo,
+html.light .dt-plan-card--combo {
+  background: #dce5f4 !important;
+  border-color: #a8b9da !important;
 }
+html.light .dt-site-shell .dt-plan-card--topup,
+html.light .dt-plan-card--topup {
+  background: #fff !important;
+  border-color: #e2e8f0 !important;
+}
+html:not(.light) .dt-plan-card--combo {
+  background: #0b1324 !important;
+  border-color: #345083 !important;
+}
+html:not(.light) .dt-plan-card--topup {
+  background: #24334b !important;
+  border-color: #50627d !important;
+}
+html.light .dt-plan-card .dt-plan-benefit { color: #166534 !important; background: #dcfce7 !important; }
