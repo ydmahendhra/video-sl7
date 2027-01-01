@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import AdminRewardProvidersTab from './AdminRewardProvidersTab';
+import AdminUserDetailView from './AdminUserDetailView';
 
 const STATUS_FILTERS = [
   { id: '', label: 'All' },
@@ -35,6 +36,12 @@ const STATUS_BADGES = {
   expired: { label: 'Expired', cls: 'bg-white/5 text-slate-400 border-white/15' },
 };
 
+const MANUAL_PROFILE_STATUSES = new Set(['failed', 'cancelled', 'expired']);
+
+function isManualProfilePayment(payment) {
+  return Boolean(payment?.userId && MANUAL_PROFILE_STATUSES.has(payment.status));
+}
+
 function formatTxAmount(amount, currency) {
   if (currency === 'USD') return `$${Number(amount).toFixed(2)}`;
   if (currency === 'LKR') return `LKR ${Number(amount).toLocaleString()}`;
@@ -55,6 +62,9 @@ export default function AdminPaymentsTab({ onNotice }) {
   const [loadingPayments, setLoadingPayments] = useState(true);
   const [reconcileBusy, setReconcileBusy] = useState('');
   const [reconcileIds, setReconcileIds] = useState({});
+  const [profilePayment, setProfilePayment] = useState(null);
+  const [profileDetail, setProfileDetail] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   const [config, setConfig] = useState({
     cashfreeMode: 'production',
@@ -124,6 +134,72 @@ export default function AdminPaymentsTab({ onNotice }) {
       setLoadingPayments(false);
     }
   }, [statusFilter, onNotice]);
+
+  async function openPaymentProfile(payment) {
+    if (!isManualProfilePayment(payment) || profileLoading) return;
+    setProfilePayment(payment);
+    setProfileDetail(null);
+    setProfileLoading(true);
+    try {
+      const detail = await api.getAdminUserDetail(payment.userId);
+      if (detail?.user?.id !== payment.userId) throw new Error('Customer profile could not be verified.');
+      const latest = detail.purchases?.find(purchase => purchase.id === payment.id);
+      if (!latest || !MANUAL_PROFILE_STATUSES.has(latest.status)) {
+        throw new Error('Payment status changed or order is unavailable. Refresh transactions and verify the payment before granting benefits.');
+      }
+      setProfilePayment(prev => ({ ...prev, status: latest.status }));
+      setProfileDetail(detail);
+    } catch (err) {
+      setProfilePayment(null);
+      onNotice?.('error', err.message || 'Failed to open customer profile.');
+    } finally {
+      setProfileLoading(false);
+    }
+  }
+
+  async function recheckProfilePayment(userId) {
+    if (userId !== profilePayment?.userId || userId !== profileDetail?.user?.id) {
+      throw new Error('Customer profile does not match the selected transaction.');
+    }
+    // A cancellation may later become captured. Refresh the user's purchase
+    // history immediately before granting, and never treat a gateway capture
+    // as an offline payment. This is still a manual wallet adjustment.
+    const detail = await api.getAdminUserDetail(userId);
+    const latest = detail.purchases?.find(purchase => purchase.id === profilePayment.id);
+    if (detail?.user?.id !== userId || !latest || !MANUAL_PROFILE_STATUSES.has(latest.status)) {
+      throw new Error('The selected order is no longer failed, cancelled or expired. Verify its latest payment status before granting.');
+    }
+    setProfileDetail(detail);
+    setProfilePayment(prev => ({ ...prev, status: latest.status }));
+  }
+
+  async function applyProfileCoinAdjustment(userId, payload) {
+    const note = String(payload.note || '').trim();
+    if (!note) throw new Error('Enter a verified external payment reference or adjustment reason.');
+    const orderNote = `Order ${profilePayment.orderId}: ${note}`;
+    if (orderNote.length > 120) throw new Error('External payment reference is too long.');
+    await recheckProfilePayment(userId);
+    const result = await api.grantAdminUserCoins(userId, { ...payload, note: orderNote });
+    setProfileDetail(prev => prev?.user?.id === userId ? {
+      ...prev,
+      user: { ...prev.user, ...result },
+      transactions: result.transaction ? [result.transaction, ...(prev.transactions || [])] : prev.transactions,
+    } : prev);
+    onNotice?.('success', 'Wallet adjustment saved. Original payment status is unchanged.');
+  }
+
+  async function grantProfileAdFree(userId) {
+    await recheckProfilePayment(userId);
+    const result = await api.grantAdminAdFree(userId);
+    setProfileDetail(prev => prev?.user?.id === userId ? { ...prev, user: result.user } : prev);
+    onNotice?.('success', '30 days of Ad-Free access granted. Original payment status is unchanged.');
+  }
+
+  function closePaymentProfile() {
+    setProfilePayment(null);
+    setProfileDetail(null);
+    loadPayments(statusFilter);
+  }
 
   async function reconcilePayment(orderId) {
     const paymentId = (reconcileIds[orderId] || '').trim();
@@ -275,6 +351,42 @@ export default function AdminPaymentsTab({ onNotice }) {
       setSavingPkg(false);
     }
   };
+
+  if (profilePayment) {
+    const paymentBadge = STATUS_BADGES[profilePayment.status] || STATUS_BADGES.pending;
+    return (
+      <div className="payment-admin space-y-4">
+        <div className="rounded-2xl border border-amber-500/30 bg-[#0b1120] p-4 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-white">Selected payment</span>
+            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${paymentBadge.cls}`}>{paymentBadge.label}</span>
+            <span className="font-bold text-white">{formatTxAmount(profilePayment.amount, profilePayment.currency)}</span>
+          </div>
+          <div className="text-sm text-slate-200">
+            {profilePayment.packageName} · {profilePayment.goldCoins ?? profilePayment.coins} Gold
+            {profilePayment.silverCoins > 0 ? ` · ${profilePayment.silverCoins} Silver` : ''}
+            {profilePayment.adFree ? ` · ${profilePayment.adFreeDays || 30} days Ad-Free` : ''}
+          </div>
+          <div className="break-all font-mono text-xs text-slate-400">Order: {profilePayment.orderId}</div>
+          <p className="text-xs text-amber-200">
+            Confirm the actual payment receipt and check that this order has not already received benefits or been captured. A delayed gateway payment could still complete.
+            {' '}Manual wallet adjustments and Ad-Free grants do not mark this gateway transaction as paid or add verified revenue.
+          </p>
+        </div>
+        <AdminUserDetailView
+          key={profilePayment.userId}
+          detail={profileDetail}
+          loading={profileLoading}
+          backLabel="Back to Transactions"
+          coinNoteRequired
+          coinNoteMaxLength={Math.max(1, 120 - `Order ${profilePayment.orderId}: `.length)}
+          onBack={closePaymentProfile}
+          onApplyCoinAdjustment={applyProfileCoinAdjustment}
+          onGrantAdFree={grantProfileAdFree}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="payment-admin space-y-6">
@@ -690,7 +802,16 @@ export default function AdminPaymentsTab({ onNotice }) {
                         )}
                       </td>
                       <td className="py-3 pr-4 align-top">
-                        <div className="font-bold text-white">{p.customerName}</div>
+                        {isManualProfilePayment(p) ? (
+                          <button type="button" onClick={() => openPaymentProfile(p)}
+                            className="text-left font-bold text-[#8BB8FF] underline decoration-[#548EFF]/50 underline-offset-2 hover:text-white"
+                            aria-label={`Open profile for ${p.customerName}`}>
+                            {p.customerName}
+                            <span className="block text-[11px] font-medium text-slate-300">Open Profile &amp; Wallet</span>
+                          </button>
+                        ) : (
+                          <div className="font-bold text-white">{p.customerName}</div>
+                        )}
                         <div className="text-xs text-slate-400">
                           {p.customerMobile || p.customerEmail || '-'}
                         </div>

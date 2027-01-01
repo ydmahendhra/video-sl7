@@ -32,6 +32,9 @@ export default function AdminUserDetailView({
   detail,
   loading = false,
   onBack,
+  backLabel = 'Back to Users List',
+  coinNoteRequired = false,
+  coinNoteMaxLength = 120,
   onApplyCoinAdjustment,
   onGrantAdFree,
   onUploadUserAvatar,
@@ -76,6 +79,10 @@ export default function AdminUserDetailView({
       setLocalError('Enter a valid coin amount between 1 and 100,000.');
       return;
     }
+    if (coinNoteRequired && !note.trim()) {
+      setLocalError('Enter the verified external payment reference or reason for this adjustment.');
+      return;
+    }
     if (operation === 'deduct' && parsedAmount > currentBalance) {
       setLocalError(
         `Cannot deduct ${parsedAmount} ${coinType === 'silver' ? 'Silver' : 'Gold'} Coins; user only has ${currentBalance}.`
@@ -86,7 +93,7 @@ export default function AdminUserDetailView({
   }
 
   async function handleConfirmSubmit() {
-    if (!validAmount) return;
+    if (!validAmount || busy || (coinNoteRequired && !note.trim())) return;
     setBusy(true);
     setLocalError('');
     try {
@@ -117,7 +124,7 @@ export default function AdminUserDetailView({
           className="inline-flex items-center gap-1.5 rounded-2xl border border-[#1558C9]/35 bg-[#0B0E17] px-4 py-2 text-xs font-bold text-[#6DA2FF] shadow-sm transition hover:bg-[#1558C9]/20"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Users List
+          {backLabel}
         </button>
       </div>
 
@@ -337,14 +344,18 @@ export default function AdminUserDetailView({
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E8]">
-                Admin Note / Reason (optional)
+                {coinNoteRequired ? 'External payment reference / adjustment reason *' : 'Admin Note / Reason (optional)'}
               </label>
               <input
                 type="text"
-                maxLength={120}
+                required={coinNoteRequired}
+                maxLength={coinNoteMaxLength}
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Manual top-up, Support bonus"
+                onChange={(e) => {
+                  setNote(e.target.value);
+                  setConfirming(false);
+                }}
+                placeholder={coinNoteRequired ? 'Verified UTR / receipt reference' : 'e.g. Manual top-up, Support bonus'}
                 className="w-full rounded-xl border border-[#1558C9]/35 bg-[#111624] px-3.5 py-2 text-xs text-white focus:border-[#1558C9] focus:bg-[#111624] focus:outline-none"
               />
             </div>

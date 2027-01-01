@@ -2521,6 +2521,9 @@ router.get('/payments', async (req, res) => {
   try {
     const statusFilter = String(req.query.status || '').trim();
     const { User, CoinPurchase } = getUserModels();
+    // A payment-only staff account must not gain access to user wallets.
+    const canOpenCustomerWallet = hasAdminPermission(req.account, 'users') &&
+      hasAdminPermission(req.account, 'coins');
 
     const query = {};
     if (['pending', 'processing', 'completed', 'failed', 'cancelled', 'expired'].includes(statusFilter)) {
@@ -2578,11 +2581,16 @@ router.get('/payments', async (req, res) => {
           id: String(o._id),
           orderId: o.orderId || String(o._id),
           transactionRef: o.transactionRef || '',
+          userId: canOpenCustomerWallet && u ? String(o.userId) : '',
           customerName: u?.displayName || 'User',
           customerMobile: u?.mobileNumber || '',
           customerEmail: u?.email || '',
           packageName: o.packageName,
           coins: o.coins,
+          goldCoins: Number(o.goldCoins ?? o.coins) || 0,
+          silverCoins: Number(o.silverCoins) || 0,
+          adFree: Boolean(o.adFree),
+          adFreeDays: Number(o.adFreeDays) || 0,
           amount: o.amount,
           currency: o.currency || 'INR',
           paymentCountry: o.paymentCountry || 'IN',
