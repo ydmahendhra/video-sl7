@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import { getOptimizedImageUrl, handleImageFallback } from '../utils/image';
 import { mergeVerifiedHistoryProgress } from '../utils/playbackLoad';
 import HeroBanner from '../components/HeroBanner';
+import UserGuidance from '../components/UserGuidance';
 import DonghuaCard from '../components/DonghuaCard';
 import EmptyState from '../components/EmptyState';
 import { SkeletonGrid } from '../components/SkeletonCard';
@@ -314,12 +315,17 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-12 px-4 pb-12 pt-6 sm:px-6 lg:px-8">
-      {/* Hero Banner */}
-      {loading ? (
-        <div className="h-[430px] rounded-2xl skeleton-shimmer sm:h-[490px]" />
-      ) : (!error || heroItems.length > 0) ? (
-        <HeroBanner items={heroItems} />
-      ) : null}
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          <UserGuidance />
+        </div>
+        {/* Hero Banner */}
+        {loading ? (
+          <div className="h-[430px] rounded-2xl skeleton-shimmer sm:h-[490px]" />
+        ) : (!error || heroItems.length > 0) ? (
+          <HeroBanner items={heroItems} />
+        ) : null}
+      </div>
 
       {error && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1C2640] bg-[#0B0E17] p-4 text-sm text-[#8496B8]">

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CirclePlay, Volume2, X } from 'lucide-react';
 
 const VIDEO_URL = '/assets/user-guidance-v1.mp4';
-const SESSION_KEY = 'donghua-user-guidance-v1-dismissed';
+const SESSION_KEY = 'donghua-home-guidance-v2-dismissed';
 
 function wasDismissed() {
   try { return sessionStorage.getItem(SESSION_KEY) === '1'; }
@@ -110,7 +110,7 @@ export default function UserGuidance({ autoOpen = true }) {
                   <Volume2 className="h-4 w-4" /> {muted ? 'Turn on sound' : 'Mute sound'}
                 </button>
               )}
-              <button type="button" onClick={close} className="ml-auto inline-flex min-h-10 items-center justify-center rounded-xl bg-[#D4FF24] px-4 py-2 text-xs font-extrabold text-[#030407] transition hover:brightness-95">Continue to Profile</button>
+              <button type="button" onClick={close} className="ml-auto inline-flex min-h-10 items-center justify-center rounded-xl bg-[#D4FF24] px-4 py-2 text-xs font-extrabold text-[#030407] transition hover:brightness-95">Continue to Home</button>
             </div>
           </div>
         </dialog>

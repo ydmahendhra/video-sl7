@@ -17,7 +17,6 @@ import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import { ResponsiveAdBanner } from '../components/AdsterraSlot';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
-import UserGuidance from '../components/UserGuidance';
 import { orderPlans, planCardClass, planIncludesAdFree } from '../utils/planPresentation';
 import { isHostedPlus, verifiedHostedCheckoutUrl } from '../utils/hostedPayment';
 
@@ -256,10 +255,6 @@ export default function UserPage() {
           {message}
         </div>
       )}
-
-      {/* Automatically show the guide on an ordinary profile visit only;
-          payment/reward callbacks must never be blocked by a tutorial. */}
-      <UserGuidance autoOpen={!searchParams.toString()} />
 
       {/* Main Profile Card */}
       <section className="profile-card-light relative overflow-hidden rounded-3xl border border-[#1558C9]/50 bg-gradient-to-br from-[#040711] via-[#071636] to-[#0B3B99] p-5 shadow-[0_0_40px_rgba(21,88,201,0.22)] sm:p-7">
