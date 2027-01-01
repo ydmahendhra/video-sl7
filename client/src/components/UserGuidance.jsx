@@ -56,6 +56,9 @@ export default function UserGuidance({ autoOpen = true }) {
       <button
         ref={launcher}
         type="button"
+        onPointerUp={(event) => {
+          if (event.isPrimary && event.button === 0) launch();
+        }}
         onClick={launch}
         className="inline-flex w-full items-center justify-between gap-3 rounded-2xl border border-[#548EFF]/35 bg-[#0B162B]/90 px-4 py-3 text-left text-white shadow-sm transition hover:border-[#548EFF] sm:w-auto"
       >
@@ -69,7 +72,6 @@ export default function UserGuidance({ autoOpen = true }) {
         <dialog
           ref={dialog}
           onCancel={(event) => { event.preventDefault(); close(); }}
-          onClick={(event) => { if (event.target === event.currentTarget) close(); }}
           aria-labelledby="user-guidance-title"
           className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto overscroll-contain rounded-3xl border border-[#548EFF]/40 bg-[#0B1220] p-0 text-white shadow-[0_24px_100px_rgba(0,0,0,0.65)] backdrop:bg-black/75 backdrop:backdrop-blur-sm sm:w-[calc(100%-3rem)]"
         >
