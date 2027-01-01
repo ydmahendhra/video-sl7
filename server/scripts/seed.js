@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const { getAdminModels } = require('../models/adminModels');
 const { getUserModels } = require('../models/userModels');
 const { isValidRumbleUrl, extractYouTubeVideoId } = require('../utils/videoProviders');
-const { ensureRewardDestination } = require('../utils/rewardAds');
+const { ensureRewardDestination, defaultRewardCooldownMinutes } = require('../utils/rewardAds');
 
 /**
  * Ensures the Admin account exists in the Admin database, migrates any legacy
@@ -122,15 +122,15 @@ async function ensureSeedData() {
   // Seed 6 default URL Shortener Reward Providers (inactive until configured by Admin)
   if (!await RewardProvider.exists({})) {
     const defaults = [
-      { name: 'VPLink', slug: 'vplink', silverReward: 5, displayOrder: 1, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
-      { name: 'Arolinks', slug: 'arolinks', silverReward: 5, displayOrder: 2, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
-      { name: 'GPLinks', slug: 'gplinks', silverReward: 5, displayOrder: 3, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
-      { name: 'InShortURL', slug: 'inshorturl', silverReward: 5, displayOrder: 4, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
-      { name: 'EarnSip', slug: 'earnsip', silverReward: 3.5, displayOrder: 5, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
-      { name: 'NowShort', slug: 'nowshort', silverReward: 1.5, displayOrder: 6, active: false, cooldownMinutes: 720, dailyClaimLimit: 1 },
+      { name: 'VPLink', slug: 'vplink', silverReward: 5, displayOrder: 1, active: false, dailyClaimLimit: 1 },
+      { name: 'Arolinks', slug: 'arolinks', silverReward: 5, displayOrder: 2, active: false, dailyClaimLimit: 1 },
+      { name: 'GPLinks', slug: 'gplinks', silverReward: 5, displayOrder: 3, active: false, dailyClaimLimit: 1 },
+      { name: 'InShortURL', slug: 'inshorturl', silverReward: 5, displayOrder: 4, active: false, dailyClaimLimit: 1 },
+      { name: 'EarnSip', slug: 'earnsip', silverReward: 3.5, displayOrder: 5, active: false, dailyClaimLimit: 1 },
+      { name: 'NowShort', slug: 'nowshort', silverReward: 1.5, displayOrder: 6, active: false, dailyClaimLimit: 1 },
     ];
     await RewardProvider.bulkWrite(defaults.map(doc => ({
-      updateOne: { filter: { slug: doc.slug }, update: { $setOnInsert: doc }, upsert: true },
+      updateOne: { filter: { slug: doc.slug }, update: { $setOnInsert: { ...doc, cooldownMinutes: defaultRewardCooldownMinutes(doc.displayOrder) } }, upsert: true },
     })));
     console.log('[Seed] Seeded 6 default URL Shortener Reward Providers (inactive by default)');
   }

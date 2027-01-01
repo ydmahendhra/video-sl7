@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { validAdUrl, resolveProviderKey, resolveLaunchMode, sessionMatchesProvider, launchVersion } = require('../utils/rewardAds');
+const { validAdUrl, resolveProviderKey, resolveLaunchMode, sessionMatchesProvider, launchVersion, defaultRewardCooldownMinutes, resolveRewardCooldownMinutes, validRewardCooldownMinutes } = require('../utils/rewardAds');
 
 test('same provider name has independent direct URLs and slot API credentials', () => {
   const env = { AD_SLOT_1_API_KEY: 'first', AD_SLOT_2_API_KEY: 'second', AROLINKS_API_KEY: 'shared' };
@@ -20,6 +20,15 @@ test('same provider name has independent direct URLs and slot API credentials', 
   assert.equal(sessionMatchesProvider({ ...started, status: 'verified' }, { ...direct, shortUrl: '' }), true);
 });
 
+test('eight reward slots adopt the requested 12h/24h default schedule; a saved override remains authoritative', () => {
+  const expected = [720,1440,1440,1440,1440,720,720,720];
+  assert.deepEqual(expected.map((_,i)=>defaultRewardCooldownMinutes(i+1)),expected);
+  assert.deepEqual(expected.map((_,i)=>resolveRewardCooldownMinutes({cooldownMinutes:720},i+1)),expected);
+  assert.equal(resolveRewardCooldownMinutes({cooldownMinutes:180, cooldownScheduleVersion:1},2),180);
+  assert.equal(resolveRewardCooldownMinutes({cooldownMinutes:0,cooldownScheduleVersion:1},2),0);
+  for(const invalid of ['',null,undefined,'NaN',-1,10081,0.5,true]) assert.equal(validRewardCooldownMinutes(invalid),false);
+});
+
 test('admin updates Ad 3 by ID and the next start reads new Mongo configuration despite warm cache', async t => {
   // Use an ephemeral test signing secret; production requires a configured key.
   const prior = process.env.AD_REWARD_SECRET;
@@ -33,6 +42,7 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
     async save() {},
   }));
   const sessions = [];
+  const cooldownDocs = [];
   const query = value => ({ sort() { return this; }, lean: async () => value, then: (ok, fail) => Promise.resolve(value).then(ok, fail) });
   t.mock.method(require('../models/adminModels'), 'getAdminModels', () => ({
     RewardProvider: { find: () => query(providers), findById: async id => providers.find(p => p._id === id) },
@@ -40,7 +50,7 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
   }));
   t.mock.method(require('../models/userModels'), 'getUserModels', () => ({
     CoinTransaction: { countDocuments: async () => 0 },
-    AdLinkCooldown: { find: () => query([]) },
+    AdLinkCooldown: { find: () => query(cooldownDocs) },
     AdRewardSession: {
       find: () => query(sessions.filter(s => ['started','verified'].includes(s.status)).slice().reverse()),
       findOne: filter => query(sessions.find(s => s.status === filter.status && s.providerIndex === filter.providerIndex)),
@@ -68,8 +78,25 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
   assert.deepEqual(listing.data.map(p => p.name), ['AroLinks','AroLinks','AroLinks']);
   assert.deepEqual(listing.data.map(p => p.slot), [1,2,3]);
   assert.equal(listing.data[2].shortUrl, 'https://arolinks.example/new-third');
+  assert.deepEqual(listing.data.map(p=>p.cooldownMinutes),[720,1440,1440]);
+  const timingChange=await call(admin, 'put', '/reward-providers/:id', {cooldownMinutes: 360}, {id: providers[2]._id});
+  assert.equal(timingChange.code,200);
+  assert.equal(providers[2].cooldownScheduleVersion,1);
+  assert.equal((await call(admin,'get','/reward-providers')).data[2].cooldownMinutes,360);
+  assert.equal((await call(admin,'put','/reward-providers/:id',{cooldownMinutes:-1},{id:providers[2]._id})).code,400);
+  assert.equal(providers[2].cooldownMinutes,360);
+  cooldownDocs.push({providerIndex:3,lastClaimedAt:new Date(),cooldownUntil:new Date(Date.now()+600000)});
+  assert.equal((await start(3)).code,429);
+  const locked=await call(coins,'get','/ads/config');
+  assert.equal(locked.data.links[2].available,false);
+  assert.ok(locked.data.links[2].cooldownRemainingSec>0);
+  cooldownDocs[0].cooldownUntil=new Date(Date.now()-10);
+  const unlocked=await call(coins,'get','/ads/config');
+  assert.equal(unlocked.data.links[2].available,true);
+  assert.equal(unlocked.data.links[2].cooldownRemainingSec,0);
   const config = await call(coins, 'get', '/ads/config');
   assert.equal(config.data.links[2].activeSession, null);
+  assert.equal(config.data.links[2].cooldownMinutes,360);
   const active = await call(coins, 'get', '/ads/active');
   assert.equal(active.data.sessionsByProvider[3], null);
   const updated = await start(3);

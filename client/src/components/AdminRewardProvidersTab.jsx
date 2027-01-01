@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Coins, Edit3, PlusCircle, Save, Trash2 } from 'lucide-react';
+import { Clock, Coins, Edit3, PlusCircle, Save, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 
 const EMPTY_PROVIDER = {
@@ -19,12 +19,16 @@ export default function AdminRewardProvidersTab({ showNotice }) {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_PROVIDER);
   const [saving, setSaving] = useState(false);
+  const [resetHours, setResetHours] = useState({});
+  const [savingTimings, setSavingTimings] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const list = await api.getAdminRewardProviders();
-      setProviders(Array.isArray(list) ? list : []);
+      const entries = Array.isArray(list) ? list : [];
+      setProviders(entries);
+      setResetHours(Object.fromEntries(entries.map(p => [p.id, String(Number(p.cooldownMinutes) / 60)])));
     } catch (err) {
       showNotice?.('error', err.message || 'Failed to load reward providers');
     } finally {
@@ -73,12 +77,83 @@ export default function AdminRewardProvidersTab({ showNotice }) {
     }
   }
 
+  async function saveResetTimings(e) {
+    e.preventDefault();
+    const changes = providers.filter(p => Math.round(Number(resetHours[p.id]) * 60) !== Number(p.cooldownMinutes));
+    if (!changes.length) {
+      showNotice?.('success', 'Reset timings are already saved.');
+      return;
+    }
+    if (changes.some(p => resetHours[p.id] === '' || !Number.isFinite(Number(resetHours[p.id])) || Number(resetHours[p.id]) < 0 || Number(resetHours[p.id]) > 168)) {
+      showNotice?.('error', 'Enter a reset duration between 0 and 168 hours for each ad.');
+      return;
+    }
+    setSavingTimings(true);
+    try {
+      // Save only the timings. Never overwrite advertisement URLs, keys,
+      // coin amounts, activation state or settings from the other form.
+      const results = await Promise.allSettled(changes.map(p =>
+        api.updateAdminRewardProvider(p.id, { cooldownMinutes: Math.round(Number(resetHours[p.id]) * 60) })
+      ));
+      const failures = results.filter(r => r.status === 'rejected').length;
+      showNotice?.(failures ? 'error' : 'success', failures
+        ? `${changes.length - failures} timing(s) saved; ${failures} failed. Please retry those ads.`
+        : 'Ad reset timings saved successfully.');
+      await loadData();
+    } finally { setSavingTimings(false); }
+  }
+
   const previewReward = Number.isFinite(Number(form.silverReward))
     ? Math.max(0, Math.round(Number(form.silverReward) * 100) / 100)
     : 0;
 
   return (
     <section className="space-y-6">
+      {/* Per-slot timing control is independent of link/coin editing. */}
+      <div className="rounded-2xl border border-[#243252] bg-[#0B0E17] p-5 shadow-cardBlue" id="ad-reset-timings">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-base font-extrabold text-white">
+              <Clock className="h-5 w-5 text-[#6DA2FF]" /> Ad Reset Timings
+            </h2>
+            <p className="mt-1 text-xs text-[#8496B8]">Each user’s countdown begins after a successful Silver Coin claim. Existing countdowns stay intact; new claims use the saved timing.</p>
+          </div>
+          <button type="button" disabled={loading || savingTimings}
+            onClick={() => setResetHours(Object.fromEntries(providers.map(p => [p.id, String(Number(p.defaultCooldownMinutes) / 60)])))}
+            className="rounded-lg border border-[#243252] px-3 py-1.5 text-xs font-semibold text-[#CBD5E8] hover:border-[#6DA2FF] disabled:opacity-50">Use Default Timings</button>
+        </div>
+        {loading ? <p className="mt-4 text-xs text-[#8496B8]">Loading reset timings...</p> : providers.length === 0 ? (
+          <p className="mt-4 text-xs text-[#8496B8]">Add a reward advertisement below to configure its reset time.</p>
+        ) : (
+          <form onSubmit={saveResetTimings} className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {providers.map((p, idx) => (
+                <div key={p.id} className="rounded-xl border border-[#243252] bg-[#080C15] p-3">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-extrabold text-white text-xs">Ad {p.slot || idx + 1}</span>
+                    <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold text-blue-300">{Number(p.cooldownMinutes) / 60}h saved</span>
+                  </div>
+                  <p className="mt-1 truncate text-[11px] text-[#8496B8]" title={p.name}>{p.name}</p>
+                  <label className="mt-3 block text-[11px] font-semibold text-slate-300">Reset after (hours)
+                    <input type="number" min="0" max="168" step="any" required
+                      aria-label={`Ad ${p.slot || idx + 1} reset hours`}
+                      value={resetHours[p.id] ?? ''}
+                      onChange={e => setResetHours(prev => ({ ...prev, [p.id]: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[#1C2640] bg-[#030407] p-2 text-sm font-bold text-white focus:border-[#6DA2FF] focus:outline-none"/>
+                  </label>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" disabled={savingTimings}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#D4FF24] px-4 py-2.5 text-xs font-extrabold text-[#030407] hover:brightness-95 disabled:opacity-60">
+                <Save className="h-4 w-4" /> {savingTimings ? 'Saving...' : 'Save Reset Timings'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
       {/* Add / Edit Reward Provider */}
       <div className="rounded-2xl border border-[#1C2640] bg-[#0B0E17] p-5 shadow-cardBlue">
         <div className="mb-4 flex items-center justify-between">

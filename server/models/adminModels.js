@@ -259,6 +259,7 @@ const rewardProviderSchema = new mongoose.Schema(
     },
     verificationDurationSec: { type: Number, default: 15, min: 5, max: 180 },
     cooldownMinutes: { type: Number, default: 720, min: 0, max: 10080 },
+    cooldownScheduleVersion: { type: Number, default: 0 },
     dailyClaimLimit: { type: Number, default: 1, min: 1, max: 100 },
     displayOrder: { type: Number, default: 0 },
     active: { type: Boolean, default: false },

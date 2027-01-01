@@ -623,6 +623,9 @@ export default function WatchAdEarnCard({ onCoinsEarned, compact = false }) {
                       </p>
                     )}
                     <div className="mt-2.5 text-xs">
+                      <p className="mb-1.5 text-[11px] text-[#94A3C0]">
+                        Reset: {formatCooldown(Number(link.cooldownMinutes) * 60)} after claim
+                      </p>
                       {isVerified ? (
                         <p className="flex items-center gap-1.5 font-semibold text-[#D4FF24]">
                           <ShieldCheck className="h-4 w-4 shrink-0" />

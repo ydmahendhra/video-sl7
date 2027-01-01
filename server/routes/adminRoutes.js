@@ -2753,7 +2753,7 @@ router.delete('/plans/:id', requirePermission('payments'), async (req, res) => {
  * MONETIZATION: DYNAMIC SILVER COIN REWARD PROVIDERS
  * =========================
  */
-const { validAdUrl, providerEnvName, resolveProviderKey, resolveLaunchMode, parseLegacyReturnUrl, ensureRewardDestination } = require('../utils/rewardAds');
+const { validAdUrl, providerEnvName, resolveProviderKey, resolveLaunchMode, parseLegacyReturnUrl, ensureRewardDestination, defaultRewardCooldownMinutes, validRewardCooldownMinutes, resolveRewardCooldownMinutes } = require('../utils/rewardAds');
 
 function invalidRewardUrls(body) {
   for (const [field, label] of [['shortUrl', 'Advertisement redirect URL'], ['apiEndpoint', 'API endpoint']]) {
@@ -2790,6 +2790,8 @@ router.get('/reward-providers', requirePermission('payments'), async (req, res) 
           legacyReturnUrl: p.legacyReturnKey ? `https://www.donghuatamil.site/watch-ad-complete/${p.legacyReturnKey}` : '',
           apiKeyConfigured: Boolean(apiKey),
           silverReward: Math.round((Number(p.silverReward) || 0) * 100) / 100,
+          cooldownMinutes: resolveRewardCooldownMinutes(p, idx + 1),
+          defaultCooldownMinutes: defaultRewardCooldownMinutes(idx + 1),
           active: Boolean(p.active),
           totalSuccessClaims: p.totalSuccessClaims || 0,
           totalFailedClaims: p.totalFailedClaims || 0,
@@ -2807,6 +2809,9 @@ router.post('/reward-providers', requirePermission('payments'), async (req, res)
     const body = req.body || {};
     const invalid = invalidRewardUrls(body);
     if (invalid) return res.status(400).json({ error: invalid });
+    if (body.cooldownMinutes !== undefined && !validRewardCooldownMinutes(body.cooldownMinutes)) {
+      return res.status(400).json({ error: 'Reset duration must be a whole number of minutes between 0 and 10080.' });
+    }
     const name = String(body.name || '').trim();
     const silverReward = Math.round(Number(body.silverReward) * 100) / 100;
     if (!name || !Number.isFinite(silverReward) || silverReward < 0.01) {
@@ -2830,7 +2835,8 @@ router.post('/reward-providers', requirePermission('payments'), async (req, res)
         ? body.verificationMethod
         : 'redirect_return',
       verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(body.verificationDurationSec) || 15))),
-      cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(body.cooldownMinutes ?? 720)))),
+      cooldownMinutes: body.cooldownMinutes !== undefined ? Number(body.cooldownMinutes) : defaultRewardCooldownMinutes((Number(last?.displayOrder) || 0) + 1),
+      cooldownScheduleVersion: body.cooldownMinutes !== undefined ? 1 : 0,
       dailyClaimLimit: Math.min(100, Math.max(1, Math.floor(Number(body.dailyClaimLimit ?? 1)))),
       displayOrder: body.displayOrder !== undefined ? Math.floor(Number(body.displayOrder) || 0) : (Number(last?.displayOrder) || 0) + 1,
       active: Boolean(body.active),
@@ -2853,6 +2859,9 @@ router.put('/reward-providers/:id', requirePermission('payments'), async (req, r
     const body = req.body || {};
     const invalid = invalidRewardUrls(body);
     if (invalid) return res.status(400).json({ error: invalid });
+    if (body.cooldownMinutes !== undefined && !validRewardCooldownMinutes(body.cooldownMinutes)) {
+      return res.status(400).json({ error: 'Reset duration must be a whole number of minutes between 0 and 10080.' });
+    }
     if (body.name !== undefined) doc.name = String(body.name).trim() || doc.name;
     if (body.launchMode !== undefined) doc.launchMode = body.launchMode;
     if (body.shortUrl !== undefined) {
@@ -2887,7 +2896,8 @@ router.put('/reward-providers/:id', requirePermission('payments'), async (req, r
       doc.verificationDurationSec = Math.min(180, Math.max(5, Math.floor(Number(body.verificationDurationSec) || 15)));
     }
     if (body.cooldownMinutes !== undefined) {
-      doc.cooldownMinutes = Math.min(10080, Math.max(0, Math.floor(Number(body.cooldownMinutes) || 0)));
+      doc.cooldownMinutes = Number(body.cooldownMinutes);
+      doc.cooldownScheduleVersion = 1;
     }
     if (body.dailyClaimLimit !== undefined) {
       doc.dailyClaimLimit = Math.min(100, Math.max(1, Math.floor(Number(body.dailyClaimLimit) || 1)));

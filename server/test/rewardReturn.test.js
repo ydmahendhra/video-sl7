@@ -144,7 +144,7 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
   const foreignCookie = {donghua_ad_session:wrongAd.sessionId+'.'+wrongAd.token};
   const badKey = await call('post','/ads/verify-return',{account:mobile,body:{sessionId:mobileAd.sessionId},query:{key:'obsolete-key'},cookies:foreignCookie});
   assert.equal(badKey.data.status,'invalid_destination');
-  assert.equal(badKey.data.returnProtocol,5);
+  assert.equal(badKey.data.returnProtocol,6);
   assert.equal(sessions.find(s=>s.sessionId===mobileAd.sessionId).status,'started');
   const foreign = await call('post','/ads/verify-return',{account:{id:'other',role:'user'},body:{sessionId:mobileAd.sessionId},query:{key:'test-destination'}});
   assert.equal(foreign.data.status,'no_session');
@@ -299,6 +299,10 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
     assert.equal(credited.data.status,'claimed');
     assert.equal(credited.data.coinsEarned,1.5);
     assert.equal(credited.data.silverBalance,1.5);
+    assert.equal(credited.data.cooldownMinutes,720);
+    assert.equal(credited.data.cooldownRemainingSec,12*3600);
+    const firstCooldown=cooldowns.get(account.id+':1');
+    assert.equal(firstCooldown.cooldownUntil.getTime()-firstCooldown.lastClaimedAt.getTime(),12*3600*1000);
     assert.equal(sessions.find(s=>s.sessionId===direct.binding.sessionId).verificationMethod,'timed_visit');
     assert.equal(sessions.find(s=>s.sessionId===other.binding.sessionId).status,'started');
     assert.match(ledger.find(x=>x.userId===account.id).description,/timed visit/);
@@ -308,6 +312,10 @@ test('free and Ad-Free users verify their exact ad tab and earn Silver once; fai
     const unique=await visit(account);
     assert.equal(unique.data.status,'claimed');
     assert.equal(unique.data.providerIndex,2);
+    assert.equal(unique.data.cooldownMinutes,1440);
+    assert.equal(unique.data.cooldownRemainingSec,24*3600);
+    const secondCooldown=cooldowns.get(account.id+':2');
+    assert.equal(secondCooldown.cooldownUntil.getTime()-secondCooldown.lastClaimedAt.getTime(),24*3600*1000);
     assert.equal(wallet.get(account.id).silverBalance,4.5);
   }
   const pausedAccount={id:'paused-visit',role:'user'};

@@ -119,6 +119,27 @@ async function ensureRewardDestination(PaymentConfig, doc) {
   return saved;
 }
 
+// Slot defaults take effect for older configured ads immediately, without
+// overwriting their link, reward amount or any future administrator override.
+const AD_COOLDOWN_DEFAULTS = [720, 1440, 1440, 1440, 1440, 720, 720, 720];
+function defaultRewardCooldownMinutes(slot) {
+  return AD_COOLDOWN_DEFAULTS[Number(slot) - 1] ?? 720;
+}
+function validRewardCooldownMinutes(value) {
+  if (value === '' || value === null || value === undefined ||
+      !['number', 'string'].includes(typeof value)) return false;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= 10080;
+}
+function resolveRewardCooldownMinutes(provider, slot) {
+  // Existing records predate the eight-slot timing schedule. Only deliberate
+  // admin timing edits under the new schedule override the new defaults.
+  if ((provider?.cooldownScheduleVersion === 1 || Number(slot) > AD_COOLDOWN_DEFAULTS.length) &&
+      validRewardCooldownMinutes(provider?.cooldownMinutes)) return Number(provider.cooldownMinutes);
+  return defaultRewardCooldownMinutes(slot);
+}
+
 module.exports = { validAdUrl, providerEnvName, resolveProviderKey, resolveLaunchMode,
   hasLaunchTarget, launchVersion, sessionMatchesProvider, destinationKeysEqual, parseLegacyReturnUrl,
-  isKnownDestinationKey, matchesApprovedProviderReturn, ensureRewardDestination };
+  isKnownDestinationKey, matchesApprovedProviderReturn, ensureRewardDestination,
+  defaultRewardCooldownMinutes, validRewardCooldownMinutes, resolveRewardCooldownMinutes };

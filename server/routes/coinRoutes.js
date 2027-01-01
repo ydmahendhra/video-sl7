@@ -1,7 +1,7 @@
 const paymentLinks = require('../utils/paymentLinks');
 const liveGoldTest = require('../utils/liveGoldCheckout');
 const { csrfOriginGuard } = require('../middleware/security');
-const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider, destinationKeysEqual, isKnownDestinationKey, matchesApprovedProviderReturn, ensureRewardDestination } = require('../utils/rewardAds');
+const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider, destinationKeysEqual, isKnownDestinationKey, matchesApprovedProviderReturn, ensureRewardDestination, defaultRewardCooldownMinutes, resolveRewardCooldownMinutes } = require('../utils/rewardAds');
 const { connectDatabases } = require('../config/db');
 const crypto = require('crypto');
 const express = require('express');
@@ -133,7 +133,7 @@ async function getEffectivePaymentConfig({ fresh = false } = {}) {
         launchMode,
         active: Boolean(prov.active),
         rewardCoins: Math.min(1000, Math.max(0.01, roundCoins(prov.silverReward) || 5)),
-        cooldownMinutes: Math.min(10080, Math.max(0, Math.floor(Number(prov.cooldownMinutes ?? 720)))),
+        cooldownMinutes: resolveRewardCooldownMinutes(prov, idx + 1),
         dailyClaimLimit: Math.min(100, Math.max(1, Math.floor(Number(prov.dailyClaimLimit ?? 1)))),
         verificationMethod: prov.verificationMethod || 'redirect_return',
         verificationDurationSec: Math.min(180, Math.max(5, Math.floor(Number(prov.verificationDurationSec ?? 15)))),
@@ -143,7 +143,7 @@ async function getEffectivePaymentConfig({ fresh = false } = {}) {
       };
     });
   } else {
-    adProviders = [1, 2, 3, 4, 5, 6].map((idx) => {
+    adProviders = [1, 2, 3, 4, 5, 6, 7, 8].map((idx) => {
       const shortUrl =
         idx === 1
           ? watchAdShortUrl1
@@ -154,10 +154,7 @@ async function getEffectivePaymentConfig({ fresh = false } = {}) {
         doc?.[`watchAdApiKey${idx}`] || process.env[`AD_SLOT_${idx}_API_KEY`] || ''
       ).trim();
       const apiEndpoint = String(doc?.[`watchAdApiEndpoint${idx}`] || '').trim();
-      const cooldownMinutes = Math.min(
-        10080,
-        Math.max(0, Math.floor(Number(doc?.[`adCooldownMinutes${idx}`] ?? defaultCooldownMinutes)))
-      );
+      const cooldownMinutes = defaultRewardCooldownMinutes(idx);
       const rewardCoins =
         Math.min(1000, Math.max(0, roundCoins(doc?.[`adReward${idx}`] ?? 0))) || silverRewardPerAd;
 
@@ -1022,7 +1019,7 @@ async function verifyAdReturn(req, res, timedVisit = false) {
   };
 
   const respondStatus = (status, extra = {}) => {
-    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 5, ...extra });
+    if (isJsonMode) return res.json({ status, sessionId, returnProtocol: 6, ...extra });
     const stepParam = extra.step ? `&step=${encodeURIComponent(extra.step)}` : '';
     const providerParam = extra.providerIndex ? `&providerIndex=${encodeURIComponent(extra.providerIndex)}` : '';
     return res.redirect(`/user?coin=silver&adStatus=${encodeURIComponent(status)}${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ''}${stepParam}${providerParam}`);
@@ -1373,7 +1370,7 @@ async function creditVerifiedAdSession(session, userId, config) {
   };
 
   const providerCfg = config.adProviders?.find((p) => p.providerIndex === providerIndex);
-  const cooldownMinutes = Math.max(0, Number(providerCfg?.cooldownMinutes ?? 720));
+  const cooldownMinutes = Math.max(0, Number(providerCfg?.cooldownMinutes ?? defaultRewardCooldownMinutes(providerIndex)));
   const cooldownUntil = new Date(now.getTime() + cooldownMinutes * 60 * 1000);
   const cooldownRemainingSec = cooldownMinutes * 60;
   const { CoinTransaction } = getUserModels();
