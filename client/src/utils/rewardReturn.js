@@ -70,12 +70,7 @@ export function rewardReturnProfileUrl(key, search = '') {
 }
 
 
-// Prefer the authenticated provider callback. For legacy static links the
-// site's own timed-visit policy is independent of obsolete destination keys.
+// Only a recognized completion return can unlock the wallet reward.
 export async function completeRewardReturn(api, key, binding) {
-  const result = await api.verifyAdRewardReturn(key, binding, { autoClaim: true });
-  if (result?.status === 'invalid_destination') {
-    return api.completeAdVisit(binding);
-  }
-  return result;
+  return api.verifyAdRewardReturn(key, binding, { autoClaim: true });
 }

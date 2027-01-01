@@ -54,7 +54,7 @@ test('external callback redirects directly to the Silver Coin list with exact ca
 
 
 import {completeRewardReturn} from '../src/utils/rewardReturn.js';
-test('obsolete shortener callback uses the same exact timed visit, not administrator approval; valid or invalid-session returns retain their status', async () => {
+test('unrecognized completion redirect never falls back to a timed visit', async () => {
   const binding = {sessionId:'AD-original',token:'signed-original'};
   const calls = [];
   let status = 'invalid_destination';
@@ -62,13 +62,11 @@ test('obsolete shortener callback uses the same exact timed visit, not administr
     verifyAdRewardReturn: async (key, value, options) => {
       calls.push(['verify',key,value,options]); return {status};
     },
-    completeAdVisit: async value => {
-      calls.push(['visit',value]); return {status:'claimed',coinsEarned:1.5,sessionId:value.sessionId};
-    },
+    completeAdVisit: async () => { throw new Error('Timed credit must never be called'); },
   };
-  assert.deepEqual(await completeRewardReturn(api,'old-key',binding),{status:'claimed',coinsEarned:1.5,sessionId:binding.sessionId});
-  assert.deepEqual(calls,[['verify','old-key',binding,{autoClaim:true}],['visit',binding]]);
-  for (const next of ['claimed','no_session','invalid_session','too_fast','error']) {
+  assert.deepEqual(await completeRewardReturn(api,'old-key',binding),{status:'invalid_destination'});
+  assert.deepEqual(calls,[['verify','old-key',binding,{autoClaim:true}]]);
+  for (const next of ['claimed','no_session','invalid_session','too_fast','error','completion_required']) {
     calls.length=0;status=next;
     assert.deepEqual(await completeRewardReturn(api,'current-key',binding),{status:next});
     assert.equal(calls.length,1);

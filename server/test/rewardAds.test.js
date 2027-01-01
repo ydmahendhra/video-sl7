@@ -140,8 +140,10 @@ test('admin updates Ad 3 by ID and the next start reads new Mongo configuration 
 
   const pending = sessions.find(s => s.sessionId === updated.data.sessionId);
   pending.status = 'verified';
+  pending.verificationMethod = 'destination_return';
   pending.verifiedAt = new Date();
   pending.steps[0].status = 'verified';
+  pending.steps[0].verificationMethod = 'destination_return';
   providers[2].shortUrl = 'https://arolinks.example/another';
   const verified = await start(3);
   assert.equal(verified.code, 200);
