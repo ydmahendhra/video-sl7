@@ -18,7 +18,7 @@ import WatchAdEarnCard from '../components/WatchAdEarnCard';
 import { ResponsiveAdBanner } from '../components/AdsterraSlot';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 import { orderPlans, planCardClass, planIncludesAdFree } from '../utils/planPresentation';
-import { isHostedPlus, verifiedHostedCheckoutUrl } from '../utils/hostedPayment';
+import { isHostedPlus, verifiedHostedCheckoutUrl, rememberHostedCheckout, hostedPaymentReturn, clearHostedCheckout, rememberRegularCheckout, regularPaymentReturn, clearRegularCheckout } from '../utils/hostedPayment';
 
 const AVATAR_THEMES = [
   'from-[#1045A1] to-[#D4FF24]',
@@ -78,14 +78,32 @@ export default function UserPage() {
         if (pending && Date.now() - lastRecovery >= 10000) {
           lastRecovery = Date.now();
           try {
-            const recovered = await api.recoverLiveGoldPayment();
+            const hint = hostedPaymentReturn(account.id);
+            const recovered = await api.recoverLiveGoldPayment(hint);
             pending = recovered?.pending === true;
+            if (recovered?.completed && !disposed) {
+              clearHostedCheckout(account.id, recovered.orderId);
+              setPaymentMessage('Payment verified! Your wallet and plan benefits have been updated.');
+            }
           } catch { /* a temporary API error must remain retryable */ }
+        }
+        const regular = regularPaymentReturn(account.id);
+        if (regular) {
+          try {
+            const result = await api.getCoinOrderStatus(regular);
+            const state = result?.order?.status;
+            if (state === 'completed' && !disposed) {
+              clearRegularCheckout(account.id, result.order.orderId);
+              setPaymentMessage('Payment verified! Your wallet and plan benefits have been updated.');
+            } else if (['failed', 'cancelled', 'expired'].includes(state)) {
+              clearRegularCheckout(account.id, result.order.orderId);
+            } else pending = true;
+          } catch { pending = true; }
         }
         const fresh = await api.getCoinWallet();
         if (!disposed) { setWallet(fresh); setAccount(prev => prev?.id === account.id && fresh.role === 'user' ? { ...prev, goldBalance: fresh.goldBalance, coinBalance: fresh.coinBalance, silverBalance: fresh.silverBalance, totalGoldPurchased: fresh.totalGoldPurchased, totalSilverEarned: fresh.totalSilverEarned, hasAdFreeAccess: fresh.hasAdFreeAccess, adFreeSubscription: fresh.adFreeSubscription } : prev); }
       } catch { /* retry on next focus / poll */ }
-      finally { busy = false; }
+      finally { busy = false; if (!disposed) setWalletLoading(false); }
     };
     const onReturn = () => { pending = true; refresh(); };
     window.addEventListener('focus', onReturn);
@@ -108,12 +126,14 @@ export default function UserPage() {
     setPaymentMessage('');
     try {
       const checkout = await api.createCoinOrder({ packageId: pkg.id, paymentCountry: 'IN' });
+      rememberRegularCheckout(account.id, checkout.order);
       setComboCheckout(checkout);
     } catch (err) {
       setPaymentMessage(err.message || 'Verified combo checkout is unavailable.');
     } finally { setPaymentBusy(false); }
   }
   async function handleComboSuccess(order) {
+    clearRegularCheckout(account.id, order.orderId);
     // Do not increment balances optimistically; re-read the verified ledger.
     const [fresh] = await Promise.all([api.getCoinWallet().catch(() => null), refreshAuth()]);
     if (fresh) setWallet(fresh);
@@ -126,7 +146,9 @@ export default function UserPage() {
     setPaymentMessage('');
     try {
       const order = await api.startLiveGoldTest(planKey);
-      window.location.assign(verifiedHostedCheckoutUrl(planKey, order));
+      const url = verifiedHostedCheckoutUrl(planKey, order);
+      rememberHostedCheckout(account.id, order);
+      window.location.assign(url);
     } catch (err) {
       setPaymentMessage(err.message || 'Unable to prepare checkout.');
       setPaymentBusy(false);
@@ -144,18 +166,10 @@ export default function UserPage() {
     let ignore = false;
     async function loadUserData() {
       try {
-        const [walletRes, pkgRes] = await Promise.all([
-          api.getCoinWallet().catch(() => null),
-          api.getCoinPackages().catch(() => []),
-        ]);
-        if (!ignore) {
-          setWallet(walletRes);
-          setPackages(Array.isArray(pkgRes) ? orderPlans(pkgRes) : []);
-        }
+        const pkgRes = await api.getCoinPackages().catch(() => []);
+        if (!ignore) setPackages(Array.isArray(pkgRes) ? orderPlans(pkgRes) : []);
       } catch {
         // Non-critical user tab fetch failure handled smoothly
-      } finally {
-        if (!ignore) setWalletLoading(false);
       }
     }
     loadUserData();

@@ -33,6 +33,7 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
     create:async doc=>{const o={...doc,_id:doc.orderId,gatewayOrderId:'',gatewayPaymentId:'',createdAt:new Date()}; orders.set(o._id,o);return o;},
     findOne:q=>query([...orders.values()].filter(o=>matches(o,q))),
     findById:id=>query([orders.get(id)]),
+    updateOne:async(q,{$set})=>{const row=[...orders.values()].find(o=>matches(o,q));if(row)Object.assign(row,$set);return {matchedCount:row?1:0};},
     findOneAndUpdate:async(q,{$set},opts)=>{assert.equal(opts.session,session);const o=[...orders.values()].find(o=>matches(o,q));if(!o)return null;return Object.assign(o,$set);}
   };
   t.mock.method(require('../models/userModels'),'getUserModels',()=>({CoinPurchase:Purchase,
@@ -45,7 +46,7 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   t.mock.method(global,'fetch',async(url,opts)=>{assert.equal(opts.headers.Authorization,'Basic '+Buffer.from('rzp_live_mock:key').toString('base64'));const path=url.split('/').at(-1);if(path.startsWith('payments?')){listCalls++;return {ok:true,json:async()=>({items:structuredClone(listItems)})};}const v=actual.get(path);return {ok:!!v,json:async()=>structuredClone(v)};});
   const service=require('../utils/liveGoldCheckout');
   const page=require('../utils/liveGoldPage');
-  const response=()=>({code:200,set(){},status(n){this.code=n;return this;},json(body){this.body=body;return this;}});
+  const response=()=>({code:200,locals:{},set(){},status(n){this.code=n;return this;},json(body){this.body=body;return this;}});
   const start=async(id,planKey='gold_pack')=>{const res=response();await service.start({account:id?{id,role:'user'}:undefined,body:{userId:users[2],amount:1,planKey}},res);return res;};
   assert.equal((await start()).code,403);
   process.env.RAZORPAY_LIVE_PAGE_READY='false';
@@ -234,5 +235,73 @@ test('hosted page: orders uniquely mapped to authenticated users, fail closed, s
   assert.equal(subscriptions.length,4);
   assert.equal((await start(users[1],'unknown')).code,400);
 
+  // Regression: a successful return with a provider payment ID is verified
+  // directly even when a merchant-wide scan is locked, for every paid plan.
+  const expected = {gold_pack:[50,0,0],base_combo:[65,150,1],plus_combo:[100,220,1]};
+  for (const [n, planKey] of Object.keys(expected).entries()) {
+    const checkout = await start(users[0],planKey);
+    const row=orders.get(checkout.body.orderId), plan=page.PLANS[planKey];
+    const pp={id:'pay_return'+n,order_id:'order_return'+n,amount:plan.amount*100,currency:'INR',
+      status:'captured',captured:true,amount_refunded:0,created_at:Math.floor(Date.now()/1000),
+      notes:{'Order Reference':row.orderId}};
+    const oo={id:pp.order_id,amount:pp.amount,amount_paid:pp.amount,amount_due:0,currency:'INR',status:'paid',notes:{}};
+    actual.set(pp.id,pp);actual.set(oo.id,oo);
+    // Do not let global scan accidentally settle the order in this test.
+    listItems=[];leaseDoc.nextAt=new Date(Date.now()+60000);
+    const before={...balances.get(users[0])}, ledgerBefore=ledger.length, subBefore=subscriptions.length;
+    const other=await start(users[1],planKey);
+    const wrong=response();
+    await service.recoverPagePayment({account:{id:users[1],role:'user'},body:{orderId:other.body.orderId,returnPaymentId:pp.id}},wrong);
+    assert.notEqual(wrong.body.completed,true);assert.equal(row.status,'pending');assert.equal(ledger.length,ledgerBefore);
+    pp.status='authorized';pp.captured=false;
+    const notCaptured=response();
+    await service.recoverPagePayment({account:{id:users[0],role:'user'},body:{orderId:row.orderId,returnPaymentId:pp.id}},notCaptured);
+    assert.notEqual(notCaptured.body.completed,true);assert.equal(ledger.length,ledgerBefore);
+    pp.status='captured';pp.captured=true;
+    const direct=response();
+    await service.recoverPagePayment({account:{id:users[0],role:'user'},body:{orderId:n===1?'':row.orderId,returnPaymentId:pp.id}},direct);
+    assert.equal(direct.body.completed,true);assert.equal(row.status,'completed');
+    assert.equal(balances.get(users[0]).goldBalance,before.goldBalance+expected[planKey][0]);
+    assert.equal((balances.get(users[0]).silverBalance||0),(before.silverBalance||0)+expected[planKey][1]);
+    assert.equal(subscriptions.length,subBefore+expected[planKey][2]);
+    const again=response();
+    await service.recoverPagePayment({account:{id:users[0],role:'user'},body:{orderId:row.orderId,returnPaymentId:pp.id}},again);
+    assert.equal(again.body.completed,true);
+    assert.equal(ledger.length,ledgerBefore+(expected[planKey][1]?2:1));
+    assert.equal(subscriptions.length,subBefore+expected[planKey][2]);
+  }
+  // Signed webhook has the custom field, authenticated fetch omits it.
+  // The signed reference is valid evidence, but conflicting API notes are not.
+  const signed=await start(users[0],'plus_combo');
+  const sp={...pp,id:'pay_signedRef',order_id:'order_signedRef',notes:{}};
+  const so={...po,id:sp.order_id,notes:{}};
+  actual.set(sp.id,sp);actual.set(so.id,so);
+  const signedEvent={event:'payment.captured',account_id:'acc_mock',payload:{
+    payment:{entity:{...sp,notes:{order_reference:signed.body.orderId}}},order:{entity:so}}};
+  const signedRaw=Buffer.from(JSON.stringify(signedEvent));
+  const signedSig=crypto.createHmac('sha256','hook').update(signedRaw).digest('hex');
+  assert.equal(service.isLiveWebhook(signedRaw,signedSig),true);
+  assert.equal(service.isLiveWebhook(signedRaw,'wrong'),false);
+  const signedBefore=ledger.length;
+  const normalWebhook=response();
+  await require('../routes/coinRoutes').razorpayWebhook({rawBody:signedRaw,body:signedEvent,headers:{'x-razorpay-signature':signedSig}},normalWebhook);
+  assert.equal(normalWebhook.body.completed,true);
+  assert.equal((await send(signedEvent)).body.completed,true);
+  assert.equal(ledger.length,signedBefore+2);
+  // Failed payment events do not award coins. A later captured attempt
+  // for the same verified reservation can still complete normally.
+  const failed=await start(users[2],'base_combo');
+  const fp={...cp,id:'pay_failedActual',order_id:'order_failedActual',status:'failed',captured:false,notes:{order_reference:failed.body.orderId}};
+  const fo={...co,id:fp.order_id,status:'attempted',amount_paid:0,amount_due:6900,notes:{order_reference:failed.body.orderId}};
+  actual.set(fp.id,fp);actual.set(fo.id,fo);
+  const failEvent={event:'payment.failed',account_id:'acc_mock',payload:{payment:{entity:fp},order:{entity:fo}}};
+  const failBefore=ledger.length;
+  assert.equal((await send(failEvent)).body.received,true);
+  assert.equal(orders.get(failed.body.orderId).status,'failed');assert.equal(ledger.length,failBefore);
+  const retryP={...fp,id:'pay_laterCapture',status:'captured',captured:true};
+  const retryO={...fo,status:'paid',amount_paid:6900,amount_due:0};
+  actual.set(retryP.id,retryP);actual.set(retryO.id,retryO);
+  assert.equal((await send({event:'payment.captured',account_id:'acc_mock',payload:{payment:{entity:retryP},order:{entity:retryO}}})).body.completed,true);
+  assert.equal(orders.get(failed.body.orderId).status,'completed');assert.equal(ledger.length,failBefore+2);
 });
 

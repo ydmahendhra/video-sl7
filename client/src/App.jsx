@@ -1,6 +1,8 @@
 import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { api } from './api/client';
+import { hostedPaymentReturn, clearHostedCheckout, regularPaymentReturn, clearRegularCheckout } from './utils/hostedPayment';
 import { ThemeProvider } from './context/ThemeContext';
 import { AdminRoute, ArtistRoute, ProtectedRoute } from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
@@ -23,6 +25,72 @@ const CoinPurchasePage = lazy(() => import('./pages/CoinPurchasePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const InfoPage = lazy(() => import('./pages/InfoPage'));
+
+// Payment Pages may return to Home or another configured route rather than
+// Profile/Wallet. Recover there too, without requiring an admin or another buy.
+function HostedPaymentReturnObserver() {
+  const { account, refreshAuth } = useAuth();
+  const { pathname, search } = useLocation();
+  const lastAccountChecked = useRef('');
+  useEffect(() => {
+    if (account?.role !== 'user' || /^\/(user|profile|wallet)(?:\/|$)/.test(pathname)) return;
+    const hint = hostedPaymentReturn(account.id, search);
+    const regular = regularPaymentReturn(account.id, search);
+    const checkoutRoute = /^\/(coins|buy-coins)(?:\/|$)/.test(pathname);
+    const checkRegular = regular && (!checkoutRoute || /(?:order_id|razorpay_payment_id|razorpay_order_id)=/.test(search));
+    // A configured payment-page redirect can omit all query parameters, and
+    // a different www/apex origin or browser tab can lose the local hint.
+    // Do one authenticated recovery check on the first eligible landing too.
+    const firstCheck = lastAccountChecked.current !== account.id;
+    if (!hint.orderId && !hint.returnPaymentId && !checkRegular && (!firstCheck || checkoutRoute)) return;
+    lastAccountChecked.current = account.id;
+    const checkHosted = Boolean(hint.orderId || hint.returnPaymentId || firstCheck);
+    let disposed = false, working = false, pending = true, last = 0;
+    async function recover() {
+      if (disposed || working || !pending || document.visibilityState === 'hidden' || Date.now() - last < 10000) return;
+      working = true; last = Date.now();
+      try {
+        let shouldRefresh = false;
+        pending = false;
+        if (checkHosted) {
+          try {
+            const result = await api.recoverLiveGoldPayment(hint);
+            pending = result?.pending === true;
+            if (result?.completed && !disposed) {
+              clearHostedCheckout(account.id, result.orderId);
+              shouldRefresh = true;
+            }
+          } catch { pending = true; }
+        }
+        if (checkRegular) {
+          try {
+            const result = await api.getCoinOrderStatus(regular);
+            const state = result?.order?.status;
+            if (state === 'completed' && !disposed) {
+              clearRegularCheckout(account.id, result.order.orderId);
+              shouldRefresh = true;
+            } else if (['failed', 'cancelled', 'expired'].includes(state)) clearRegularCheckout(account.id, result.order.orderId);
+            else pending = true;
+          } catch { pending = true; }
+        }
+        if (!disposed && shouldRefresh) void refreshAuth();
+      } catch { /* temporary API outage: retry on next poll */ }
+      finally { working = false; }
+    }
+    void recover();
+    const interval = setInterval(recover, 15000);
+    const timeout = setTimeout(() => clearInterval(interval), 300000);
+    window.addEventListener('focus', recover);
+    document.addEventListener('visibilitychange', recover);
+    return () => {
+      disposed = true;
+      clearInterval(interval); clearTimeout(timeout);
+      window.removeEventListener('focus', recover);
+      document.removeEventListener('visibilitychange', recover);
+    };
+  }, [account?.id, account?.role, pathname, search, refreshAuth]);
+  return null;
+}
 
 function RouteLoader() {
   return (
@@ -139,6 +207,7 @@ export default function App() {
     <AppErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
+          <HostedPaymentReturnObserver />
         <PageAdBoundary>
         <div className={`flex min-h-screen flex-col bg-[#030407] text-[#F1F5FF] ${adminView ? '' : 'dt-site-shell pb-24 md:pb-24'}`}>
           <ScrollToTop />

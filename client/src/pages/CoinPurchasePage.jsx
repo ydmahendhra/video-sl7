@@ -16,7 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import CashfreeCheckoutModal from '../components/CashfreeCheckoutModal';
 import { orderPlans, planCardClass, planIncludesAdFree } from '../utils/planPresentation';
-import { isHostedPlus, verifiedHostedCheckoutUrl } from '../utils/hostedPayment';
+import { isHostedPlus, verifiedHostedCheckoutUrl, rememberHostedCheckout, rememberRegularCheckout, clearRegularCheckout } from '../utils/hostedPayment';
 
 function detectDefaultCountry() {
   try {
@@ -132,10 +132,13 @@ export default function CoinPurchasePage() {
     try {
       if (paymentCountry === 'IN' && isHostedPlus(pkg)) {
         const order = await api.startLiveGoldTest('plus_combo');
-        window.location.assign(verifiedHostedCheckoutUrl('plus_combo', order));
+        const url = verifiedHostedCheckoutUrl('plus_combo', order);
+        rememberHostedCheckout(account.id, order);
+        window.location.assign(url);
         return;
       }
       const res = await api.createCoinOrder({ packageId: pkg.id, paymentCountry });
+      rememberRegularCheckout(account.id, res.order);
       setCheckoutData(res);
     } catch (err) {
       setError(err.message || 'Unable to create payment order.');
@@ -147,6 +150,7 @@ export default function CoinPurchasePage() {
   const handlePaymentSuccess = useCallback(
     (completedOrder, newBalance) => {
       // Server balances and entitlement are authoritative; no duplicate optimistic credit.
+      if (account?.id) clearRegularCheckout(account.id, completedOrder.orderId);
       void refreshAuth();
       const parts = [];
       if ((completedOrder.goldCoins ?? completedOrder.coins) > 0) {
@@ -164,7 +168,7 @@ export default function CoinPurchasePage() {
         navigate('/wallet');
       }, 1600);
     },
-    [navigate, refreshAuth]
+    [navigate, refreshAuth, account?.id]
   );
 
   const handleOrderUpdated = useCallback(

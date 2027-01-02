@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
+import { hostedPaymentReturn, clearHostedCheckout, regularPaymentReturn, clearRegularCheckout } from '../utils/hostedPayment';
 
 export default function CoinWalletPage() {
   const { account, setAccount, adEligibility } = useAuth();
@@ -13,11 +14,12 @@ export default function CoinWalletPage() {
   const [loading, setLoading] = useState(true);
   const [paymentNotice, setPaymentNotice] = useState('');
 
-  const orderId = searchParams.get('order_id') || searchParams.get('razorpay_payment_link_reference_id');
+  const orderId = searchParams.get('order_id') || searchParams.get('razorpay_payment_link_reference_id') || regularPaymentReturn(account?.id);
   useEffect(() => {
     if (!account?.id) return;
     let ignore = false, busy = false, pending = account.role === 'user', lastRecovery = 0;
     let orderChecked = false;
+    let checkingOrder = Boolean(orderId);
     const refresh = async () => {
       if (ignore || busy || document.visibilityState === 'hidden') return;
       busy = true;
@@ -27,12 +29,15 @@ export default function CoinWalletPage() {
         if (pending && Date.now() - lastRecovery >= 10000) {
           lastRecovery = Date.now();
           try {
-            const recovered = await api.recoverLiveGoldPayment();
+            const recovered = await api.recoverLiveGoldPayment(hostedPaymentReturn(account.id));
             pending = recovered?.pending === true;
+            if (recovered?.completed && !ignore) {
+              clearHostedCheckout(account.id, recovered.orderId);
+              setPaymentNotice('Payment verified! Your wallet and plan benefits have been updated.');
+            }
           } catch { /* retry temporary recovery failures */ }
         }
-        if (orderId && !orderChecked && !ignore) {
-          orderChecked = true;
+        if (orderId && checkingOrder && !ignore) {
           try {
             let statusRes;
             for (let attempt = 0; attempt < 4 && !ignore; attempt++) {
@@ -41,9 +46,19 @@ export default function CoinWalletPage() {
               await new Promise(resolve => setTimeout(resolve, 2000));
             }
             if (!ignore && statusRes?.order?.status === 'completed') {
+              orderChecked = true;
+              checkingOrder = false;
               const order = statusRes.order;
+              clearRegularCheckout(account.id, order.orderId);
               setPaymentNotice(`Payment verified! +${order.goldCoins ?? order.coins} Gold${order.silverCoins > 0 ? ` · +${order.silverCoins} Silver` : ''}${order.adFree ? ` · ${order.adFreeDays || 30} days Ad-Free` : ''}`);
             } else if (!ignore) {
+              const state = statusRes?.order?.status;
+              // Keep checking delayed captures; stop for a confirmed failure
+              // or cancellation, not merely an unfinished callback.
+              if (state === 'failed' || state === 'cancelled' || state === 'expired') {
+                orderChecked = true; checkingOrder = false;
+                clearRegularCheckout(account.id, statusRes.order.orderId);
+              }
               setPaymentNotice('Payment not confirmed yet. Check your wallet before trying again.');
             }
           } catch {
@@ -67,7 +82,7 @@ export default function CoinWalletPage() {
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
     void refresh();
-    const poll = setInterval(() => { if (pending) void refresh(); }, 15000);
+    const poll = setInterval(() => { if (pending || checkingOrder) void refresh(); }, 15000);
     const stop = setTimeout(() => clearInterval(poll), 180000);
     return () => {
       ignore = true;

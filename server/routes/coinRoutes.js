@@ -1763,28 +1763,47 @@ async function orderStatus(req, res) {
     }
 
     if (order.gatewayProvider === liveGoldTest.PROVIDER) {
-      const userDoc = await User.findById(req.account.id).select('goldBalance coinBalance').lean();
-      return res.json({ order: serializePurchase(order), coinBalance: extractUserCoinBalances(userDoc).goldBalance });
+      if (order.status !== 'completed') {
+        // A hosted checkout return can trigger provider reconciliation from the
+        // status endpoint too, rather than only reading a stale DB status.
+        let recoveryStatus = 200;
+        const recoveryResponse = { set() {}, status(code) { recoveryStatus = code; return this; }, json() { return this; } };
+        await liveGoldTest.recoverPagePayment({ account: req.account, body: {
+          orderId: order.orderId, returnPaymentId: String(req.query?.payment_id || ''),
+        } }, recoveryResponse);
+        if (recoveryStatus >= 500) res.set('Retry-After', '10');
+        order = await CoinPurchase.findById(order._id) || order;
+      }
+      const userDoc = await User.findById(req.account.id).select('goldBalance silverBalance coinBalance adFreeSubscription').lean();
+      const { goldBalance, silverBalance } = extractUserCoinBalances(userDoc);
+      return res.json({ order: serializePurchase(order), coinBalance: goldBalance, goldBalance, silverBalance,
+        adFreeSubscription: userDoc?.adFreeSubscription || {} });
     }
 
-    const config = await getEffectivePaymentConfig();
+    // Status verification needs only gateway credentials; do not load or
+    // initialize unrelated payment/reward settings on every return poll.
+    const razorpayConfigured = getRazorpayEnvStatus().razorpayConfigured;
     let payments;
     const isLink = order.gatewayOrderId?.startsWith('plink_');
     const active = ['pending', 'processing'].includes(order.status);
-    if (active || (gatewayId && !isLink)) {
+    const recoverable = ['pending', 'processing', 'expired', 'failed', 'cancelled'].includes(order.status);
+    if (recoverable) {
       const check = isLink
         ? await paymentLinks.check(CoinPurchase.db, order)
-        : await checkRazorpayOrderStatus(order);
+        : await checkRazorpayOrderStatus(order, undefined, { retries: 0, timeoutMs: 4500 });
       if (check.httpStatus) return res.status(check.httpStatus).json({ error: check.error });
       payments = check.payments || [];
-      if (check.verified && ['pending', 'processing'].includes(order.status)) {
+      if (check.verified) {
         await verifyAndCompleteCoinPurchase(order._id, {
           gatewayProvider: 'razorpay',
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: check.gatewayPaymentId,
         });
-      } else if (isLink ? ['expired', 'cancelled'].includes(check.status)
-        : order.expiresAt && Date.now() > order.expiresAt.getTime()) {
+      } else if (active && check.status === 'failed') {
+        await CoinPurchase.updateOne({ _id: order._id, status: { $in: ['pending', 'processing'] } },
+          { $set: { status: 'failed', failureReason: check.failureReason || 'Payment failed.' } });
+      } else if (active && (isLink ? ['expired', 'cancelled'].includes(check.status)
+        : order.expiresAt && Date.now() > order.expiresAt.getTime())) {
         await CoinPurchase.updateOne(
           { _id: order._id, status: { $in: ['pending', 'processing'] } },
           { $set: { status: 'expired' } }
@@ -1799,7 +1818,7 @@ async function orderStatus(req, res) {
       ...(gatewayId ? { payments } : {}),
       order: serializePurchase(order),
       coinBalance: extractUserCoinBalances(userDoc).goldBalance,
-      razorpayConfigured: config.razorpayConfigured,
+      razorpayConfigured,
     });
   } catch (err) {
     console.error('Check order status error:', err);
@@ -1847,6 +1866,11 @@ async function razorpayWebhook(req, res) {
   res.locals.stage = 'signature';
   try {
     const signature = req.headers['x-razorpay-signature'] || '';
+    // Some merchants register the main webhook URL rather than the legacy
+    // live-test URL. Dispatch only after the distinct live signature matches.
+    if (liveGoldTest.isLiveWebhook(req.rawBody, signature)) {
+      return liveGoldTest.webhook({ headers: req.headers, body: req.rawBody }, res);
+    }
     if (!getRazorpayEnvStatus().webhookSecretSet) {
       res.locals.stage = 'missing-webhook-secret';
       return res.status(503).json({ error: 'Webhook secret missing.' });

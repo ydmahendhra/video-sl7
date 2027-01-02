@@ -32,6 +32,7 @@ test('capture, duplicate events, reversals and payment review', async t => {
   const CoinPurchase = {
     db: { transaction: fn => fn(session) },
     findOne: async () => order,
+    findById: async () => order,
     findOneAndUpdate: async (q, op, opts) => {
       if (q.gatewayOrderId) {
         verifySession(opts);
@@ -67,7 +68,7 @@ test('capture, duplicate events, reversals and payment review', async t => {
   t.mock.method(require('../config/db'), 'connectDatabases', async () => {});
   const router = require('../routes/coinRoutes');
   const handler = path => router.stack.find(r => r.route?.path === path).route.stack.at(-1).handle;
-  const res = { locals: {}, status(code) { this.code = code; return this; }, json(body) { this.body = body; } };
+  const res = { locals: {}, set() {}, status(code) { this.code = code; return this; }, json(body) { this.body = body; } };
   const sign = (key, data) => crypto.createHmac('sha256', key).update(data).digest('hex');
   const verify = async signature => handler('/orders/:orderId/verify')({
     params: { orderId: 'local' }, account: { id: 'u' },
@@ -139,4 +140,21 @@ test('capture, duplicate events, reversals and payment review', async t => {
   assert.equal(order.status, 'completed');
   assert.deepEqual(ledger.map(x => x.coins), [65, 150, 65, 150]);
   assert.equal(plans.length, 2);
+
+  // Late capture: an earlier cancellation/failed attempt does not prevent
+  // the authenticated normal-order status endpoint crediting a real payment.
+  Object.assign(order, { status: 'cancelled', refunds: [], gatewayOrderId: 'order_3',
+    gatewayPaymentId: '', paymentMethod: 'razorpay_checkout', orderId: 'local3' });
+  Object.assign(gateway, { ...payment, id: 'pay_3', order_id: 'order_3', status: 'captured', captured: true });
+  await router.orderStatus.at(-1)({ params: { order_id: 'local3' }, account: { id: 'u' } }, res);
+  assert.equal(res.body.order.status, 'completed');
+  assert.equal(order.gatewayPaymentId, 'pay_3');
+  assert.deepEqual(ledger.map(x => x.coins), [65, 150, 65, 150, 65, 150]);
+  await router.orderStatus.at(-1)({ params: { order_id: 'local3' }, account: { id: 'u' } }, res);
+  assert.equal(ledger.length, 6);
+  Object.assign(order, { status: 'pending', gatewayOrderId: 'order_4', gatewayPaymentId: '', orderId: 'local4' });
+  Object.assign(gateway, { ...payment, id: 'pay_4', order_id: 'order_4', status: 'failed', captured: false });
+  await router.orderStatus.at(-1)({ params: { order_id: 'local4' }, account: { id: 'u' } }, res);
+  assert.equal(res.body.order.status, 'failed');
+  assert.equal(ledger.length, 6);
 });

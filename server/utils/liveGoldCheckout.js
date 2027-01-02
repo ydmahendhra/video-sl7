@@ -240,6 +240,11 @@ async function start(req, res) {
   }
 }
 
+function isLiveWebhook(rawBody, signature) {
+  const c = configuration();
+  return Boolean(c && Buffer.isBuffer(rawBody) && legacy.validSignature(rawBody, signature, c.webhookSecret));
+}
+
 async function webhook(req, res) {
   // Dispatch only by the signed reference; the legacy handler verifies its own signature.
   const c = configuration();
@@ -250,7 +255,7 @@ async function webhook(req, res) {
   try {
     const event = JSON.parse(req.body.toString('utf8'));
     if (event.account_id !== c.accountId) return res.status(403).json({ error: 'Merchant mismatch.' });
-    if (['payment.captured', 'order.paid'].includes(event.event)) return await page.handleVerifiedEvent(event, res, c, gateway);
+    if (['payment.captured', 'order.paid', 'payment.failed'].includes(event.event)) return await page.handleVerifiedEvent(event, res, c, gateway);
     const link = event.payload?.payment_link?.entity;
     if (!isRef(link?.reference_id)) return legacy.webhook(req, res);
     if (event.event !== 'payment_link.paid') return res.json({ received: true, ignored: true });
@@ -324,5 +329,5 @@ async function reconcilePagePayment(req, res) {
   return page.reconcile(req, res, c, gateway);
 }
 
-module.exports = { recoverPagePayment, reconcilePagePayment, PROVIDER, accessMode, pageReadiness, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };
+module.exports = { isLiveWebhook, recoverPagePayment, reconcilePagePayment, PROVIDER, accessMode, pageReadiness, configuration, authorized, matchesOrder, matchesLink, validCapture, safeCheckoutUrl, status, start, webhook, inspectPagePayment };
 
