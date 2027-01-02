@@ -18,9 +18,13 @@ test('verified combo benefits credit each currency once and activate or extend 3
  }};
  t.mock.method(require('../models/userModels'),'getUserModels',()=>({User,CoinPurchase,CoinTransaction:rows(ledger),Subscription:rows(subscriptions)}));
  const {verifyAndCompleteCoinPurchase}=require('../routes/coinRoutes');
+ const {resolvePackageBenefits}=require('../utils/packageBenefits');
  const start=Date.now();
- for(const [price,gold,silver,bonusGold,bonusSilver] of [[69,65,150,0,0],[99,100,220,5,10]]){
-  order={_id:String(price),userId:'user1',gatewayOrderId:'order_'+price,gatewayProvider:'razorpay',status:'pending',amount:price,packageId:'pkg'+price,packageName:'combo',goldCoins:gold,silverCoins:silver,bonusGold,bonusSilver,adFree:true,adFreeDays:30};
+ const base=resolvePackageBenefits({planKey:'base_combo',priceInr:69,coins:65,silverCoins:150,adFree:true,adFreeDays:30});
+ const plus=resolvePackageBenefits({planKey:'plus_combo',priceInr:99,coins:100,silverCoins:0,adFree:false});
+ for(const [price,benefits] of [[69,base],[99,plus]]){
+  const {goldCoins:gold,silverCoins:silver,bonusGoldCoins:bonusGold,bonusSilverCoins:bonusSilver}=benefits;
+  order={_id:String(price),userId:'user1',gatewayOrderId:'order_'+price,gatewayProvider:'razorpay',status:'pending',amount:price,packageId:'pkg'+price,packageName:'combo',goldCoins:gold,silverCoins:silver,bonusGold,bonusSilver,adFree:benefits.adFree,adFreeDays:benefits.adFreeDays};
   const payment={gatewayProvider:'razorpay',gatewayOrderId:order.gatewayOrderId,gatewayPaymentId:'pay_'+price};
   assert.ok(await verifyAndCompleteCoinPurchase(order._id,payment));
   assert.equal(await verifyAndCompleteCoinPurchase(order._id,payment),null);

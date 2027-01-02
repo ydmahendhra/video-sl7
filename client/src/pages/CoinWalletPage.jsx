@@ -7,59 +7,76 @@ import CoinTransactionHistory from '../components/CoinTransactionHistory';
 import WatchAdEarnCard from '../components/WatchAdEarnCard';
 
 export default function CoinWalletPage() {
-  const { account, setAccount, adEligibility, refreshAuth } = useAuth();
+  const { account, setAccount, adEligibility } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [wallet, setWallet] = useState(null);
   const [loading, setLoading] = useState(true);
   const [paymentNotice, setPaymentNotice] = useState('');
 
+  const orderId = searchParams.get('order_id') || searchParams.get('razorpay_payment_link_reference_id');
   useEffect(() => {
-    let ignore = false;
-    const orderId = searchParams.get('order_id') || searchParams.get('razorpay_payment_link_reference_id');
-
-    async function load() {
-      if (orderId) {
-        try {
-          let statusRes;
-          for (let attempt = 0; attempt < 4 && !ignore; attempt++) {
-            statusRes = await api.getCoinOrderStatus(orderId);
-            if (!['pending', 'processing'].includes(statusRes?.order?.status) || attempt === 3) break;
-            await new Promise(resolve => setTimeout(resolve, 2000));
-          }
-          if (!ignore && statusRes?.order?.status === 'completed') {
-            setPaymentNotice(
-              `Payment verified! +${statusRes.order.coins} Coins credited to your wallet.`
-            );
-            setAccount((prev) =>
-              prev ? { ...prev, goldBalance: statusRes.coinBalance, coinBalance: statusRes.coinBalance } : prev
-            );
-          } else if (!ignore) {
-            setPaymentNotice('Payment not confirmed. Check your wallet before trying again.');
-          }
-        } catch {
-          if (!ignore) setPaymentNotice('Unable to confirm payment. Check your wallet before trying again.');
-        } finally {
-          if (!ignore) {
-            setSearchParams({}, { replace: true });
+    if (!account?.id) return;
+    let ignore = false, busy = false, pending = account.role === 'user', lastRecovery = 0;
+    let orderChecked = false;
+    const refresh = async () => {
+      if (ignore || busy || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        // On return from a hosted payment page, recover a verified capture on
+        // the server before displaying the wallet. Never credit from query params.
+        if (pending && Date.now() - lastRecovery >= 10000) {
+          lastRecovery = Date.now();
+          try {
+            const recovered = await api.recoverLiveGoldPayment();
+            pending = recovered?.pending === true;
+          } catch { /* retry temporary recovery failures */ }
+        }
+        if (orderId && !orderChecked && !ignore) {
+          orderChecked = true;
+          try {
+            let statusRes;
+            for (let attempt = 0; attempt < 4 && !ignore; attempt++) {
+              statusRes = await api.getCoinOrderStatus(orderId);
+              if (!['pending', 'processing'].includes(statusRes?.order?.status) || attempt === 3) break;
+              await new Promise(resolve => setTimeout(resolve, 2000));
+            }
+            if (!ignore && statusRes?.order?.status === 'completed') {
+              const order = statusRes.order;
+              setPaymentNotice(`Payment verified! +${order.goldCoins ?? order.coins} Gold${order.silverCoins > 0 ? ` · +${order.silverCoins} Silver` : ''}${order.adFree ? ` · ${order.adFreeDays || 30} days Ad-Free` : ''}`);
+            } else if (!ignore) {
+              setPaymentNotice('Payment not confirmed yet. Check your wallet before trying again.');
+            }
+          } catch {
+            if (!ignore) setPaymentNotice('Unable to confirm payment. Check your wallet before trying again.');
           }
         }
-      }
-
-      try {
-        const res = await api.getCoinWallet();
-        if (!ignore) { setWallet(res); void refreshAuth(); }
-      } catch {
-        // ignore
-      } finally {
-        if (!ignore) setLoading(false);
-      }
-    }
-
-    load();
+        const fresh = await api.getCoinWallet();
+        if (!ignore) {
+          setWallet(fresh);
+          setAccount(prev => prev?.id === account.id && fresh.role === 'user' ? {
+            ...prev, goldBalance: fresh.goldBalance, coinBalance: fresh.coinBalance, silverBalance: fresh.silverBalance,
+            totalGoldPurchased: fresh.totalGoldPurchased, totalSilverEarned: fresh.totalSilverEarned,
+            hasAdFreeAccess: fresh.hasAdFreeAccess, adFreeSubscription: fresh.adFreeSubscription,
+          } : prev);
+          if (orderId && orderChecked) setSearchParams({}, { replace: true });
+        }
+      } catch { /* retry on focus or while payment recovery is pending */ }
+      finally { busy = false; if (!ignore) setLoading(false); }
+    };
+    const onReturn = () => { pending = account.role === 'user'; void refresh(); };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    void refresh();
+    const poll = setInterval(() => { if (pending) void refresh(); }, 15000);
+    const stop = setTimeout(() => clearInterval(poll), 180000);
     return () => {
       ignore = true;
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+      clearInterval(poll);
+      clearTimeout(stop);
     };
-  }, [searchParams, setSearchParams, setAccount, refreshAuth]);
+  }, [orderId, account?.id, account?.role, setSearchParams, setAccount]);
 
   const silverBalance = wallet?.silverBalance ?? account?.silverBalance ?? 0;
   const totalSilverEarned = wallet?.totalSilverEarned ?? account?.totalSilverEarned ?? 0;

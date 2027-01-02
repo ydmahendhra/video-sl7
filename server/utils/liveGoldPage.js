@@ -1,6 +1,7 @@
 // Reusable hosted Payment Page. A unique server-side reference, NOT a phone,
 // email, redirect query, or a payment screenshot, binds capture to a wallet.
 const crypto = require('crypto');
+const { PLUS_COMBO } = require('./packageBenefits');
 const { getUserModels } = require('../models/userModels');
 const { creditUserCoins, activateAdFreeSubscription } = require('./coinService');
 const { connectDatabases } = require('../config/db');
@@ -10,7 +11,7 @@ const FIELD = 'order_reference';
 const PLANS = Object.freeze({
   gold_pack: Object.freeze({ pageId: PAGE_ID, prefix: 'LIVE29P-', amount: 29, gold: 50, silver: 0, bonusGold: 2, bonusSilver: 0, days: 0, name: '50 Gold Coins' }),
   base_combo: Object.freeze({ pageId: 'pl_UI6bkpAwt5UtNM', prefix: 'LIVE69P-', amount: 69, gold: 65, silver: 150, bonusGold: 0, bonusSilver: 0, days: 30, planId: 'base_combo', name: 'Base Combo' }),
-  plus_combo: Object.freeze({ pageId: 'pl_UIVZ4CHFOVAlCA', prefix: 'LIVE99P-', amount: 99, gold: 100, silver: 220, bonusGold: 5, bonusSilver: 10, days: 30, planId: 'plus_combo', name: 'Plus Combo' }),
+  plus_combo: Object.freeze({ pageId: 'pl_UIVZ4CHFOVAlCA', prefix: 'LIVE99P-', ...PLUS_COMBO }),
 });
 const isRef = v => typeof v === 'string' && /^LIVE(?:29|69|99)P-[a-f0-9]{48}$/.test(v);
 const planForRef = v => isRef(v) ? Object.values(PLANS).find(plan => v.startsWith(plan.prefix)) : null;

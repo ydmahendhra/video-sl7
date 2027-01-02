@@ -36,10 +36,10 @@ const STATUS_BADGES = {
   expired: { label: 'Expired', cls: 'bg-white/5 text-slate-400 border-white/15' },
 };
 
-const MANUAL_PROFILE_STATUSES = new Set(['failed', 'cancelled', 'expired']);
-
+// Profile access depends on the server-issued, permission-gated customer ID,
+// not the transaction's payment status.
 function isManualProfilePayment(payment) {
-  return Boolean(payment?.userId && MANUAL_PROFILE_STATUSES.has(payment.status));
+  return Boolean(payment?.userId);
 }
 
 function formatTxAmount(amount, currency) {
@@ -144,10 +144,7 @@ export default function AdminPaymentsTab({ onNotice }) {
       const detail = await api.getAdminUserDetail(payment.userId);
       if (detail?.user?.id !== payment.userId) throw new Error('Customer profile could not be verified.');
       const latest = detail.purchases?.find(purchase => purchase.id === payment.id);
-      if (!latest || !MANUAL_PROFILE_STATUSES.has(latest.status)) {
-        throw new Error('Payment status changed or order is unavailable. Refresh transactions and verify the payment before granting benefits.');
-      }
-      setProfilePayment(prev => ({ ...prev, status: latest.status }));
+      if (latest) setProfilePayment(prev => ({ ...prev, ...latest, userId: payment.userId }));
       setProfileDetail(detail);
     } catch (err) {
       setProfilePayment(null);
@@ -161,16 +158,16 @@ export default function AdminPaymentsTab({ onNotice }) {
     if (userId !== profilePayment?.userId || userId !== profileDetail?.user?.id) {
       throw new Error('Customer profile does not match the selected transaction.');
     }
-    // A cancellation may later become captured. Refresh the user's purchase
-    // history immediately before granting, and never treat a gateway capture
-    // as an offline payment. This is still a manual wallet adjustment.
+    // Refresh the user's wallet and recent purchase history before an adjustment.
+    // Pending payments may still settle; completed payments may already have all benefits.
+    // Older orders can be outside the profile's recent purchase window.
     const detail = await api.getAdminUserDetail(userId);
     const latest = detail.purchases?.find(purchase => purchase.id === profilePayment.id);
-    if (detail?.user?.id !== userId || !latest || !MANUAL_PROFILE_STATUSES.has(latest.status)) {
-      throw new Error('The selected order is no longer failed, cancelled or expired. Verify its latest payment status before granting.');
+    if (detail?.user?.id !== userId) {
+      throw new Error('Customer profile could not be verified.');
     }
     setProfileDetail(detail);
-    setProfilePayment(prev => ({ ...prev, status: latest.status }));
+    if (latest) setProfilePayment(prev => ({ ...prev, ...latest, userId }));
   }
 
   async function applyProfileCoinAdjustment(userId, payload) {
@@ -208,7 +205,7 @@ export default function AdminPaymentsTab({ onNotice }) {
     try {
       const result = await api.reconcileLiveGoldPayment(orderId, paymentId);
       if (!result?.completed) throw new Error('Payment not verified');
-      onNotice?.('success', 'Verified payment. 50 Gold Coins credited once.');
+      onNotice?.('success', 'Verified payment. Package benefits credited once.');
       await loadPayments();
     } catch (err) {
       onNotice?.('error', err.message || 'Verification failed; do not pay again.');
@@ -369,7 +366,7 @@ export default function AdminPaymentsTab({ onNotice }) {
           </div>
           <div className="break-all font-mono text-xs text-slate-400">Order: {profilePayment.orderId}</div>
           <p className="text-xs text-amber-200">
-            Confirm the actual payment receipt and check that this order has not already received benefits or been captured. A delayed gateway payment could still complete.
+            Verify the real payment receipt and existing coin/subscription history before manually adding only missing benefits. A pending or cancelled payment may still complete automatically; a successful payment may already have credited everything.
             {' '}Manual wallet adjustments and Ad-Free grants do not mark this gateway transaction as paid or add verified revenue.
           </p>
         </div>

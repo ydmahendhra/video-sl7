@@ -1,4 +1,5 @@
 const paymentLinks = require('../utils/paymentLinks');
+const { resolvePackageBenefits } = require('../utils/packageBenefits');
 const liveGoldTest = require('../utils/liveGoldCheckout');
 const { csrfOriginGuard } = require('../middleware/security');
 const { validAdUrl, resolveProviderKey, resolveLaunchMode, hasLaunchTarget, launchVersion, sessionMatchesProvider, destinationKeysEqual, isKnownDestinationKey, matchesApprovedProviderReturn, ensureRewardDestination, defaultRewardCooldownMinutes, resolveRewardCooldownMinutes } = require('../utils/rewardAds');
@@ -250,16 +251,8 @@ function resolvePackageUsdPrice(pkg, usdExchangeRate = 84) {
 }
 
 function serializePackage(pkg, config = {}) {
-  const totalGoldCoins = Number(pkg.coins) || 0;
-  const bonusGoldCoins = Number(pkg.bonusCoins) || 0;
-  const baseGoldCoins =
-    Number(pkg.baseCoins) > 0 ? Number(pkg.baseCoins) : Math.max(0, totalGoldCoins - bonusGoldCoins);
-  const totalSilverCoins = roundCoins(pkg.silverCoins || 0);
-  const bonusSilverCoins = roundCoins(pkg.bonusSilverCoins || 0);
-  const baseSilverCoins =
-    Number(pkg.baseSilverCoins) > 0
-      ? roundCoins(pkg.baseSilverCoins)
-      : roundCoins(Math.max(0, totalSilverCoins - bonusSilverCoins));
+  const { goldCoins: totalGoldCoins, baseGoldCoins, bonusGoldCoins,
+    silverCoins: totalSilverCoins, baseSilverCoins, bonusSilverCoins, adFree, adFreeDays } = resolvePackageBenefits(pkg);
 
   return {
     id: String(pkg._id),
@@ -275,8 +268,8 @@ function serializePackage(pkg, config = {}) {
     baseSilverCoins,
     bonusSilverCoins,
     silverCoins: totalSilverCoins,
-    adFree: Boolean(pkg.adFree),
-    adFreeDays: pkg.adFree ? Math.max(1, Math.floor(Number(pkg.adFreeDays) || 30)) : 0,
+    adFree,
+    adFreeDays,
     priceInr: pkg.priceInr,
     priceLkr: resolvePackageLkrPrice(pkg, config.lkrExchangeRate),
     priceUsd: resolvePackageUsdPrice(pkg, config.usdExchangeRate),
@@ -1524,6 +1517,7 @@ async function createOrder(req, res) {
 
     const currencyMeta = { currency: 'INR', currencyCode: '356' };
     const orderAmount = Number(pkg.priceInr);
+    const benefits = resolvePackageBenefits(pkg);
 
     const ts = Date.now().toString(36).toUpperCase();
     const randA = crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -1555,7 +1549,7 @@ async function createOrder(req, res) {
           notes: {
             order_id: orderId,
             orderId,
-            coins: String(pkg.coins),
+            coins: String(benefits.goldCoins),
           },
         });
     if (!rzp.ok) {
@@ -1569,13 +1563,13 @@ async function createOrder(req, res) {
       transactionRef,
       packageId: pkg._id,
       packageName: pkg.name,
-      coins: pkg.coins,
-      goldCoins: pkg.coins,
-      silverCoins: roundCoins(pkg.silverCoins || 0),
-      bonusGold: pkg.bonusCoins || 0,
-      bonusSilver: roundCoins(pkg.bonusSilverCoins || 0),
-      adFree: Boolean(pkg.adFree),
-      adFreeDays: pkg.adFree ? Math.max(1, Math.floor(Number(pkg.adFreeDays) || 30)) : 0,
+      coins: benefits.goldCoins,
+      goldCoins: benefits.goldCoins,
+      silverCoins: benefits.silverCoins,
+      bonusGold: benefits.bonusGoldCoins,
+      bonusSilver: benefits.bonusSilverCoins,
+      adFree: benefits.adFree,
+      adFreeDays: benefits.adFreeDays,
       amount: orderAmount,
       currency: currencyMeta.currency,
       currencyCode: currencyMeta.currencyCode,

@@ -83,7 +83,7 @@ export default function UserPage() {
           } catch { /* a temporary API error must remain retryable */ }
         }
         const fresh = await api.getCoinWallet();
-        if (!disposed) { setWallet(fresh); setAccount(prev => prev?.id === account.id ? { ...prev, hasAdFreeAccess: fresh.hasAdFreeAccess, adFreeSubscription: fresh.adFreeSubscription } : prev); }
+        if (!disposed) { setWallet(fresh); setAccount(prev => prev?.id === account.id && fresh.role === 'user' ? { ...prev, goldBalance: fresh.goldBalance, coinBalance: fresh.coinBalance, silverBalance: fresh.silverBalance, totalGoldPurchased: fresh.totalGoldPurchased, totalSilverEarned: fresh.totalSilverEarned, hasAdFreeAccess: fresh.hasAdFreeAccess, adFreeSubscription: fresh.adFreeSubscription } : prev); }
       } catch { /* retry on next focus / poll */ }
       finally { busy = false; }
     };
